@@ -717,6 +717,28 @@ function pathContains(parent: string, child: string): boolean {
 
 const VITE_FILE_SYSTEM_PREFIX = '/@fs/';
 
+/** Fail a build whose client env holds a dev-server-only `/@fs/` URL. */
+function assertNoDevServerOnlyEnv(
+  env: Record<string, string | undefined>,
+  envPrefix: string | string[],
+  mode: string,
+): void {
+  const prefixes = Array.isArray(envPrefix) ? envPrefix : [envPrefix];
+  const offending = Object.entries(env)
+    .filter(
+      ([name, value]) =>
+        prefixes.some((prefix) => name.startsWith(prefix)) &&
+        value?.trim().startsWith(VITE_FILE_SYSTEM_PREFIX),
+    )
+    .map(([name, value]) => `${name}=${value?.trim()}`);
+  if (offending.length > 0) {
+    throw new Error(
+      `[IWSDK] ${offending.join(', ')} is a dev-server-only /@fs/ URL and would break the "${mode}" build, which has no dev server. ` +
+        'Unset it in the shell (a shell variable overrides .env files), or point it at files under public/ or an HTTPS origin.',
+    );
+  }
+}
+
 function resolveConfiguredExampleAssetDirectory(
   assetBaseUrl: string | undefined,
 ): string | null {
@@ -824,6 +846,24 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
             options.bundle?.icons,
           );
         }
+      }
+
+      // /@fs/ URLs exist only on the dev server. A build that inlines one
+      // (often a shell export meant for `npm run dev`, which beats .env
+      // files) requests a path that is not there and fails only at run time:
+      // in a native APK the level never loads and XR is never offered.
+      if (environment.command === 'build') {
+        assertNoDevServerOnlyEnv(
+          userConfig.envDir === false
+            ? process.env
+            : loadEnv(
+                environment.mode,
+                path.resolve(projectRoot, userConfig.envDir ?? '.'),
+                userConfig.envPrefix ?? 'VITE_',
+              ),
+          userConfig.envPrefix ?? 'VITE_',
+          environment.mode,
+        );
       }
 
       // A local example-asset override is an explicit /@fs/ request. Vite's

@@ -129,6 +129,39 @@ describe('manifest-first Vite integration', () => {
     }
   });
 
+  it('fails a build that would inline a dev-server-only /@fs/ asset base', async () => {
+    vi.stubEnv('VITE_IWSDK_EXAMPLE_ASSET_BASE_URL', '/@fs/tmp/assets');
+    for (const mode of ['production', 'metavr']) {
+      await expect(
+        resolveConfig(
+          {
+            root: projectRoot,
+            logLevel: 'silent',
+            plugins: [iwsdkDev({ https: false })],
+          },
+          'build',
+          mode,
+        ),
+      ).rejects.toThrow(
+        `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=/@fs/tmp/assets is a dev-server-only /@fs/ URL and would break the "${mode}" build`,
+      );
+    }
+
+    // Other values build as before.
+    vi.stubEnv('VITE_IWSDK_EXAMPLE_ASSET_BASE_URL', './example-assets');
+    await expect(
+      resolveConfig(
+        {
+          root: projectRoot,
+          logLevel: 'silent',
+          plugins: [iwsdkDev({ https: false })],
+        },
+        'build',
+        'production',
+      ),
+    ).resolves.toBeDefined();
+  });
+
   it('loads the local asset override from a custom Vite envDir', async () => {
     const assetRoot = await mkdtemp(path.join(os.tmpdir(), 'iwsdk-assets-'));
     const envDir = path.join(projectRoot, 'config');
