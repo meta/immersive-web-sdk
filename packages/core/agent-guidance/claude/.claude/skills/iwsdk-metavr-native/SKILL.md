@@ -19,7 +19,7 @@ User request is in `$ARGUMENTS`.
 ```
 0. Pick the route      → native APK, or PWA/TWA (iwsdk-pwa-packaging)
 1. Set up              → IWSDK ≥ 1.2, @iwer/native, native section
-2. Fit the app         → VR only, offers XR, no HTML UI, allow-listed origins
+2. Fit the app         → VR or AR, offers XR, no HTML UI, allow-listed origins
 3. Build and launch    → doctor → build:metavr → install → run
 4. Verify on device    → logcat, debug endpoint, state hook
 5. Ship                → package id, signing, --release
@@ -90,11 +90,15 @@ building. The `com.example` warning is fine for sideloading.
   declares passthrough itself. Plane, mesh, hit-test and anchor support needs a
   room from Space Setup and is not yet device-tested in a real room (README
   Known limitations): verify scene-understanding features on the headset.
-  A feature marked `required` that the headset lacks rejects the session, and
-  the app never leaves the splash: a Quest 3S has no depth sensing, so
-  `depthSensing: { required: true }` never starts there. Prefer optional
-  features and feature-detect them, and note the headset model you tested on
-  (`iwn-host.mjs info`). With several headsets attached, always pass `--serial`.
+  A feature marked `required` that the session cannot get rejects the
+  session, and the app never leaves the splash. That covers a feature the
+  headset lacks and a permission the user denies: depth sensing, planes,
+  meshes and hit test need spatial data (`com.oculus.permission.USE_SCENE`),
+  and after a second denial the system stops asking, so a required one keeps
+  the app on its splash for good. Depth sensing works on Quest 3 and Quest 3S
+  once spatial data is granted. Prefer optional features and feature-detect
+  them (`world.session?.enabledFeatures`), and note the headset model you
+  tested on (`iwn-host.mjs info`). With several headsets attached, always pass `--serial`.
 - **The app must offer XR.** Keep `world.xr.offer` at `"always"` (the default)
   or `"once"`. The runtime shows only WebXR content: with `"none"` the app stays
   black and logs `XR-LIFE-7` after 10 s.
@@ -123,10 +127,11 @@ building. The `com.example` warning is fine for sideloading.
 - **Check compatibility:** `npx iwer-native compat` (static) and
   `npx iwer-native compat --trace` (a headless run into XR). `pack` runs the
   static check and fails on an injected emulator; `pack --strict` fails on any
-  unsupported API. Treat the `WebAssembly.instantiateStreaming()` warning on an
-  IWSDK physics or UI build as expected: Havok and the MSDF worker fall back to
-  `WebAssembly.instantiate`, and physics runs. Act on every other warning: feature-detect
-  the API or drop it (`compat --verbose` shows the call site).
+  unsupported API. A starter build has no static warnings. Under `--trace`,
+  a `WebAssembly.instantiateStreaming()` warning from an IWSDK physics or UI
+  build is expected: Havok and the MSDF worker fall back to
+  `WebAssembly.instantiate`, and physics runs. Act on every other warning:
+  feature-detect the API or drop it (`compat --verbose` shows the call site).
 
 ## Step 3 — Build, install, run
 
@@ -155,9 +160,16 @@ adb -s <serial> shell dumpsys activity activities | grep topResumedActivity
   `run` then reports `adb did not finish within 60 s`. A native APK needs 6DoF
   tracking: ask the user for light. If the dialog stays after tracking is back,
   `adb -s <serial> reboot` clears it.
-- Any other system dialog (permissions, first-run notices) → ask the user to
-  answer it in the headset, or read its buttons with
-  `adb shell uiautomator dump` and answer it only if the user allowed you to.
+- Any other system dialog (permissions such as spatial data, first-run
+  notices) → ask the user to answer it in the headset, or answer it over adb
+  only if the user allowed you to. A plain `adb shell uiautomator dump` shows
+  only the app's activity, because the permission panel is not the focused
+  window. Find the panel's display in
+  `adb -s <serial> shell dumpsys input` (a window named after
+  `permissioncontroller`, with a `displayId` other than 0), focus it by
+  tapping an empty area with `adb -s <serial> shell input -d <displayId> tap <x> <y>`,
+  then `uiautomator dump` lists its buttons, and
+  `input -d <displayId> tap <x> <y>` on a button's bounds answers it.
 
 ## Step 4 — Verify on the device
 
