@@ -50,7 +50,7 @@ World.create(document.getElementById('scene-container'), {
     referenceSpace: ReferenceSpaceType.Unbounded,
     features: {
       depthSensing: {
-        required: true,
+        required: false,
         usage: 'gpu-optimized',
         format: 'float32',
       },
@@ -91,7 +91,7 @@ World.create(container, {
     referenceSpace: ReferenceSpaceType.Unbounded,
     features: {
       depthSensing: {
-        required: true,
+        required: false,
         usage: 'gpu-optimized', // or 'cpu-optimized'
         format: 'float32', // or 'luminance-alpha'
       },
@@ -101,6 +101,8 @@ World.create(container, {
   },
 });
 ```
+
+Request depth as optional (`required: false`) unless the app is useless without it. A required feature the session cannot get rejects the session: on a Quest that happens when the user denies spatial data (after a second denial the system stops asking, so the app can never start XR) and on hardware without depth. With optional depth and no grant, `DepthSensingSystem` logs a warning and `DepthOccludable` objects render normally, unoccluded. To react, check `world.session?.enabledFeatures?.includes('depth-sensing')` once the session has started.
 
 | Option   | Values                               | Description                                    |
 | -------- | ------------------------------------ | ---------------------------------------------- |
@@ -316,7 +318,7 @@ depthSystem.config.blurRadius.value = 40.0;
 
 **Occlusion not working at all:**
 
-- Verify `depthSensing` is included in your XR features config with `required: true`
+- Verify `depthSensing` is included in your XR features config, and that the session granted it: `world.session?.enabledFeatures?.includes('depth-sensing')` (with optional depth, a denied spatial-data permission leaves it off)
 - Ensure the device supports the WebXR `depth-sensing` module
 - Check that you're in an AR session (`SessionMode.ImmersiveAR`), not VR
 - Confirm `DepthSensingSystem` is registered and `enableOcclusion` is `true`

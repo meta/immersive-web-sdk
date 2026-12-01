@@ -17,18 +17,29 @@ depth, one depth system is registered, and only intended virtual entities carry
    the dev server. The contracts below are sufficient for the normal path: do
    not call scene capabilities, CLI `--help`, inspect `node_modules`, or read
    generated declarations unless a concrete build/runtime error remains.
-2. Keep `world.xr.mode` as `"ar"`. Under `world.xr.features`, request:
+2. Keep `world.xr.mode` as `"ar"`. Under `world.xr.features`, request depth
+   as an optional feature:
 
    ```json
    "depthSensing": {
-     "required": true,
+     "required": false,
      "usage": "gpu-optimized",
      "format": "float32"
    }
    ```
 
-   Preserve other required AR features. Use the living-room emulator (or the
-   environment requested by the task) so runtime depth exists.
+   Do not make it required unless the user asks for that and accepts the cost:
+   a required feature the session cannot get rejects the session. That happens
+   when the user denies spatial data on a Quest (after a second denial the
+   system stops asking, and the app never leaves its splash or Enter XR
+   button) and on hardware without depth. Optional depth needs no fallback
+   code: without it `DepthSensingSystem` logs one warning and `DepthOccludable`
+   objects render normally, unoccluded. When the app should react (for
+   example a hint that occlusion is off), check
+   `world.session?.enabledFeatures?.includes('depth-sensing')` after the
+   session starts. Preserve other required AR features. Use the living-room
+   emulator (or the environment requested by the task) so runtime depth
+   exists.
 3. Import and register `DepthSensingSystem` exactly once after `World.create`:
 
    ```ts
@@ -50,7 +61,9 @@ depth, one depth system is registered, and only intended virtual entities carry
    the scene-composer format reference, import `OcclusionShadersMode`, or inspect
    its declaration to reconfirm it.
 5. Leave a deliberate non-occludable reference object when comparison is part
-   of the request. Do not mark UI or guidance surfaces occludable by default.
+   of the request. It may share a material with occludable objects: each
+   `DepthOccludable` entity renders with its own material clones. Do not mark
+   UI or guidance surfaces occludable by default.
 
 ## Verify
 
