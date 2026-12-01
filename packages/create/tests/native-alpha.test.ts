@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { getRecommendedConfiguration } from '../src/catalog.js';
 import {
   BUILD_METAVR_SCRIPT,
+  INPUT_PROFILES_CDN_ORIGIN,
   IWER_NATIVE_ALPHA_VERSION,
   NATIVE_ALPHA_NETWORK_ALLOW,
   nativeAlphaRequested,
@@ -62,6 +63,14 @@ describe('--metavr-native (alpha)', () => {
         JSON.parse(text(generated, 'iwsdk.config.json')),
       ).not.toHaveProperty('native');
       expect(text(generated, '.gitignore')).not.toContain('dist-metavr');
+      expect(
+        generated.some(
+          (file) =>
+            file.path.startsWith('public/input-profiles/') ||
+            file.path.startsWith('public/example-assets/') ||
+            file.path === '.env.metavr',
+        ),
+      ).toBe(false);
     }
   });
 
@@ -77,12 +86,51 @@ describe('--metavr-native (alpha)', () => {
     expect(IWER_NATIVE_ALPHA_VERSION).toMatch(/^\d+\.\d+\.\d+$/u);
 
     const manifest = JSON.parse(text(generated, 'iwsdk.config.json'));
+    // Offline by default: no network origins, so no INTERNET permission.
     expect(manifest.native).toEqual({
       packageId: 'com.example.quest_app',
       appName: 'quest-app',
-      network: { allow: ['https://cdn.jsdelivr.net'] },
+      network: { allow: [] },
     });
-    // the starter's controller models come from that origin (@iwsdk/xr-input DEFAULT_PROFILES_PATH)
+    expect(NATIVE_ALPHA_NETWORK_ALLOW).toEqual([]);
+    // The controller and hand models ship in public/ instead of coming from
+    // the CDN (@iwsdk/xr-input DEFAULT_PROFILES_PATH).
+    expect(manifest.world.input).toEqual({
+      canvasPointerEvents: true,
+      profilesPath: './input-profiles',
+    });
+    const models = generated
+      .map((file) => file.path)
+      .filter((file) => file.startsWith('public/input-profiles/'))
+      .sort();
+    expect(models).toEqual([
+      'public/input-profiles/LICENSE.md',
+      'public/input-profiles/generic-hand/left.glb',
+      'public/input-profiles/generic-hand/right.glb',
+      'public/input-profiles/meta-quest-touch-plus/left.glb',
+      'public/input-profiles/meta-quest-touch-plus/right.glb',
+      'public/input-profiles/meta-quest-touch-pro/left.glb',
+      'public/input-profiles/meta-quest-touch-pro/right.glb',
+      'public/input-profiles/oculus-touch-v3/left.glb',
+      'public/input-profiles/oculus-touch-v3/right.glb',
+    ]);
+    const leftController = generated.find(
+      (file) =>
+        file.path === 'public/input-profiles/meta-quest-touch-plus/left.glb',
+    )!.contents as Buffer;
+    expect(Buffer.isBuffer(leftController)).toBe(true);
+    expect(leftController.subarray(0, 4).toString('latin1')).toBe('glTF');
+    // So does the starter's stock model, for metavr builds only.
+    expect(text(generated, '.env.metavr')).toContain(
+      'VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=./example-assets\n',
+    );
+    expect(
+      generated.some(
+        (file) => file.path === 'public/example-assets/robot/robot.gltf',
+      ),
+    ).toBe(true);
+    const assetsSource = text(generated, 'src/assets.ts');
+    expect(assetsSource).toContain("stockAssetUrl('robot', 'robot.gltf')");
     const profiles = readFileSync(
       path.join(
         PACKAGE_ROOT,
@@ -94,12 +142,10 @@ describe('--metavr-native (alpha)', () => {
       ),
       'utf8',
     );
-    const profilesPath = /DEFAULT_PROFILES_PATH\s*=\s*'([^']+)'/u.exec(
+    const cdnPath = /DEFAULT_PROFILES_PATH\s*=\s*'([^']+)'/u.exec(
       profiles,
     )?.[1];
-    expect(profilesPath?.startsWith(`${NATIVE_ALPHA_NETWORK_ALLOW[0]}/`)).toBe(
-      true,
-    );
+    expect(cdnPath?.startsWith(`${INPUT_PROFILES_CDN_ORIGIN}/`)).toBe(true);
     // IWSDK accepts the section (its keys belong to @iwer/native)
     expect(validateIwsdkProjectManifest(manifest)).toEqual({
       valid: true,

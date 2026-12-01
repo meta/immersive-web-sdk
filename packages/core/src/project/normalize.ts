@@ -57,6 +57,9 @@ export function normalizeProjectWorldOptions(
                     canvasPointerEvents: source.input.canvasPointerEvents,
                   }
                 : {}),
+            ...(source.input.profilesPath === undefined
+              ? {}
+              : { profilesPath: source.input.profilesPath }),
           },
         }),
     ...(source.render == null

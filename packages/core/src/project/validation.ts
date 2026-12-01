@@ -340,8 +340,20 @@ function validateInput(
   path: string,
   issues: ProjectManifestValidationIssue[],
 ): void {
-  const input = objectValue(value, path, ['canvasPointerEvents'], [], issues);
-  if (input == null || !('canvasPointerEvents' in input)) {
+  const input = objectValue(
+    value,
+    path,
+    ['canvasPointerEvents', 'profilesPath'],
+    [],
+    issues,
+  );
+  if (input == null) {
+    return;
+  }
+  if ('profilesPath' in input) {
+    stringValue(input.profilesPath, `${path}.profilesPath`, issues);
+  }
+  if (!('canvasPointerEvents' in input)) {
     return;
   }
   const pointer = input.canvasPointerEvents;

@@ -167,6 +167,10 @@
       "properties": {
         "canvasPointerEvents": {
           "$ref": "#/$defs/canvasPointerEvents"
+        },
+        "profilesPath": {
+          "type": "string",
+          "description": "Base URL controller and hand models load from, laid out like @webxr-input-profiles/assets/dist/profiles. Relative paths resolve against the page."
         }
       }
     },

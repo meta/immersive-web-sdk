@@ -15,6 +15,8 @@ import {
   IWER_NATIVE_ALPHA_VERSION,
   NATIVE_ALPHA_GITIGNORE,
   createNativeTargetSection,
+  NATIVE_INPUT_PROFILES,
+  NATIVE_STOCK_ASSETS,
 } from './native-alpha.js';
 import { createPnpmWorkspaceYaml } from './pnpm-workspace.js';
 import { createProjectManifest } from './project-manifest.js';
@@ -66,6 +68,20 @@ export async function buildStarterProjectFiles({
   const manifest = createProjectManifest(configuration);
   if (configuration.nativeAlpha) {
     manifest.native = createNativeTargetSection(appName);
+    // Bundle the controller and hand models so the APK needs no network.
+    manifest.world.input = {
+      ...manifest.world.input,
+      profilesPath: NATIVE_INPUT_PROFILES.profilesPath,
+    };
+    files.push(
+      ...(await readDirectoryFiles(path.join(templateRoot, 'native'))),
+      {
+        path: NATIVE_STOCK_ASSETS.envFile,
+        contents:
+          '# npm run build:metavr: load the stock model from public/, not the CDN.\n' +
+          `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=${NATIVE_STOCK_ASSETS.baseUrl}\n`,
+      },
+    );
   }
   files.push({
     path: 'iwsdk.config.json',
@@ -200,7 +216,7 @@ function templateOutputPath(relativePath: string): string {
 }
 
 function isTextTemplate(filePath: string): boolean {
-  return !filePath.endsWith('.mp3') && !filePath.endsWith('.png');
+  return !/\.(mp3|png|glb)$/.test(filePath);
 }
 
 /** Rendered agent guidance next to the packaged templates. */

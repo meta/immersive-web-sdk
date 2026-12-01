@@ -59,6 +59,7 @@
     "@types/cross-spawn": "^6.0.6",
     "@types/prompts": "^2.4.9",
     "@types/semver": "^7.5.8",
+    "@webxr-input-profiles/assets": "1.0.20",
     "typescript": "^5.8.3",
     "vitest": "^4.1.10"
   }

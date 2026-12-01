@@ -15,6 +15,7 @@ import {
 } from '@iwsdk/cli/agent-guidance';
 import semver from 'semver';
 import { isMap, parseDocument } from 'yaml';
+import { INPUT_PROFILES_CDN_ORIGIN } from './native-alpha.js';
 import {
   detectPackageManager,
   runScriptCommand,
@@ -259,6 +260,11 @@ function skeletonFiles(
         '/// <reference types="vite/client" />\n/// <reference types="@iwsdk/vite-plugin-dev/client" />\n',
     });
   }
+  // --metavr-native: the bundled controller and hand models that
+  // world.input.profilesPath points at, so the APK needs no network.
+  skeleton.push(
+    ...files.filter((file) => file.path.startsWith('public/input-profiles/')),
+  );
   const manifest = byPath.get('iwsdk.config.json');
   if (manifest) {
     const config = JSON.parse(textContents(manifest)) as JsonObject;
@@ -901,8 +907,14 @@ export async function adoptExistingProject({
     isRecord(manifest) &&
     manifest.native === undefined
   ) {
+    // The kept manifest does not point world.input.profilesPath at the
+    // bundled models, so controllers load from the CDN: allow it.
+    const nativeSection = {
+      ...(plannedNative as JsonObject),
+      network: { allow: [INPUT_PROFILES_CDN_ORIGIN] },
+    };
     manualSteps.push(
-      `Add the native build target to iwsdk.config.json (your file was kept): \`"native": ${JSON.stringify(plannedNative)}\`. Replace the com.example package id before a store build. Until then \`npm run build:metavr\` stops at "no native section".`,
+      `Add the native build target to iwsdk.config.json (your file was kept): \`"native": ${JSON.stringify(nativeSection)}\`. To build an offline APK instead, set \`"world": { "input": { "profilesPath": "./input-profiles" } }\` (the controller and hand models are in public/input-profiles) and leave \`network.allow\` empty. Replace the com.example package id before a store build. Until then \`npm run build:metavr\` stops at "no native section".`,
     );
   }
   const locomotionOff: AdoptReport['locomotionOff'] =

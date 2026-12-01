@@ -8,6 +8,24 @@
 export const DEFAULT_PROFILES_PATH =
   'https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0/dist/profiles';
 
+let profilesPath = DEFAULT_PROFILES_PATH;
+
+/**
+ * Set where controller and hand models load from: a base URL laid out like
+ * `@webxr-input-profiles/assets/dist/profiles` (`<profileId>/<handedness>.glb`).
+ * Relative paths resolve against the page. A model missing there is loaded
+ * from {@link DEFAULT_PROFILES_PATH} instead. Pass `undefined` to go back to
+ * the default. Applies to every input manager on the page.
+ */
+export function setInputProfilesPath(path: string | undefined): void {
+  profilesPath = path ? path.replace(/\/+$/, '') : DEFAULT_PROFILES_PATH;
+}
+
+/** Base URL controller and hand models load from (see {@link setInputProfilesPath}). */
+export function getInputProfilesPath(): string {
+  return profilesPath;
+}
+
 import {
   PROFILES_LIST,
   getProfile as getGeneratedProfile,
@@ -177,6 +195,6 @@ export function loadInputProfile(inputSource: XRInputSource) {
     layout,
     profileId,
     resolvedProfileId: profile.profileId,
-    assetPath: `${DEFAULT_PROFILES_PATH}/${profile.profileId}/${layout.assetPath}`,
+    assetPath: `${profilesPath}/${profile.profileId}/${layout.assetPath}`,
   };
 }

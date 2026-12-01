@@ -6,6 +6,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,7 @@ await cp(path.join(templateRoot, 'common'), path.join(outputRoot, 'common'), {
 await cp(path.join(templateRoot, 'scenes'), path.join(outputRoot, 'scenes'), {
   recursive: true,
 });
+await copyNativeInputProfiles(path.join(outputRoot, 'native'));
 // Agent guidance is rendered from @iwsdk/core's sources, so a new app gets the
 // same stamped files that `iwsdk agents sync` installs from @iwsdk/core.
 execFileSync(
@@ -42,6 +44,57 @@ await emitJavaScriptTemplate(
   path.join(templateRoot, 'common'),
   path.join(outputRoot, 'common-js'),
 );
+
+/**
+ * --metavr-native starters bundle their controller and hand models and their
+ * stock model so the APK runs offline (src/native-alpha.ts
+ * NATIVE_INPUT_PROFILES and NATIVE_STOCK_ASSETS; keep in sync).
+ */
+async function copyNativeInputProfiles(destinationRoot) {
+  const assetsRoot = path.dirname(
+    createRequire(import.meta.url).resolve(
+      '@webxr-input-profiles/assets/package.json',
+    ),
+  );
+  const profilesRoot = path.join(destinationRoot, 'public', 'input-profiles');
+  for (const profileId of [
+    'meta-quest-touch-plus',
+    'meta-quest-touch-pro',
+    'oculus-touch-v3',
+    'generic-hand',
+  ]) {
+    await mkdir(path.join(profilesRoot, profileId), { recursive: true });
+    for (const handedness of ['left', 'right']) {
+      await cp(
+        path.join(
+          assetsRoot,
+          'dist',
+          'profiles',
+          profileId,
+          `${handedness}.glb`,
+        ),
+        path.join(profilesRoot, profileId, `${handedness}.glb`),
+      );
+    }
+  }
+  await cp(
+    path.join(assetsRoot, 'LICENSE.md'),
+    path.join(profilesRoot, 'LICENSE.md'),
+  );
+  // The starter's one stock model (src/assets.ts stockAssetUrl), served from
+  // public/ in metavr builds through .env.metavr.
+  const exampleAssetsRoot = path.join(packageRoot, '..', 'example-assets');
+  const stockRoot = path.join(destinationRoot, 'public', 'example-assets');
+  await cp(
+    path.join(exampleAssetsRoot, 'assets', 'robot'),
+    path.join(stockRoot, 'robot'),
+    { recursive: true },
+  );
+  await cp(
+    path.join(exampleAssetsRoot, 'LICENSE'),
+    path.join(stockRoot, 'LICENSE'),
+  );
+}
 
 async function emitJavaScriptTemplate(
   sourceRoot,

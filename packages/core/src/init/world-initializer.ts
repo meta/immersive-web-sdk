@@ -6,7 +6,7 @@
  */
 
 import { mergeSceneComponentCatalogs } from '@iwsdk/scene-composition';
-import { XRInputManager } from '@iwsdk/xr-input';
+import { setInputProfilesPath, XRInputManager } from '@iwsdk/xr-input';
 import { signal } from '@preact/signals-core';
 import {
   AssetManager,
@@ -174,6 +174,16 @@ export type WorldOptions = {
      * @defaultValue true
      */
     canvasPointerEvents?: CanvasPointerEventsOption;
+    /**
+     * Base URL controller and hand models load from, laid out like
+     * `@webxr-input-profiles/assets/dist/profiles`
+     * (`<profileId>/<handedness>.glb`). Relative paths resolve against the
+     * page, so `'./input-profiles'` serves them from the app's `public/`
+     * folder, for example in an offline native APK. A model missing there
+     * loads from the public assets on jsDelivr.
+     * @defaultValue the input-profile assets on jsDelivr
+     */
+    profilesPath?: string;
   };
 
   /** Opt‑in feature systems. */
@@ -450,6 +460,7 @@ export function extractConfiguration(options: WorldOptions) {
     },
     input: {
       canvasPointerEvents,
+      profilesPath: options.input?.profilesPath,
     },
     features: {
       locomotion: options.features?.locomotion ?? false,
@@ -548,6 +559,7 @@ function setupInputManagement(
   world: World,
   config: ReturnType<typeof extractConfiguration>['input'],
 ): XRInputManager {
+  setInputProfilesPath(config.profilesPath);
   const xrInputManager = new XRInputManager({
     camera: world.camera,
     scene: world.scene,

@@ -48,8 +48,9 @@ IWSDK and the starter fetch from other origins at runtime, and the kit's
 
 - **Controller models** —
   `https://cdn.jsdelivr.net/npm/@webxr-input-profiles/assets@1.0/dist/profiles/<profile>/<handedness>.glb`.
-  The path is hard-coded, so the worker's cache is the only way to keep them
-  offline. `@1.0` is a release line, not one version; the worker keeps the
+  Copying the models the app needs under `public/` and pointing
+  `world.input.profilesPath` at them makes them release files instead (a model
+  missing there still comes from the CDN). Otherwise `@1.0` is a release line, not one version; the worker keeps the
   first copy it receives, and keeps the other hand's model with it.
 - **Draco and KTX2 decoders** — `https://unpkg.com/three@0.<revision>.0/…`,
   fetched only when the app loads compressed glTF files or KTX2 textures. Apps

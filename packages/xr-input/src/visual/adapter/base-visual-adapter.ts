@@ -16,6 +16,7 @@ import {
 } from 'three';
 import {
   DEFAULT_PROFILES_PATH,
+  getInputProfilesPath,
   InputLayout,
 } from '../../gamepad/input-profiles.js';
 import { XRAssetLoader } from '../../xr-input-manager.js';
@@ -183,14 +184,20 @@ export abstract class XRInputVisualAdapter {
     const assetPath =
       profileAssetPath ??
       visualClass.assetPath ??
-      `${DEFAULT_PROFILES_PATH}/${profileId}/${inputSource.handedness}.glb`;
+      `${getInputProfilesPath()}/${profileId}/${inputSource.handedness}.glb`;
     const assetKeyPrefix = visualClass.assetKeyPrefix;
     const assetKey = `${assetKeyPrefix}-${profileId}-${inputSource.handedness}`;
     let visual: T;
     if (this.visualCache.has(assetKey)) {
       visual = this.visualCache.get(assetKey) as T;
     } else {
-      const gltf = await assetLoader.loadGLTF(assetPath).catch(() => null);
+      let gltf = await assetLoader.loadGLTF(assetPath).catch(() => null);
+      // A local profiles path need not hold every controller: fall back to
+      // the public input-profile assets for the rest.
+      const fallbackPath = defaultProfilesFallback(assetPath);
+      if (!gltf && fallbackPath) {
+        gltf = await assetLoader.loadGLTF(fallbackPath).catch(() => null);
+      }
       // Visual subclasses dereference asset nodes (SkinnedMesh, wrist, joints)
       // in their constructor and init(), so an empty model crashes them. Bail
       // before construction; caller's `if (visual && ...)` skips the assignment.
@@ -207,4 +214,13 @@ export abstract class XRInputVisualAdapter {
     visual.connect(inputSource, enabled);
     return visual;
   }
+}
+
+/** The same model under {@link DEFAULT_PROFILES_PATH}, if `assetPath` is under a custom profiles path. */
+function defaultProfilesFallback(assetPath: string): string | undefined {
+  const base = getInputProfilesPath();
+  if (base === DEFAULT_PROFILES_PATH || !assetPath.startsWith(`${base}/`)) {
+    return undefined;
+  }
+  return `${DEFAULT_PROFILES_PATH}${assetPath.slice(base.length)}`;
 }

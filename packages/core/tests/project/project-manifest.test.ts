@@ -50,6 +50,7 @@ const vrManifest = {
     },
     input: {
       canvasPointerEvents: { enabled: true, activeDuringXR: false },
+      profilesPath: './input-profiles',
     },
     render: {
       fov: 50,
@@ -178,6 +179,7 @@ describe('iwsdk.project.v1 validation and normalization', () => {
       },
       input: {
         canvasPointerEvents: { enabled: true, activeDuringXR: false },
+        profilesPath: './input-profiles',
       },
       render: {
         fov: 50,

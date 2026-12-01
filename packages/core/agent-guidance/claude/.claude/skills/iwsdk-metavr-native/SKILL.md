@@ -56,9 +56,14 @@ accepted. No Android SDK, NDK or Gradle is needed.
 - **New project:** `npm create @iwsdk@latest <name> -- --target vr --metavr-native`
   (or `--target ar`).
   It adds `@iwer/native` (pinned), the `build:metavr` script, a `native`
-  section and `dist-metavr/` in `.gitignore`.
+  section and `dist-metavr/` in `.gitignore`. The starter runs offline: its
+  controller and hand models are in `public/input-profiles` (through
+  `world.input.profilesPath`), its robot is in `public/example-assets`
+  (through `.env.metavr`), and `network.allow` is empty, so the APK does not
+  ask for the INTERNET permission.
 - **Existing IWSDK project:** run `npx @iwsdk/create@latest . --yes --target <vr|ar> --metavr-native`.
-  It adds the script, the dependency and the ignore entry but keeps your
+  It adds the script, the dependency, the ignore entry and the controller
+  and hand models in `public/input-profiles`, but keeps your
   `iwsdk.config.json`, so add the section it prints yourself:
 
   ```json
@@ -68,6 +73,9 @@ accepted. No Android SDK, NDK or Gradle is needed.
     "network": { "allow": ["https://cdn.jsdelivr.net"] }
   }
   ```
+
+  For an offline APK, set `"world": { "input": { "profilesPath": "./input-profiles" } }`
+  instead and leave `network.allow` empty.
 
   Without it, `pack` stops at `iwsdk.config.json has no "native" section`.
 
@@ -98,9 +106,18 @@ building. The `com.example` warning is fine for sideloading.
   `const isNative = navigator.userAgent.includes('IWERNative');`. Starters
   created with IWSDK 1.2.0 already hide their "Exit to Browser" button.
 - **Network allow-list.** Only origins in `native.network.allow` are reachable
-  (`https://host[:port]`, no path). The starter needs `https://cdn.jsdelivr.net`
-  for its controller models. Prefer bundling assets in `public/` so the app works
-  offline. No WebSocket, IndexedDB, Cache API, service worker or HTTP cache.
+  (`https://host[:port]`, no path), and a non-empty list makes the APK ask for
+  the INTERNET permission. Prefer bundling assets in `public/` so the app works
+  offline: controller and hand models through `world.input.profilesPath`
+  (laid out like `@webxr-input-profiles/assets/dist/profiles`; a model missing
+  there is fetched from `https://cdn.jsdelivr.net`, which then needs allowing),
+  stock models through `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL` in `.env.metavr`.
+  The bundle still names `https://cdn.jsdelivr.net` as the fallback for both,
+  so `compat` and `pack` keep one `network https://cdn.jsdelivr.net` warning
+  for an offline starter. Leave it: the bundled files load from the APK.
+  A release build without allowed origins has no INTERNET permission (debug
+  builds always have it, for the inspector).
+  No WebSocket, IndexedDB, Cache API, service worker or HTTP cache.
 - **Media.** `<video>`/`<audio>` file playback is not supported; use Web Audio
   (`AudioContext`, buffer sources, gain, panner, `decodeAudioData`).
 - **Check compatibility:** `npx iwer-native compat` (static) and

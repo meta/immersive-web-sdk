@@ -75,13 +75,46 @@ export function nativePackageId(appName: string): string {
 
 /**
  * Origins the starter fetches from at run time. The native runtime refuses
- * every origin outside native.network.allow; the starter loads its controller
- * models from the WebXR input profiles on jsDelivr (@iwsdk/xr-input
- * DEFAULT_PROFILES_PATH), so without this entry controllers have no model.
+ * every origin outside native.network.allow, and a non-empty list adds the
+ * INTERNET permission. A new native starter needs none: its controller and
+ * hand models and its stock model ship in public/ (NATIVE_INPUT_PROFILES,
+ * NATIVE_STOCK_ASSETS), so the APK is offline.
  */
-export const NATIVE_ALPHA_NETWORK_ALLOW: readonly string[] = [
-  'https://cdn.jsdelivr.net',
-];
+export const NATIVE_ALPHA_NETWORK_ALLOW: readonly string[] = [];
+
+/**
+ * Origin of the WebXR input-profile models (@iwsdk/xr-input
+ * DEFAULT_PROFILES_PATH), for projects that load them from the CDN.
+ */
+export const INPUT_PROFILES_CDN_ORIGIN = 'https://cdn.jsdelivr.net';
+
+/**
+ * Controller and hand models a native starter bundles under public/, from
+ * @webxr-input-profiles/assets: Touch Plus (Quest 3 and 3S), Touch Pro (pairs
+ * with a Quest 3) and Quest 2 Touch, plus the generic hand model.
+ * `world.input.profilesPath` points at them; any other model still loads from
+ * the CDN when allowed. Keep in sync with scripts/build-template.mjs.
+ */
+/**
+ * The starter's stock model (src/assets.ts), bundled under public/ for
+ * metavr builds: `.env.metavr` points VITE_IWSDK_EXAMPLE_ASSET_BASE_URL at
+ * it. Browser builds keep loading it from the CDN.
+ */
+export const NATIVE_STOCK_ASSETS = {
+  envFile: '.env.metavr',
+  baseUrl: './example-assets',
+} as const;
+
+export const NATIVE_INPUT_PROFILES = {
+  profilesPath: './input-profiles',
+  directory: 'public/input-profiles',
+  profileIds: [
+    'meta-quest-touch-plus',
+    'meta-quest-touch-pro',
+    'oculus-touch-v3',
+    'generic-hand',
+  ],
+} as const;
 
 /** The `native` section of iwsdk.config.json (validated by @iwer/native). */
 export function createNativeTargetSection(appName: string): {

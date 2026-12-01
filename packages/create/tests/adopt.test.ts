@@ -760,6 +760,11 @@ describe('adoptExistingProject', () => {
       await readFile(path.join(fresh, 'iwsdk.config.json'), 'utf8'),
     );
     expect(written.native.packageId).toBe('com.example.starter');
+    expect(written.native.network).toEqual({ allow: [] });
+    expect(written.world.input.profilesPath).toBe('./input-profiles');
+    expect(freshReport.created).toContain(
+      'public/input-profiles/meta-quest-touch-plus/right.glb',
+    );
     expect(freshReport.manualSteps.join('\n')).not.toContain(
       'native build target',
     );
@@ -779,6 +784,15 @@ describe('adoptExistingProject', () => {
       line.includes('native build target'),
     );
     expect(step).toContain('"packageId":"com.example.starter"');
+    // The kept manifest loads models from the CDN unless the developer opts
+    // into the bundled ones.
+    expect(step).toContain('"allow":["https://cdn.jsdelivr.net"]');
+    expect(step).toContain('"profilesPath": "./input-profiles"');
+    expect(
+      existsSync(
+        path.join(existing, 'public/input-profiles/generic-hand/left.glb'),
+      ),
+    ).toBe(true);
     const pkg = JSON.parse(
       await readFile(path.join(existing, 'package.json'), 'utf8'),
     );

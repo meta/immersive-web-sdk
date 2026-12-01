@@ -90,6 +90,7 @@ export type ProjectCanvasPointerEventsOption =
 
 export interface ProjectInputOptions {
   canvasPointerEvents?: ProjectCanvasPointerEventsOption;
+  profilesPath?: string;
 }
 
 export type ProjectBrowserLocomotionControls =
