@@ -840,6 +840,7 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
           bundledFonts = await resolveBundledFontNames(
             publicDirectory,
             options.bundle?.fonts,
+            projectRoot,
           );
           bundledIcons = await resolveBundledLucideIcons(
             publicDirectory,

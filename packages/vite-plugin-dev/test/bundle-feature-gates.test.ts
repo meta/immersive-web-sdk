@@ -15,6 +15,7 @@ import {
   BUNDLED_FONT_MODULES,
   createDisabledBundledFontsModule,
   resolveBundledFontNames,
+  usesRuntimeUIKitML,
   resolveBundledLucideIcons,
   rewriteUIKitMLLucideKit,
 } from '../src/bundle-feature-gates.js';
@@ -95,6 +96,54 @@ describe('production bundle feature gates', () => {
       await expect(resolveBundledFontNames(root, undefined)).resolves.toEqual(
         new Set(['inter']),
       );
+    },
+  );
+
+  it.each([
+    [
+      'a Blob URL built from generated markup',
+      'const url = URL.createObjectURL(new Blob([source]));\nconst asset = await loadUIKitMLAsset(url);',
+      true,
+    ],
+    [
+      'generated markup parsed directly',
+      'const ast = parseUIKitMLSource(`<div>${label}</div>`);',
+      true,
+    ],
+    [
+      'a computed path',
+      'await loadUIKitMLAsset(`./ui/${name}.uikitml`);',
+      true,
+    ],
+    [
+      'a literal public path',
+      "await loadUIKitMLAsset('./ui/panel.uikitml');",
+      false,
+    ],
+    [
+      'no runtime loader',
+      "console.log('loadUIKitMLAsset is documented');",
+      false,
+    ],
+  ])(
+    'retains Inter for runtime UIKitML in app source: %s',
+    async (_name, code, retainsInter) => {
+      const root = await mkdtemp(path.join(os.tmpdir(), 'iwsdk-runtime-ui-'));
+      tempDirectories.push(root);
+      await mkdir(path.join(root, 'src'));
+      await mkdir(path.join(root, 'public'));
+      await writeFile(path.join(root, 'src', 'panel.ts'), code);
+      // Loaders inside dependencies are not the app's markup.
+      await mkdir(path.join(root, 'node_modules', 'dep'), { recursive: true });
+      await writeFile(
+        path.join(root, 'node_modules', 'dep', 'index.js'),
+        'loadUIKitMLAsset(assetId);',
+      );
+
+      await expect(usesRuntimeUIKitML(root)).resolves.toBe(retainsInter);
+      await expect(
+        resolveBundledFontNames(path.join(root, 'public'), undefined, root),
+      ).resolves.toEqual(new Set(retainsInter ? ['inter'] : []));
     },
   );
 

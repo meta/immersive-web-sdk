@@ -163,14 +163,82 @@ async function collectUIKitMLFiles(directory: string): Promise<string[]> {
   return nested.flat();
 }
 
+const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?)$/;
+const SKIPPED_SOURCE_DIRECTORIES = new Set([
+  'node_modules',
+  'dist',
+  'dist-metavr',
+  'public',
+  '.git',
+  '.iwsdk',
+]);
+/**
+ * A call to a runtime UIKitML loader whose first argument is not a plain
+ * string literal: generated markup (a Blob or data URL built from a string) or
+ * a computed path. Literal paths name public files, which the public scan
+ * already reads.
+ */
+const RUNTIME_UIKITML_CALL =
+  /\b(?:loadUIKitMLAsset|loadUIKitMLComponent|parseUIKitMLSource)\s*\(\s*(?!(['"])[^'"`$]*\1\s*[,)])/;
+
+async function collectSourceFiles(directory: string): Promise<string[]> {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return [];
+    }
+    throw error;
+  }
+  const nested = await Promise.all(
+    entries.map(async (entry) => {
+      const entryPath = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        return SKIPPED_SOURCE_DIRECTORIES.has(entry.name)
+          ? []
+          : collectSourceFiles(entryPath);
+      }
+      return entry.isFile() && SOURCE_EXTENSIONS.test(entry.name)
+        ? [entryPath]
+        : [];
+    }),
+  );
+  return nested.flat();
+}
+
+/**
+ * Whether the app's own source builds UIKitML at runtime. The public scan
+ * cannot see that markup, and UIKit falls back to its built-in Inter family
+ * for any text without a font family, so dropping Inter would render such
+ * panels with no text.
+ */
+export async function usesRuntimeUIKitML(
+  sourceDirectory: string | undefined,
+): Promise<boolean> {
+  if (!sourceDirectory) {
+    return false;
+  }
+  for (const file of await collectSourceFiles(sourceDirectory)) {
+    if (RUNTIME_UIKITML_CALL.test(await readFile(file, 'utf8'))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function resolveBundledFontNames(
   publicDirectory: string | undefined,
   configured: ProductionBundleOptions['fonts'],
+  sourceDirectory?: string,
 ): Promise<ReadonlySet<UIKitMLBundledFontName>> {
   if (configured === 'all') {
     return FONT_NAMES;
   }
   const result = new Set<UIKitMLBundledFontName>();
+  if (await usesRuntimeUIKitML(sourceDirectory)) {
+    result.add('inter');
+  }
   for (const font of configured ?? []) {
     if (!FONT_NAMES.has(font)) {
       throw new Error(
