@@ -970,6 +970,33 @@ export function setupRenderLoop(world: World, renderer: WebGLRenderer) {
 
   const runtimeSettings = world.getSystem(RuntimeSettingsSystem);
 
+  // three.js compiles a material's shader the first time an object using it
+  // is drawn, so the first look at new content hitched (about 0.6 s on a
+  // Quest). Compile the whole scene's materials once per XR session and
+  // level instead, in the session's first frame: the XR render target
+  // (multiview) is bound then, and the browser's or native runtime's
+  // transition still covers the view.
+  let warmedSession: XRSession | undefined;
+  let warmedLevel: unknown;
+  const warmUpShaders = () => {
+    const session = world.session;
+    const level = world.activeLevel?.value;
+    if (
+      !session ||
+      !renderer.xr.isPresenting ||
+      (session === warmedSession && level === warmedLevel)
+    ) {
+      return;
+    }
+    warmedSession = session;
+    warmedLevel = level;
+    try {
+      renderer.compile(world.scene, world.camera);
+    } catch (error) {
+      console.warn('[IWSDK] Shader warm-up failed:', error);
+    }
+  };
+
   const render = () => {
     runtimeSettings?.sync();
     const draw = world.beginRenderTick();
@@ -989,6 +1016,7 @@ export function setupRenderLoop(world: World, renderer: WebGLRenderer) {
     if (xrFrame) {
       world.runXRFrameCallbacks(xrFrame, delta, elapsedTime);
     }
+    warmUpShaders();
     if (draw) {
       renderer.render(world.scene, world.camera);
     } else {

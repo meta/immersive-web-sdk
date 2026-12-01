@@ -159,6 +159,45 @@ describe('render loop', () => {
     expect(deltas[2]).toBe(MAX_FRAME_DELTA);
   });
 
+  it('compiles the scene once per XR session and level, before drawing', () => {
+    const { world, renderer, tick } = setup(undefined, true);
+    const compile = vi.fn();
+    (renderer as any).compile = compile;
+    const order: string[] = [];
+    compile.mockImplementation(() => order.push('compile'));
+    renderer.render.mockImplementation(() => order.push('render'));
+
+    // Presenting without an adopted session yet: nothing to warm up.
+    tick();
+    expect(compile).not.toHaveBeenCalled();
+
+    const session = {} as XRSession;
+    world.session = session;
+    tick(3);
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(compile).toHaveBeenCalledWith(world.scene, world.camera);
+    expect(order.slice(1, 3)).toEqual(['compile', 'render']);
+
+    // A new level brings new materials.
+    (world as any).activeLevel = { value: {} };
+    tick(2);
+    expect(compile).toHaveBeenCalledTimes(2);
+
+    // So does the next session.
+    world.session = {} as XRSession;
+    tick();
+    expect(compile).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not compile outside XR', () => {
+    const { world, renderer, tick } = setup();
+    const compile = vi.fn();
+    (renderer as any).compile = compile;
+    world.session = {} as XRSession;
+    tick(2);
+    expect(compile).not.toHaveBeenCalled();
+  });
+
   it('draws requested frames in on-demand mode and stops on destroy', () => {
     const { world, renderer, tick } = setup('on-demand');
     void world.requestRender(2);
