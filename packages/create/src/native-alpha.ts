@@ -18,7 +18,7 @@ export const NATIVE_ALPHA_FLAG = '--metavr-native';
 export const NATIVE_ALPHA_ENV = 'IWSDK_CREATE_METAVR_NATIVE';
 
 /** Pinned exactly: experimental releases may change commands and config keys. */
-export const IWER_NATIVE_ALPHA_VERSION = '2.9.0';
+export const IWER_NATIVE_ALPHA_VERSION = '2.9.2';
 
 export const BUILD_METAVR_SCRIPT =
   'vite build --mode metavr && iwer-native pack';
