@@ -1,5 +1,69 @@
 # @iwsdk/vite-plugin-dev
 
+## 1.2.0
+
+### Minor Changes
+
+- 5de9d12: Add `browser filmstrip` (MCP `browser_filmstrip`): pause the app, capture exact simulation frames at fixed step offsets, and return them as one labeled contact sheet. Steps and captures run against the command budget, the previous ECS pause state is restored, and `MCPRuntime.ecsPaused` reports the pause state the tool relies on.
+- 4f9f9b2: Headless managed sessions (`--ai-mode agent`, `--headless`) now start the app in on-demand render mode: systems, input, physics and UI run every frame, but the app draws only when a tool needs pixels, so a machine without a GPU no longer software-rasterizes every frame. `browser screenshot` draws a fresh frame itself; browser profiles, runtime preflight and publish evidence, and `browser run` scripts draw every frame while they run. `dev status` reports the mode the session starts the app in as `session.browser.renderMode`. `IWSDK_DEV_RENDER_MODE=continuous` opts out; headed and collaborate sessions always draw every frame. Every managed session turns off the emulator's per-frame clear (`XRDevice.frameClearEnabled`), so one drawn frame persists for XR captures, and draws the emulated AR room only on frames the app draws (`XRDevice.shouldDrawEnvironment`), so an idle on-demand AR session draws nothing. The emulator dependencies (`iwer`, `@iwer/sem`, `@iwer/devui`) move to ^2.8.0, which adds both settings.
+- 3b1df8b: Native target for Meta Quest: `iwsdk.config.json` accepts a top-level `native` section (validated by the manifest validator, the JSON schema and the types) that `@iwer/native` reads to package the app as an APK. `@iwsdk/vite-plugin-dev` leaves the IWER emulator out of `vite build --mode metavr` (or `IWSDK_BUILD_TARGET=metavr`) whatever `dev.emulator.injectOnBuild` says, and keeps the `native` section out of the browser bundle. `npm create @iwsdk@latest -- --metavr-native` (VR starter) adds `@iwer/native`, a `native` section and a `build:metavr` script (`vite build --mode metavr && iwer-native pack`).
+
+### Patch Changes
+
+- 42efcba: `xr_accept_session` now succeeds when an XR session is already active, and `xr_end_session` succeeds when none is, reporting `alreadyActive` or `alreadyEnded`. They used to fail ("No session has been offered", "No active session"), although the session was already in the requested state.
+- f3cb0a4: The emulator dependencies (`iwer`, `@iwer/sem`, `@iwer/devui`) move to ^2.9.2, and `--metavr-native` projects pin `@iwer/native` 2.9.2. 2.9.1 brings the native runtime and packer fixes from the Quest device matrix (`pack` and `compat` flag `/@fs/` URLs, depth and haptics fixes, a calmer performance-level manager, the Horizon OS SDK manifest entry); 2.9.2 restores the bundled template that 2.9.1's packer could not find. In the emulator, `session.depthUsage` and `session.depthDataFormat` now throw on sessions without 'depth-sensing', as the spec says; IWSDK reads them only when the feature is enabled.
+- aef9e9e: The emulator dependencies (`iwer`, `@iwer/sem`, `@iwer/devui`) move to ^2.9.0, the IWER release that ships alongside `@iwer/native`. The browser emulator behaves as on 2.8.
+- 07defde: MetaVR telemetry no longer starts one process per command with nothing waiting for it. At most four MetaVR processes run at once and further events wait their turn, so a caller that issues commands quickly (a check script calling `runCli` in a loop, an agent driving the dev server) cannot pile up hundreds of Node processes; 600 rapid commands used to leave about 600 running, now at most four. Events beyond 1000 waiting are dropped, session and error events from the dev server go ahead of waiting tool calls, and on exit a few waiting events are started and the rest dropped. A single command reports exactly as before.
+- 58ea3bd: A page served by a `--native-xr-control` dev session now says so. Quest Browser pages whose headset and controllers the IWSDK CLI drives show a fixed "Agent-controlled page" banner, which ignores clicks, and log a console warning. Both say how to get control back: restart the dev server without `--native-xr-control` and open the URL it prints. Before this, the page looked like a normal app whose headset and controllers had stopped responding, and removing the pairing token from the URL did not help. The gaze-only target-device preview, desktop emulation and normal sessions are unchanged.
+- 9f980ea: Pin Playwright to exactly 1.65.1, so the managed browser (Chrome for Testing and its headless shell, build 1255) only changes when an IWSDK release bumps it. With the old `^1.58.2` range, each Playwright release brought a new browser build on the next install. Machines that approve programs one by one asked again for every helper process, and screenshots and frame stats came from whatever build was newest.
+- f3f5996: `iwsdk browser profile` draws three warm-up frames before it starts sampling an app that renders on demand (headless sessions). The first profile of such a session used to include one-time first-draw costs (shader programs, texture uploads) and reported a frame-time p95 far above the app's real cost. The warm-up waits at most 5 seconds, within the command's time budget. If the frames are not drawn in time, for example because an uncaught error stopped the app's render loop, the profile reports a `render-warmup-timeout` interruption. A profile also reports `render-loop-stopped` when the app drew nothing for 30 or more animation frames in a row while the profile held rendering, because its render loop stopped (before or during the profile) or stalled; such profiles used to look like a healthy 60 fps. It reports `render-warmup-skipped-budget` (less than a second of the command's time left) or `render-mode-unavailable` when it has to sample without warm-up frames. Long tasks and event timings now count only work that starts during the profile. The `iwsdk-dev` skill's headless-rendering reference covers the warm-up and these interruptions.
+- c8619b8: `browser_reload_page` on the managed browser now replies once the reloaded app's runtime bridge is command-ready again, waiting up to the bridge-ready timeout (5 seconds by default). It used to reply as soon as the page navigated, so the next runtime command often failed with `connection_lost` or `browser_not_ready` while the new page was still starting. The result reports `commandReady: false` if the bridge did not return in time; apps without a runtime bridge are not delayed.
+- 5983426: New projects pin sharp 0.35.5 (in the `package.json` and `pnpm-workspace.yaml` overrides) instead of 0.35.4, which has a high-severity advisory (GHSA-wq5f-xc86-pv6w, fixed in 0.35.5). `@iwsdk/vite-plugin-dev` requires sharp ^0.35.5. Existing projects keep their own override; change it to 0.35.5 to get the fix.
+- 15e10d0: `vite build` (any mode, including `metavr`) now fails with a clear message when a client env variable such as `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL` holds a dev-server-only `/@fs/` URL, often a shell export meant for `npm run dev` that overrides the app's `.env` files. Such builds used to succeed and then fail at run time (in a native APK the level never loaded and XR was never offered).
+- f388067: Production builds keep the default Inter font when the app builds UIKitML at runtime (a Blob URL from generated markup passed to `loadUIKitMLAsset`, or `parseUIKitMLSource` on a template string). Before, the font gate saw no static `.uikitml` file, dropped Inter, and every panel rendered with no text in the build and in native APKs.
+- Updated dependencies [574bbfa]
+- Updated dependencies [dafd23a]
+- Updated dependencies [2ad3c89]
+- Updated dependencies [8fdf34e]
+- Updated dependencies [2c24af8]
+- Updated dependencies [fa0ff9d]
+- Updated dependencies [ee00260]
+- Updated dependencies [de1eaa9]
+- Updated dependencies [cddc720]
+- Updated dependencies [5de9d12]
+- Updated dependencies [20f7306]
+- Updated dependencies [5842529]
+- Updated dependencies [f71c18c]
+- Updated dependencies [d14fe70]
+- Updated dependencies [836135b]
+- Updated dependencies [d5557ce]
+- Updated dependencies [13f1046]
+- Updated dependencies [b6b96ad]
+- Updated dependencies [455f82b]
+- Updated dependencies [2a7cd96]
+- Updated dependencies [cc2c31c]
+- Updated dependencies [ebf314e]
+- Updated dependencies [c6f0c4b]
+- Updated dependencies [930331d]
+- Updated dependencies [4e37890]
+- Updated dependencies [c93bb53]
+- Updated dependencies [850635d]
+- Updated dependencies [1d24950]
+- Updated dependencies [3b1df8b]
+- Updated dependencies [1a4f46f]
+- Updated dependencies [67d5a48]
+- Updated dependencies [a239c76]
+- Updated dependencies [925c442]
+- Updated dependencies [75ffab4]
+- Updated dependencies [32ee415]
+- Updated dependencies [10252ff]
+- Updated dependencies [d6da276]
+- Updated dependencies [f3f5996]
+- Updated dependencies [5ecfd0d]
+- Updated dependencies [51368a4]
+  - @iwsdk/core@1.2.0
+  - @iwsdk/scene-composition@1.2.0
+
 ## 1.2.0-rc.2
 
 ### Minor Changes

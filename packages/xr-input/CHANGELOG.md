@@ -1,5 +1,27 @@
 # @iwsdk/xr-input
 
+## 1.2.0
+
+### Minor Changes
+
+- c93bb53: Controller and hand models can load from the app itself: `world.input.profilesPath` (in `iwsdk.config.json` or `World.create` options; `setInputProfilesPath()` in `@iwsdk/xr-input`) sets the base URL, laid out like `@webxr-input-profiles/assets/dist/profiles`, and a model missing there still loads from jsDelivr. `--metavr-native` starters now bundle the Touch Plus (Quest 3/3S), Touch Pro and Quest 2 controller models and the hand model in `public/input-profiles` and the robot in `public/example-assets` (through `.env.metavr`), and leave `native.network.allow` empty, so the APK runs offline and does not ask for the INTERNET permission. Adopting an existing project with `--metavr-native` adds the models and explains both choices.
+- 10252ff: `PokeInteractable` has a `hand` field (`PokeHand.Both`, the default, `Left` or `Right`) that limits which hand or controller can poke the entity (#62). Use it for a wrist menu that only the other hand should press, so the hand wearing the menu no longer triggers it. Existing scenes keep poking with both hands.
+
+### Patch Changes
+
+- 930331d: Controller squeeze grabs now work next to and on pokeable objects. A squeeze used to do nothing while a `PokeInteractable` was within touch range of the controller tip (about 15 cm), for example a keycard inside a pokeable drawer or a climbing hold under a HUD panel. On an entity with both `OneHandGrabbable` and `PokeInteractable`, the controller tip's poke grabbed the object as it arrived, and that grab never let go. Now a squeeze grabs whatever the grab sphere touches and keeps it until the squeeze ends, and a poke presses an entity (`Pressed`, `click`) without grabbing it. A hand pinch also grabs a pokeable grabbable while the fingertip presses it, and an object held by a pinch keeps following the hand while the fingertip presses something.
+
+  A squeeze or a hand pinch that grabs something interrupts a poke press in progress, as a browser cancels a touch: the poked object gets `pointercancel` and `pointerleave` instead of `pointerup` and `click`, so the poke no longer keeps it `Pressed` (or UIKit-active) and doesn't click it, and the tip has to move more than 2 cm away from every pokeable before it hovers or presses again. While a squeeze holds a grab, the tip doesn't poke or hover, so a pokeable it was hovering gets `pointerleave` and loses `Hovered` as the grab starts. A squeeze grab also ends when the input source stops reporting the squeeze, for example when the controller is put down mid-squeeze and a tracked hand takes over, instead of keeping that hand locked on the grab.
+
+  Behavior change: a poke no longer moves a grabbable. A fingertip or controller tip used to grab a grabbable that is `PokeInteractable` (or part of one) and push it along until the tip lifted off, so a `OneHandGrabbable` limited to one axis worked as a fingertip slider, lever or drawer. Now such an object moves only while a squeeze or pinch holds it. For a control the fingertip should drag, make it `PokeInteractable` rather than grabbable and set its value from its pointer events, for example from `event.point` while it is pressed, and call `setPointerCapture(event.pointerId)` on its `object3D` in its `pointerdown` listener so the press survives the fingertip sliding off it.
+
+  Because a poke no longer grabs, a poke on a grabbable that isn't pokeable itself reaches its pokeable ancestor: poking a keycard parented under a pokeable drawer presses the drawer, as poking any other part of the drawer does. Add `PokeInteractable` to the keycard if it should take the poke itself.
+
+  `@iwsdk/core` now needs `@pmndrs/handle` 6.6.28 or later, the first release with the handle `filter` option this relies on.
+
+- 89a9295: Controllers no longer get stuck after a held object disappears. If the app disposed the object a ray or grab pointer was selecting, and the trigger or squeeze was then released away from any target, the pointer stayed in its selected state and ignored every later grab and select until reload. Releasing now ends the selection, as it already did for poke.
+- 7c4970b: Rays and gaze can hit sprites in XR (#57). The XR ray intersector's raycaster had no camera, so raycasting a `Sprite` threw "Raycaster.camera needs to be set". It now uses the viewing camera, as the desktop intersector already did.
+
 ## 1.2.0-rc.2
 
 ## 1.2.0-rc.1

@@ -1,5 +1,7 @@
 # @iwsdk/reference-assets
 
+## 1.2.0
+
 ## 1.2.0-rc.2
 
 ## 1.2.0-rc.1
