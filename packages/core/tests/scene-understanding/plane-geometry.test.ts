@@ -92,6 +92,14 @@ function getXRListener(
   return listener as () => void | Promise<void>;
 }
 
+/** Give the system one XRAnchor entity, so it creates an anchor. */
+function needsAnchor(system: SceneUnderstandingSystem) {
+  (system as any).queries = {
+    ...(system as any).queries,
+    anchoredEntities: { entities: new Set([{}]) },
+  };
+}
+
 function initSystemForAnchorRestoration() {
   const result = createSystem();
   (result.system as any).queries = {
@@ -595,7 +603,7 @@ describe('SceneUnderstandingSystem anchor creation', () => {
     (xr.getFrame as any).mockReturnValue(frame);
     (system as any).anchorFeatureEnabled = true;
     (system as any).queries = {
-      anchoredEntities: { entities: new Set() },
+      anchoredEntities: { entities: new Set([{}]) },
     };
 
     // Retry absent prerequisites silently instead of logging every frame.
@@ -631,7 +639,8 @@ describe('SceneUnderstandingSystem anchor creation', () => {
     expect(createAnchorRequest).toHaveBeenCalledTimes(1);
 
     system.update(0, 10.25);
-    expect(log).toHaveBeenCalledTimes(2);
+    // Retries after a failure do not log again.
+    expect(log).toHaveBeenCalledTimes(1);
     expect(createAnchorRequest).toHaveBeenCalledTimes(2);
     expect((system as any).anchorRequested).toBe(true);
 
@@ -652,7 +661,7 @@ describe('SceneUnderstandingSystem anchor creation', () => {
     expect(createAnchorRequest).toHaveBeenCalledTimes(2);
   });
 
-  it('exponentially backs off rejected anchor requests to a five-second cap', async () => {
+  it('exponentially backs off rejected anchor requests and gives up after ten', async () => {
     stubAnchorGlobals();
     const createAnchorRequest = vi.fn(() =>
       Promise.reject(new Error('creation failed')),
@@ -660,51 +669,63 @@ describe('SceneUnderstandingSystem anchor creation', () => {
     const referenceSpace = {} as XRReferenceSpace;
     const session = {} as XRSession;
     const { system, xr } = createSystem();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    log.mockClear();
+    warn.mockClear();
     (xr as any).getReferenceSpace = vi.fn(() => referenceSpace);
     (xr.getFrame as any).mockReturnValue({ createAnchor: createAnchorRequest });
     xr.getSession.mockReturnValue(session);
     (system as any).anchorFeatureEnabled = true;
+    needsAnchor(system);
 
-    const attemptAt = async (time: number, expectedCalls: number) => {
+    let time = 0;
+    const delays = [0.25, 0.5, 1, 2, 5, 10, 30, 30, 30];
+    for (let attempt = 1; attempt <= 10; attempt++) {
       system.update(0, time);
-      expect(createAnchorRequest).toHaveBeenCalledTimes(expectedCalls);
+      expect(createAnchorRequest).toHaveBeenCalledTimes(attempt);
       await vi.waitFor(() => {
         expect((system as any).anchorRequested).toBe(false);
       });
-    };
+      if (attempt <= delays.length) {
+        const delay = delays[attempt - 1];
+        system.update(0, time + delay - 0.001);
+        expect(createAnchorRequest).toHaveBeenCalledTimes(attempt);
+        time += delay;
+      }
+    }
 
-    await attemptAt(0, 1);
-    expect((system as any).anchorRetryDelayIndex).toBe(1);
-    system.update(0, 0.249);
+    // One log line for the first attempt, one warning when giving up.
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    system.update(0, time + 1000);
+    expect(createAnchorRequest).toHaveBeenCalledTimes(10);
+
+    // A new session tries again.
+    (system as any).resetSessionState();
+    (system as any).anchorFeatureEnabled = true;
+    system.update(0, time + 1001);
+    expect(createAnchorRequest).toHaveBeenCalledTimes(11);
+  });
+
+  it('creates no anchor while no XRAnchor entity needs one', () => {
+    stubAnchorGlobals();
+    const createAnchorRequest = vi.fn(() => new Promise(() => {}));
+    const { system, xr } = createSystem();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    (xr as any).getReferenceSpace = vi.fn(() => ({}) as XRReferenceSpace);
+    (xr.getFrame as any).mockReturnValue({ createAnchor: createAnchorRequest });
+    xr.getSession.mockReturnValue({} as XRSession);
+    (system as any).anchorFeatureEnabled = true;
+    (system as any).queries = { anchoredEntities: { entities: new Set() } };
+
+    system.update(0, 0);
+    system.update(0, 10);
+    expect(createAnchorRequest).not.toHaveBeenCalled();
+
+    needsAnchor(system);
+    system.update(0, 11);
     expect(createAnchorRequest).toHaveBeenCalledTimes(1);
-
-    await attemptAt(0.25, 2);
-    expect((system as any).anchorRetryDelayIndex).toBe(2);
-    system.update(0, 0.749);
-    expect(createAnchorRequest).toHaveBeenCalledTimes(2);
-
-    await attemptAt(0.75, 3);
-    expect((system as any).anchorRetryDelayIndex).toBe(3);
-    system.update(0, 1.749);
-    expect(createAnchorRequest).toHaveBeenCalledTimes(3);
-
-    await attemptAt(1.75, 4);
-    expect((system as any).anchorRetryDelayIndex).toBe(4);
-    system.update(0, 3.749);
-    expect(createAnchorRequest).toHaveBeenCalledTimes(4);
-
-    await attemptAt(3.75, 5);
-    expect((system as any).anchorRetryDelayIndex).toBe(4);
-    system.update(0, 8.749);
-    expect(createAnchorRequest).toHaveBeenCalledTimes(5);
-
-    await attemptAt(8.75, 6);
-    expect((system as any).anchorRetryDelayIndex).toBe(4);
-    system.update(0, 13.749);
-    expect(createAnchorRequest).toHaveBeenCalledTimes(6);
-    await attemptAt(13.75, 7);
-    expect((system as any).anchorRetryDelayIndex).toBe(4);
   });
 
   it('resets retry state for a replacement session and ignores stale failures', async () => {
@@ -725,6 +746,7 @@ describe('SceneUnderstandingSystem anchor creation', () => {
     (xr.getFrame as any).mockReturnValue({ createAnchor: createAnchorRequest });
     xr.getSession.mockImplementation(() => activeSession);
     (system as any).anchorFeatureEnabled = true;
+    needsAnchor(system);
 
     system.update(0, 1);
     const firstAttempt = createAnchorSpy.mock.results[0].value as Promise<void>;
@@ -908,6 +930,7 @@ describe('SceneUnderstandingSystem anchor creation', () => {
 
     (xr as any).getReferenceSpace = vi.fn(() => referenceSpace);
     (system as any).anchorFeatureEnabled = true;
+    needsAnchor(system);
     system.update(0, 10);
     expect(createAnchorRequest).toHaveBeenCalledTimes(1);
 

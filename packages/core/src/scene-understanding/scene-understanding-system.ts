@@ -53,6 +53,8 @@ type MeshMetadata = {
  * - Automatically manages entity lifecycle as real‑world geometry changes.
  * - Provides optional visual feedback with wireframe meshes for detected geometry.
  * - Objects with {@link XRAnchor} are automatically attached to a stable world‑anchored group.
+ * - The anchor is created once the first {@link XRAnchor} entity exists. Failed requests back off
+ *   from 0.25 s to 30 s and stop, with one warning, after ten failures in a row (until the next session).
  *
  * @example Basic scene understanding setup
  * ```ts
@@ -110,8 +112,18 @@ export class SceneUnderstandingSystem extends createSystem(
 
   /** Delays between failed native anchor requests. */
   private static readonly ANCHOR_RETRY_DELAYS_SECONDS = [
-    0.25, 0.5, 1, 2, 5,
+    0.25, 0.5, 1, 2, 5, 10, 30,
   ] as const;
+
+  /**
+   * Failed native anchor requests in a row after which the system stops
+   * trying for the rest of the session (a headset without 6DoF tracking
+   * fails every request).
+   */
+  private static readonly MAX_ANCHOR_FAILURES = 10;
+
+  /** Failed native anchor requests in a row this session. */
+  private anchorFailureCount: number = 0;
 
   /** Render-clock deadline before another native anchor request may start. */
   private nextAnchorRequestTime: number = 0;
@@ -268,11 +280,14 @@ export class SceneUnderstandingSystem extends createSystem(
       this.updateMeshes(meshes, referenceSpace);
     }
 
+    // Anchor only once an XRAnchor entity needs one.
     if (
       this.anchorFeatureEnabled &&
       this.xrAnchor === undefined &&
       !this.anchorRequested &&
-      time >= this.nextAnchorRequestTime
+      this.anchorFailureCount < SceneUnderstandingSystem.MAX_ANCHOR_FAILURES &&
+      time >= this.nextAnchorRequestTime &&
+      this.queries.anchoredEntities.entities.size > 0
     ) {
       this.createAnchor(referenceSpace);
     }
@@ -364,6 +379,7 @@ export class SceneUnderstandingSystem extends createSystem(
   private resetAnchorRetryState(): void {
     this.nextAnchorRequestTime = 0;
     this.anchorRetryDelayIndex = 0;
+    this.anchorFailureCount = 0;
   }
 
   private increaseAnchorRetryDelay(
@@ -373,6 +389,15 @@ export class SceneUnderstandingSystem extends createSystem(
   ): void {
     if (!this.isAnchorRequestCurrent(session, requestGeneration)) {
       return;
+    }
+    this.anchorFailureCount++;
+    if (
+      this.anchorFailureCount >= SceneUnderstandingSystem.MAX_ANCHOR_FAILURES
+    ) {
+      console.warn(
+        `[SceneUnderstandingSystem] Could not create an XR anchor after ${this.anchorFailureCount} attempts; ` +
+          'XRAnchor entities stay unanchored for the rest of this session.',
+      );
     }
     this.nextAnchorRequestTime =
       this.anchorRetryClockTime +
@@ -798,9 +823,11 @@ export class SceneUnderstandingSystem extends createSystem(
       requestGeneration = ++this.anchorRequestGeneration;
       this.anchorRequested = true;
       requestDelayIndex = this.anchorRetryDelayIndex;
-      console.log(
-        '[SceneUnderstandingSystem] Anchor needed but not present, triggering creation',
-      );
+      if (this.anchorFailureCount === 0) {
+        console.log(
+          '[SceneUnderstandingSystem] Anchor needed but not present, triggering creation',
+        );
+      }
       createdAnchor = (await frame.createAnchor(
         new XRRigidTransform(),
         referenceSpace,
