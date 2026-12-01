@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { World } from '../ecs/world.js';
+import type { VisibilityState, World } from '../ecs/world.js';
 import { attachBrowserCameraRestore } from './browser-camera.js';
 
 /** WebXR session modes supported by IWSDK. @category Runtime */
@@ -310,6 +310,31 @@ type PendingSessionAdoption = {
 
 const pendingSessionAdoptions = new WeakMap<World, PendingSessionAdoption>();
 
+/**
+ * Keep `world.visibilityState` current from the session's own events. No
+ * frames run while a session is hidden (the headset sleeps or a system
+ * overlay takes over), so a per-frame copy would never show systems the
+ * `hidden` state.
+ */
+function trackSessionVisibility(world: World, session: XRSession): void {
+  const sync = () => {
+    if (world.session === session) {
+      world.visibilityState.value = (session.visibilityState ??
+        'visible') as VisibilityState;
+    }
+  };
+  const onEnd = () => {
+    session.removeEventListener('visibilitychange', sync);
+    session.removeEventListener('end', onEnd);
+    if (world.session === undefined || world.session === session) {
+      world.visibilityState.value = 'non-immersive' as VisibilityState;
+    }
+  };
+  session.addEventListener('visibilitychange', sync);
+  session.addEventListener('end', onEnd);
+  sync();
+}
+
 async function safelyEndSession(session: XRSession): Promise<void> {
   try {
     await session.end();
@@ -413,6 +438,7 @@ export async function adoptXRSession(
         return false;
       }
       world.session = session;
+      trackSessionVisibility(world, session);
       return true;
     } catch (err) {
       session.removeEventListener('end', onEnd);

@@ -50,6 +50,7 @@ function createWorld() {
     scene: { userData: {} },
     session: undefined,
     sessionRequestPending: false,
+    visibilityState: { value: 'non-immersive' },
     xrDefaults: undefined,
   } as any;
 }
@@ -206,6 +207,34 @@ describe('launchXR', () => {
 
     expect(requestSession).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalledWith('XRSession already exists');
+  });
+
+  it('tracks session visibility from its events, not from frames', async () => {
+    const world = createWorld();
+    const session = createSession() as XRSession & {
+      visibilityState: XRVisibilityState;
+    };
+    session.visibilityState = 'visible';
+
+    await adoptXRSession(world, session, { restoreCameraOnExit: false });
+    expect(world.visibilityState.value).toBe('visible');
+
+    // The headset sleeps: no frames run, but systems must still see it.
+    session.visibilityState = 'hidden';
+    session.dispatchEvent(new Event('visibilitychange'));
+    expect(world.visibilityState.value).toBe('hidden');
+
+    session.visibilityState = 'visible';
+    session.dispatchEvent(new Event('visibilitychange'));
+    expect(world.visibilityState.value).toBe('visible');
+
+    session.dispatchEvent(new Event('end'));
+    expect(world.session).toBeUndefined();
+    expect(world.visibilityState.value).toBe('non-immersive');
+
+    session.visibilityState = 'hidden';
+    session.dispatchEvent(new Event('visibilitychange'));
+    expect(world.visibilityState.value).toBe('non-immersive');
   });
 
   it('adopts only one session when offer and request settle together', async () => {

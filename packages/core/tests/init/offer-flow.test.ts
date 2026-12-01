@@ -46,6 +46,7 @@ function createWorld() {
     scene: { userData: {} },
     session: undefined,
     sessionRequestPending: false,
+    visibilityState: { value: 'non-immersive' },
     xrDefaults: {
       sessionMode: SessionMode.ImmersiveVR,
       features: { layers: { required: true } },

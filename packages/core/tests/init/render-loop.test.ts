@@ -7,7 +7,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { World } from '../../src/ecs/world.js';
-import { setupRenderLoop } from '../../src/init/world-initializer.js';
+import {
+  MAX_FRAME_DELTA,
+  setupRenderLoop,
+} from '../../src/init/world-initializer.js';
 import {
   Bone,
   BufferGeometry,
@@ -136,6 +139,24 @@ describe('render loop', () => {
     expect(sharedUpdate).toHaveBeenCalledTimes(2);
     expect(otherUpdate).toHaveBeenCalledTimes(2);
     expect(hiddenUpdate).not.toHaveBeenCalled();
+  });
+
+  it('clamps the frame delta after a pause so delta-driven clocks do not jump', () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { world, tick } = setup();
+    const deltas: number[] = [];
+    vi.spyOn(world, 'update').mockImplementation((delta: number) => {
+      deltas.push(delta);
+    });
+    tick();
+    now += 16;
+    tick();
+    // The headset slept for 14 s: no frames ran in between.
+    now += 14_000;
+    tick();
+    expect(deltas[1]).toBeCloseTo(0.016, 5);
+    expect(deltas[2]).toBe(MAX_FRAME_DELTA);
   });
 
   it('draws requested frames in on-demand mode and stops on destroy', () => {

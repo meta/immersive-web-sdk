@@ -926,6 +926,15 @@ async function registerFeatureSystems(
 }
 
 /**
+ * Longest frame delta, in seconds, handed to systems. When no frames run (the
+ * headset sleeps, the tab is hidden or the app is paused), the first frame
+ * afterwards would otherwise carry the whole pause and make every
+ * delta-driven clock jump ahead.
+ * @internal Exported for tests.
+ */
+export const MAX_FRAME_DELTA = 0.1;
+
+/**
  * Setup the main render loop
  * @internal Exported for tests.
  */
@@ -953,8 +962,10 @@ export function setupRenderLoop(world: World, renderer: WebGLRenderer) {
     runtimeSettings?.sync();
     const draw = world.beginRenderTick();
     timer.update();
-    const delta = timer.getDelta();
+    const delta = Math.min(timer.getDelta(), MAX_FRAME_DELTA);
     const elapsedTime = timer.getElapsed();
+    // xr.ts keeps this current from the session's events (no frames run
+    // while the session is hidden); this per-frame read is a fallback.
     world.visibilityState.value = (world.session?.visibilityState ??
       VisibilityState.NonImmersive) as VisibilityState;
     // Run ECS systems in priority order (InputSystem => LocomotionSystem => GrabSystem)
