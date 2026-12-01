@@ -21,6 +21,12 @@ export const OcclusionShadersMode = {
  * Add this component to entities that should be hidden when behind real-world surfaces.
  * NOTE: The depth occlusion feature may not be compatible with custom shaders.
  *
+ * While the component is present, the entity's meshes render with occluding
+ * clones of their materials, so other objects that share a material are not
+ * occluded. Removing the component restores the original materials. Change
+ * the entity's look through `mesh.material`, not a material reference kept
+ * from before the component was added.
+ *
  * @example
  * ```ts
  * // Create an entity with soft occlusion (default)

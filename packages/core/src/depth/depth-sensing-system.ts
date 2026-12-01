@@ -8,7 +8,13 @@
 import { Types } from '../ecs/component.js';
 import { Entity } from '../ecs/entity.js';
 import { createSystem } from '../ecs/system.js';
-import { type IUniform, Mesh, Texture, Vector2 } from '../runtime/three.js';
+import {
+  type IUniform,
+  type Material,
+  Mesh,
+  Texture,
+  Vector2,
+} from '../runtime/three.js';
 import { DepthOccludable, OcclusionShadersMode } from './depth-occludable.js';
 import { DepthTextures } from './depth-textures.js';
 import { DepthPreprocessingPass } from './occlusion/preprocessing-pass.js';
@@ -58,6 +64,12 @@ interface Shader {
  * @category Depth Sensing
  * @see {@link DepthOccludable}
  */
+type MaterialSwap = {
+  mesh: Mesh;
+  original: Material | Material[];
+  replaced: Material | Material[];
+};
+
 export class DepthSensingSystem extends createSystem(
   {
     occludables: { required: [DepthOccludable] },
@@ -79,6 +91,8 @@ export class DepthSensingSystem extends createSystem(
 
   // Occlusion
   private entityShaderMap = new Map<Entity, Set<ShaderUniforms>>();
+  /** Meshes whose materials were swapped for occluding clones, per entity. */
+  private entityMaterialSwaps = new Map<Entity, MaterialSwap[]>();
   private readonly viewportSize = new Vector2();
   private preprocessingPass?: DepthPreprocessingPass;
   private minMaxEntityCount = 0;
@@ -167,7 +181,11 @@ export class DepthSensingSystem extends createSystem(
   }
 
   /**
-   * Injects inline depth occlusion shader code into all materials of an entity.
+   * Injects inline depth occlusion shader code into an entity's materials.
+   *
+   * Each material is replaced by a clone owned by this entity: GLTF assets
+   * often share one material between many objects, and patching it in place
+   * would occlude every object that uses it, DepthOccludable or not.
    */
   private attachOcclusionToEntity(entity: Entity): void {
     const object3D = entity.object3D;
@@ -177,31 +195,56 @@ export class DepthSensingSystem extends createSystem(
 
     const entityUniforms = new Set<ShaderUniforms>();
     this.entityShaderMap.set(entity, entityUniforms);
+    const swaps: MaterialSwap[] = [];
+    this.entityMaterialSwaps.set(entity, swaps);
+    // Meshes of one entity that share a material share its clone too.
+    const clones = new Map<Material, Material>();
+
+    const occlude = (material: Material): Material => {
+      const existing = clones.get(material);
+      if (existing) {
+        return existing;
+      }
+      const clone = material.clone();
+      // clone() does not carry instance hooks such as another library's
+      // onBeforeCompile; keep them so they still run before ours.
+      if (Object.prototype.hasOwnProperty.call(material, 'onBeforeCompile')) {
+        clone.onBeforeCompile = material.onBeforeCompile;
+      }
+      if (
+        Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey')
+      ) {
+        clone.customProgramCacheKey = material.customProgramCacheKey;
+      }
+      clone.transparent = true;
+      addOnBeforeCompile(clone, (shader: any) => {
+        // Only inject occlusion if not already present
+        if (!shader.uniforms.occlusionEnabled) {
+          DepthSensingSystem.addOcclusionToShader(shader);
+        }
+        clone.userData.shader = shader;
+        entityUniforms.add(shader.uniforms);
+      });
+      clone.needsUpdate = true;
+      clones.set(material, clone);
+      return clone;
+    };
 
     object3D.traverse((child) => {
       if (!(child instanceof Mesh)) {
         return;
       }
-
-      const materials = Array.isArray(child.material)
-        ? child.material
-        : [child.material];
-
-      for (const material of materials) {
-        if (!material) {
-          continue;
-        }
-        material.transparent = true;
-        addOnBeforeCompile(material, (shader: any) => {
-          // Only inject occlusion if not already present
-          if (!shader.uniforms.occlusionEnabled) {
-            DepthSensingSystem.addOcclusionToShader(shader);
-          }
-          material.userData.shader = shader;
-          entityUniforms.add(shader.uniforms);
-        });
-        material.needsUpdate = true;
+      const original = child.material as Material | Material[];
+      if (Array.isArray(original)) {
+        child.material = original.map((material) =>
+          material ? occlude(material) : material,
+        );
+      } else if (original) {
+        child.material = occlude(original);
+      } else {
+        return;
       }
+      swaps.push({ mesh: child, original, replaced: child.material });
     });
   }
 
@@ -213,6 +256,29 @@ export class DepthSensingSystem extends createSystem(
     }
 
     this.entityShaderMap.delete(entity);
+    this.restoreMaterials(entity);
+  }
+
+  /** Put an entity's own materials back and dispose the occluding clones. */
+  private restoreMaterials(entity: Entity): void {
+    const swaps = this.entityMaterialSwaps.get(entity);
+    if (!swaps) {
+      return;
+    }
+    this.entityMaterialSwaps.delete(entity);
+    const disposed = new Set<Material>();
+    for (const { mesh, original, replaced } of swaps) {
+      // Leave a material the app assigned since then alone.
+      if (mesh.material === replaced) {
+        mesh.material = original;
+      }
+      for (const clone of Array.isArray(replaced) ? replaced : [replaced]) {
+        if (clone && !disposed.has(clone)) {
+          disposed.add(clone);
+          clone.dispose();
+        }
+      }
+    }
   }
 
   private clearOcclusionUniforms(

@@ -40,9 +40,55 @@ describe('DepthSensingSystem late registration', () => {
     world.registerSystem(DepthSensingSystem);
 
     const system = world.getSystem(DepthSensingSystem)!;
-    expect(material.transparent).toBe(true);
+    const occluding = (entity.object3D as Mesh).material as MeshBasicMaterial;
+    expect(occluding).not.toBe(material);
+    expect(occluding.transparent).toBe(true);
+    expect(material.transparent).toBe(false);
     expect((system as any).entityShaderMap.has(entity)).toBe(true);
     expect((system as any).minMaxEntityCount).toBe(1);
+
+    world.unregisterSystem(DepthSensingSystem);
+  });
+});
+
+describe('DepthSensingSystem shared materials', () => {
+  it('occludes only DepthOccludable entities when a material is shared', () => {
+    const world = createDepthWorld();
+    world.registerComponent(DepthOccludable);
+    world.registerSystem(DepthSensingSystem);
+
+    const shared = new MeshBasicMaterial();
+    const hook = vi.fn();
+    shared.onBeforeCompile = hook;
+    const geometry = new BoxGeometry(1, 1, 1);
+    const ring = world.createEntity() as Entity;
+    const ringRoot = new Object3D();
+    const ringA = new Mesh(geometry, shared);
+    const ringB = new Mesh(geometry, [shared, shared]);
+    ringRoot.add(ringA, ringB);
+    ring.object3D = ringRoot;
+    const cube = new Mesh(geometry, shared);
+
+    ring.addComponent(DepthOccludable);
+
+    // The reference object keeps the untouched shared material.
+    expect(cube.material).toBe(shared);
+    expect(shared.transparent).toBe(false);
+    // The occludable entity's meshes share one clone of it.
+    const clone = ringA.material as MeshBasicMaterial;
+    expect(clone).not.toBe(shared);
+    expect(clone.transparent).toBe(true);
+    expect(ringB.material).toEqual([clone, clone]);
+    // The app's own compile hook still runs first.
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+    clone.onBeforeCompile(shader as any, {} as any);
+    expect(hook).toHaveBeenCalledTimes(1);
+
+    const dispose = vi.spyOn(clone, 'dispose');
+    ring.removeComponent(DepthOccludable);
+    expect(ringA.material).toBe(shared);
+    expect(ringB.material).toEqual([shared, shared]);
+    expect(dispose).toHaveBeenCalledTimes(1);
 
     world.unregisterSystem(DepthSensingSystem);
   });
