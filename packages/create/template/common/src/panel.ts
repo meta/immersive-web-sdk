@@ -20,6 +20,10 @@ export class PanelSystem extends createSystem({}) {
       exitButton.setProperties({ display: 'none' });
       return;
     }
+    // A native APK (built with build:metavr) has no browser to exit to: its
+    // runtime would start a new session at once. Leave quitting to the system
+    // menu there.
+    const canExit = !navigator.userAgent.includes('IWERNative');
 
     const launchXR = () => this.world.launchXR();
     const exitXR = () => this.world.exitXR();
@@ -31,7 +35,9 @@ export class PanelSystem extends createSystem({}) {
       this.world.visibilityState.subscribe((visibilityState) => {
         const is2D = visibilityState === VisibilityState.NonImmersive;
         xrButton.setProperties({ display: is2D ? 'flex' : 'none' });
-        exitButton.setProperties({ display: is2D ? 'none' : 'flex' });
+        exitButton.setProperties({
+          display: canExit && !is2D ? 'flex' : 'none',
+        });
       }),
     );
   }

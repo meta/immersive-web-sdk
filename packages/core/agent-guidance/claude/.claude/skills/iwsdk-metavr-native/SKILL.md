@@ -92,11 +92,11 @@ building. The `com.example` warning is fine for sideloading.
   black and logs `XR-LIFE-7` after 10 s.
 - **No HTML UI.** There is no layout, CSS or pointer/keyboard event. Build UI in
   3D with IWSDK spatial UI (`iwsdk-ui`). DOM overlays do not draw.
-- **There is no browser to exit to.** Ending the session (the starter's
-  "Exit to Browser" button, `world.exitXR()`) makes `offer: "always"` start a new
-  session at once, so the button only flickers. Hide such controls in native
-  builds and let the system menu quit:
-  `const isNative = navigator.userAgent.includes('IWERNative');`
+- **There is no browser to exit to.** Ending the session (`world.exitXR()`)
+  makes `offer: "always"` start a new session at once, so an exit button only
+  flickers. Hide such controls in native builds and let the system menu quit:
+  `const isNative = navigator.userAgent.includes('IWERNative');`. Starters
+  created with IWSDK 1.2.0 already hide their "Exit to Browser" button.
 - **Network allow-list.** Only origins in `native.network.allow` are reachable
   (`https://host[:port]`, no path). The starter needs `https://cdn.jsdelivr.net`
   for its controller models. Prefer bundling assets in `public/` so the app works
