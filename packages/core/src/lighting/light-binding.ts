@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import {
   AmbientLight as ThreeAmbientLight,
   Color,
@@ -75,14 +74,42 @@ export type LightSpec =
 const LOCAL_FORWARD = new Vector3(0, 0, -1);
 const WORLD_UP = new Vector3(0, 1, 0);
 const UNIT_SCALE = new Vector3(1, 1, 1);
-let rectAreaUniformsInitialized = false;
+// RectAreaLight shading needs ~240 KB of LTC lookup tables. Load them the
+// first time a scene uses a rect-area light instead of in every bundle.
+let rectAreaUniforms: Promise<void> | undefined;
+let rectAreaUniformsReady = false;
+const lightsAwaitingRectAreaUniforms = new Set<Light>();
 
-function initializeRectAreaUniforms(): void {
-  if (rectAreaUniformsInitialized) {
-    return;
+/**
+ * Load and install the rect-area light lookup tables. Resolves immediately
+ * once they are installed; safe to call repeatedly.
+ */
+export function loadRectAreaLightUniforms(): Promise<void> {
+  rectAreaUniforms ??= import(
+    'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
+  ).then(({ RectAreaLightUniformsLib }) => {
+    RectAreaLightUniformsLib.init();
+    rectAreaUniformsReady = true;
+    for (const light of lightsAwaitingRectAreaUniforms) {
+      light.visible = true;
+    }
+    lightsAwaitingRectAreaUniforms.clear();
+  });
+  return rectAreaUniforms;
+}
+
+function createRectAreaLight(): Light {
+  const light = new ThreeRectAreaLight();
+  if (!rectAreaUniformsReady) {
+    // Rendering a rect-area light before its tables exist breaks the shader,
+    // so hold it out of the light list until they arrive.
+    light.visible = false;
+    lightsAwaitingRectAreaUniforms.add(light);
+    void loadRectAreaLightUniforms().catch((error) => {
+      console.error('[IWSDK] Failed to load rect-area light data:', error);
+    });
   }
-  RectAreaLightUniformsLib.init();
-  rectAreaUniformsInitialized = true;
+  return light;
 }
 
 function applyColor(target: Color, value: LightColor): void {
@@ -106,8 +133,7 @@ function createLight(spec: LightSpec): Light {
     case 'spot':
       return new ThreeSpotLight();
     case 'rect-area':
-      initializeRectAreaUniforms();
-      return new ThreeRectAreaLight();
+      return createRectAreaLight();
   }
 }
 
@@ -300,6 +326,7 @@ export class LightBinding {
       return;
     }
     this.disposed = true;
+    lightsAwaitingRectAreaUniforms.delete(this.light);
     this.light.removeFromParent();
     this.target?.removeFromParent();
     this.light.dispose();

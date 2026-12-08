@@ -6,7 +6,10 @@
  */
 
 import { effect } from '@preact/signals-core';
-import { createSystem, Entity, Grabbed, ne, Types } from '.././index.js';
+import { Types, ne } from '../ecs/component.js';
+import type { Entity } from '../ecs/entity.js';
+import { createSystem } from '../ecs/system.js';
+import { Grabbed } from '../grab/grabbed.js';
 import { Mesh, Object3D, Quaternion, Vector3 } from '../runtime/three.js';
 import {
   setWorldPosition,

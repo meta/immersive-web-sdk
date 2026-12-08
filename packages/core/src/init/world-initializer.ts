@@ -13,8 +13,6 @@ import {
   AssetManifest,
   RenderableAssetRegistry,
 } from '../asset/index.js';
-import { AudioSource, AudioSystem } from '../audio/index.js';
-import { CameraSource, CameraSystem } from '../camera/index.js';
 import {
   ComponentRegistry,
   IWSDK_BUILTIN_COMPONENTS,
@@ -36,12 +34,6 @@ import {
   EnvironmentSystem,
 } from '../environment/index.js';
 import {
-  EnvironmentRaycastSystem,
-  EnvironmentRaycastTarget,
-} from '../environment-raycast/index.js';
-import { GazeSystem } from '../gaze/index.js';
-import { GrabSystem } from '../grab/index.js';
-import {
   CanvasPointerEventsOption,
   CanvasPointerSystem,
   RayInteractable,
@@ -51,12 +43,6 @@ import {
   Pressed,
 } from '../input/index.js';
 import { InputSystem } from '../input/index.js';
-import {
-  XRQuadLayer,
-  XRCylinderLayer,
-  XRLayerState,
-  XRLayerSystem,
-} from '../layers/index.js';
 import { LevelTag, LevelRoot } from '../level/index.js';
 import { LevelSystem } from '../level/index.js';
 import {
@@ -68,16 +54,12 @@ import {
   RectAreaLightComponent,
   SpotLightComponent,
 } from '../lighting/index.js';
-import {
-  type BrowserLocomotionControls,
-  LocomotionSystem,
+import type {
+  BrowserLocomotionControls,
   TurningMethod,
 } from '../locomotion/index.js';
 import { MCPRuntime } from '../mcp/index.js';
-// The physics module pulls in `@babylonjs/havok` (~2 MB WASM + engine JS) at
-// the static-graph level. Load it lazily in `registerFeatureSystems` only
-// when `features.physics` is enabled so non-physics projects don't pay the
-// bundle-size tax.
+import { devToolsEnabled } from '../runtime/build-flags.js';
 import { createWebGLRenderer } from '../runtime/deferred-texture-uploads.js';
 import {
   PerspectiveCamera,
@@ -92,26 +74,19 @@ import {
   RuntimeSettings,
   RuntimeSettingsSystem,
 } from '../runtime-settings/index.js';
-import {
-  SceneUnderstandingSystem,
-  XRAnchor,
-  XRMesh,
-  XRPlane,
-} from '../scene-understanding/index.js';
 import { Transform, TransformSystem } from '../transform/index.js';
-import {
-  FollowSystem,
-  Follower,
-  ScreenSpace,
-  ScreenSpaceUISystem,
-  PanelUI,
-  PanelUISystem,
+import type {
   ColorScheme,
   UIKitMLComponentSet,
   UIKitMLKit,
-  loadUIKitMLAsset,
 } from '../ui/index.js';
 import { Visibility, VisibilitySystem } from '../visibility/index.js';
+import {
+  FEATURE_LOADERS,
+  type FeatureName,
+  excludedFeatureError,
+} from './features/loaders.js';
+import type { FeatureModule } from './features/types.js';
 import { attachCameraToPlayer } from './player-camera.js';
 import {
   armSessionGrantCaptureForOptions,
@@ -318,6 +293,12 @@ export async function initializeWorld(
 
   // Extract configuration options
   const config = extractConfiguration(options);
+  // Start fetching enabled feature modules now so the downloads overlap with
+  // renderer and input setup. Disabled features are never requested.
+  const featureModules = loadFeatureModules(options, config);
+  // Awaited below; this only keeps a failure from being reported as
+  // unhandled when setup throws before reaching that await.
+  featureModules.catch(() => {});
 
   // Setup core rendering components
   const { camera, renderer, scene } = setupRendering(container, config);
@@ -342,13 +323,11 @@ export async function initializeWorld(
   // Initialize asset manager
   initializeAssetManager(renderer, world);
 
-  // Register additional systems (UI + Audio on by default)
-  registerAdditionalSystems(world);
-
-  // Register input and feature systems with explicit priorities.
-  // Awaited because the physics branch dynamically imports its module so
-  // `@babylonjs/havok` stays out of the static graph for non-physics builds.
-  await registerFeatureSystems(world, config);
+  // Register input and feature systems with explicit priorities. Feature
+  // systems come from per-feature modules loaded on demand, so a disabled
+  // feature (and its dependencies, such as Havok or UIKit) is never bundled
+  // into the main chunk or downloaded.
+  registerFeatureSystems(world, config, await featureModules);
 
   // Setup render loop
   setupRenderLoop(world, renderer);
@@ -356,42 +335,44 @@ export async function initializeWorld(
   // Setup resize handling
   setupResizeHandling(world, camera, renderer);
 
-  // Setup MCP runtime for framework-specific tools (dev only).
-  // In production Vite builds, import.meta.env.DEV is false and this entire
-  // code path is tree-shaken. In Node.js/tests, import.meta.env is undefined
-  // so the check defaults to enabled.
-  if ((import.meta as any).env?.DEV !== false) {
+  // Setup MCP runtime for framework-specific tools (dev only). Production
+  // builds made with @iwsdk/vite-plugin-dev fold devToolsEnabled() to false
+  // and drop this code path; see runtime/build-flags.ts.
+  if (devToolsEnabled()) {
     setupMCPRuntime(world);
   }
 
   // Return promise that resolves after asset preloading
-  return finalizeInitialization(world, options.assets, config).then(
-    async (w) => {
-      // Load initial level or create empty level
-      const levelUrl =
-        typeof options.level === 'string' ? options.level : options.level?.url;
-      if (levelUrl) {
-        await w.loadLevel(levelUrl);
-      } else {
-        await w.loadLevel();
-      }
-      if (config.xr.launchOnSessionGranted) {
-        const unsubscribe = onSessionGrant(
-          () => {
-            if (w.xrEnabled && w.session == null && !w.sessionRequestPending) {
-              w.launchXR();
-            }
-          },
-          { persistent: true },
-        );
-        w.addCleanup(unsubscribe);
-      }
-      if (config.xr.offer && config.xr.offer !== 'none') {
-        manageOfferFlow(w, config.xr.offer);
-      }
-      return w;
-    },
-  );
+  return finalizeInitialization(
+    world,
+    options.assets,
+    config,
+    featureModules,
+  ).then(async (w) => {
+    // Load initial level or create empty level
+    const levelUrl =
+      typeof options.level === 'string' ? options.level : options.level?.url;
+    if (levelUrl) {
+      await w.loadLevel(levelUrl);
+    } else {
+      await w.loadLevel();
+    }
+    if (config.xr.launchOnSessionGranted) {
+      const unsubscribe = onSessionGrant(
+        () => {
+          if (w.xrEnabled && w.session == null && !w.sessionRequestPending) {
+            w.launchXR();
+          }
+        },
+        { persistent: true },
+      );
+      w.addCleanup(unsubscribe);
+    }
+    if (config.xr.offer && config.xr.offer !== 'none') {
+      manageOfferFlow(w, config.xr.offer);
+    }
+    return w;
+  });
 }
 
 /**
@@ -719,78 +700,88 @@ function initializeAssetManager(renderer: WebGLRenderer, world: World) {
   world.assetManager = AssetManager;
 }
 
+type LoadedFeatures = Partial<Record<FeatureName, FeatureModule<any>>>;
+
+type SpatialUIConfig = {
+  forwardHtmlEvents?: boolean;
+  kit?: UIKitMLKit;
+  componentSets?: UIKitMLComponentSet[];
+  preferredColorScheme?: ColorScheme;
+};
+
 /**
- * Register optional systems based on configuration
+ * Which features this world enables, and whether the app asked for each one
+ * explicitly. Audio and spatial UI are on by default; a build that excludes a
+ * default-on feature simply runs without it, while an explicit request for an
+ * excluded feature is an error.
+ *
+ * @internal Exported for focused policy tests; not part of the package barrel.
  */
-function registerAdditionalSystems(world: World) {
-  // Audio system remains always-on
-  world.registerComponent(AudioSource).registerSystem(AudioSystem);
+export function enabledFeatures(
+  options: WorldOptions,
+  config: ReturnType<typeof extractConfiguration>,
+): Map<FeatureName, { explicit: boolean }> {
+  const enabled = new Map<FeatureName, { explicit: boolean }>();
+  const enable = (name: FeatureName, on: unknown, explicit = true) => {
+    if (on) {
+      enabled.set(name, { explicit });
+    }
+  };
+  enable('locomotion', config.features.locomotion);
+  enable(
+    'gaze',
+    config.xr.features?.gazeTracking || config.xr.features?.eyeTracking,
+  );
+  enable('grabbing', config.features.grabbing);
+  enable('physics', config.features.physics);
+  enable('sceneUnderstanding', config.features.sceneUnderstanding);
+  enable('environmentRaycast', config.features.environmentRaycast);
+  enable('camera', config.features.camera);
+  enable('layers', config.xr.enabled && config.xr.features?.layers);
+  enable(
+    'spatialUI',
+    config.features.spatialUI,
+    options.features?.spatialUI !== undefined,
+  );
+  enable('audio', true, false);
+  return enabled;
 }
 
-async function registerFeatureSystems(
+/**
+ * Import the module of every enabled feature in parallel. An excluded feature
+ * resolves to a stub without `install`.
+ *
+ * @internal Exported for focused policy tests; not part of the package barrel.
+ */
+export async function loadFeatureModules(
+  options: WorldOptions,
+  config: ReturnType<typeof extractConfiguration>,
+): Promise<LoadedFeatures> {
+  const enabled = enabledFeatures(options, config);
+  const entries = await Promise.all(
+    [...enabled].map(async ([name, { explicit }]) => {
+      const module = await FEATURE_LOADERS[name]();
+      if (module.install == null && explicit) {
+        throw excludedFeatureError(name);
+      }
+      return [name, module] as const;
+    }),
+  );
+  return Object.fromEntries(
+    entries.filter(([, module]) => module.install != null),
+  ) as LoadedFeatures;
+}
+
+function registerFeatureSystems(
   world: World,
   config: ReturnType<typeof extractConfiguration>,
+  features: LoadedFeatures,
 ) {
-  const locomotion = config.features.locomotion as
-    | boolean
-    | {
-        useWorker?: boolean;
-        initialPlayerPosition?: [number, number, number];
-        comfortAssistLevel?: number;
-        turningMethod?: TurningMethod;
-        enableJumping?: boolean;
-        browserControls?: BrowserLocomotionControls;
-      };
-  const locomotionEnabled = !!locomotion;
-  const grabbing = config.features.grabbing as
-    | boolean
-    | { useHandPinchForGrab?: boolean };
-  const grabbingEnabled = !!grabbing;
-  const physics = config.features.physics as
-    | boolean
-    | {
-        useWorker?: boolean;
-        updateFrequency?: number;
-        interpolation?: boolean;
-        applyScale?: boolean;
-      };
-  const physicsEnabled = !!physics;
-  const sceneUnderstanding = config.features.sceneUnderstanding as
-    | boolean
-    | { showWireFrame?: boolean };
-  const sceneUnderstandingEnabled = !!sceneUnderstanding;
-  const environmentRaycastEnabled = !!config.features.environmentRaycast;
-  const cameraEnabled = !!config.features.camera;
+  const install = <Options>(name: FeatureName, options?: Options) =>
+    features[name]?.install?.(world, options);
 
-  const spatialUI = config.features.spatialUI as
-    | boolean
-    | {
-        forwardHtmlEvents?: boolean;
-        kit?: UIKitMLKit;
-        componentSets?: UIKitMLComponentSet[];
-        preferredColorScheme?: ColorScheme;
-      };
-  const spatialUIEnabled = !!spatialUI;
-
-  if (locomotionEnabled) {
-    const locOpts =
-      typeof locomotion === 'object' && locomotion
-        ? Object.fromEntries(
-            Object.entries({
-              useWorker: locomotion.useWorker,
-              initialPlayerPosition: locomotion.initialPlayerPosition,
-              comfortAssist: locomotion.comfortAssistLevel,
-              turningMethod: locomotion.turningMethod,
-              enableJumping: locomotion.enableJumping,
-              browserControls: locomotion.browserControls,
-            }).filter(([, v]) => v !== undefined),
-          )
-        : undefined;
-    world.registerSystem(LocomotionSystem, {
-      priority: -5,
-      configData: locOpts,
-    });
-  }
+  install('audio');
+  install('locomotion', objectOptionsOf(config.features.locomotion));
   world.registerSystem(InputSystem, {
     priority: -4,
     configData: {
@@ -805,136 +796,27 @@ async function registerFeatureSystems(
   }
   // GazeSystem activates when the gazeTracking feature flag is set (or its
   // deprecated eyeTracking alias). Far rays remain active until tracked gaze
-  // is usable. Gating
-  // registration keeps the runtime cost out of apps that don't need gaze UI.
-  if (config.xr.features?.gazeTracking || config.xr.features?.eyeTracking) {
-    const gaze = config.features.gaze as
-      | Record<string, number | boolean | undefined>
-      | undefined;
-    const gazeOpts = gaze
-      ? Object.fromEntries(
-          Object.entries(gaze).filter(([, v]) => v !== undefined),
-        )
-      : undefined;
-    world.registerSystem(GazeSystem, { priority: -4, configData: gazeOpts });
-  }
-  if (grabbingEnabled) {
-    const grabOpts =
-      typeof grabbing === 'object' && grabbing
-        ? Object.fromEntries(
-            Object.entries({
-              useHandPinchForGrab: grabbing.useHandPinchForGrab,
-            }).filter(([, v]) => v !== undefined),
-          )
-        : undefined;
-    world.registerSystem(GrabSystem, { priority: -3, configData: grabOpts });
-  }
-
+  // is usable. Gating registration keeps the runtime cost out of apps that
+  // don't need gaze UI.
+  install('gaze', config.features.gaze);
+  install('grabbing', objectOptionsOf(config.features.grabbing));
   // Physics runs after Grab so it can respect Pressed overrides.
-  // Dynamically imported so the physics module (and its ~2 MB Havok WASM)
-  // stays out of the static module graph for non-physics projects.
-  if (physicsEnabled) {
-    const { PhysicsBody, PhysicsManipulation, PhysicsShape, PhysicsSystem } =
-      await import('../physics/index.js');
-    const physicsOpts =
-      typeof physics === 'object' && physics
-        ? Object.fromEntries(
-            Object.entries({
-              useWorker: physics.useWorker,
-              updateFrequency: physics.updateFrequency,
-              interpolation: physics.interpolation,
-              applyScale: physics.applyScale,
-            }).filter(([, value]) => value !== undefined),
-          )
-        : undefined;
-    world
-      .registerComponent(PhysicsBody)
-      .registerComponent(PhysicsShape)
-      .registerComponent(PhysicsManipulation)
-      .registerSystem(PhysicsSystem, {
-        priority: -2,
-        configData: physicsOpts,
-      });
-  }
-
-  // Scene Understanding updates plane/mesh/anchor debug after input/physics
-  if (sceneUnderstandingEnabled) {
-    const sceneOpts =
-      typeof sceneUnderstanding === 'object' && sceneUnderstanding
-        ? Object.fromEntries(
-            Object.entries({
-              showWireFrame: sceneUnderstanding.showWireFrame,
-            }).filter(([, v]) => v !== undefined),
-          )
-        : undefined;
-    world
-      .registerComponent(XRPlane)
-      .registerComponent(XRMesh)
-      .registerComponent(XRAnchor)
-      .registerSystem(SceneUnderstandingSystem, {
-        priority: -1,
-        configData: sceneOpts,
-      });
-  }
-
+  install('physics', objectOptionsOf(config.features.physics));
+  install(
+    'sceneUnderstanding',
+    objectOptionsOf(config.features.sceneUnderstanding),
+  );
   // Environment Raycast system - requires hit-test feature
-  if (environmentRaycastEnabled) {
-    world
-      .registerComponent(EnvironmentRaycastTarget)
-      .registerSystem(EnvironmentRaycastSystem, {
-        priority: -1,
-      });
-  }
-
+  install('environmentRaycast');
   // Camera system for video streaming
-  if (cameraEnabled) {
-    world.registerComponent(CameraSource).registerSystem(CameraSystem);
-  }
-
+  install('camera');
   // WebXR composition layers (quad/cylinder)
-  if (config.xr.enabled && config.xr.features?.layers) {
-    world
-      .registerComponent(XRQuadLayer)
-      .registerComponent(XRCylinderLayer)
-      .registerComponent(XRLayerState)
-      .registerSystem(XRLayerSystem, { priority: 1 });
-  }
-
+  install('layers');
   // Spatial UI systems (Panel, ScreenSpace, Follow)
-  if (spatialUIEnabled) {
-    const kit =
-      typeof spatialUI === 'object' && spatialUI ? spatialUI.kit : undefined;
-    const componentSets =
-      typeof spatialUI === 'object' && spatialUI
-        ? spatialUI.componentSets
-        : undefined;
-    const preferredColorScheme =
-      typeof spatialUI === 'object' && spatialUI
-        ? spatialUI.preferredColorScheme
-        : undefined;
-
-    world
-      .registerComponent(PanelUI)
-      .registerComponent(ScreenSpace)
-      .registerComponent(Follower)
-      .registerSystem(PanelUISystem, {
-        // Keep UIKit document updates ahead of screen-space layout publishing.
-        priority: -3.8,
-        configData: {
-          ...(kit ? { kit } : {}),
-          ...(componentSets ? { componentSets } : {}),
-          ...(preferredColorScheme !== undefined
-            ? { preferredColorScheme }
-            : {}),
-        },
-      })
-      .registerSystem(ScreenSpaceUISystem, {
-        // Publish camera-local UI descendants after PanelUISystem updates
-        // documents and before CanvasPointerSystem forwards DOM pointer events.
-        priority: -3.75,
-      })
-      .registerSystem(FollowSystem);
-  }
+  install(
+    'spatialUI',
+    objectOptionsOf<SpatialUIConfig>(config.features.spatialUI) ?? {},
+  );
 }
 
 /**
@@ -1094,33 +976,31 @@ function setupResizeHandling(
 /**
  * Finalize initialization with asset preloading
  */
-function finalizeInitialization(
+async function finalizeInitialization(
   world: World,
-  assets?: AssetManifest,
-  config?: ReturnType<typeof extractConfiguration>,
+  assets: AssetManifest | undefined,
+  config: ReturnType<typeof extractConfiguration>,
+  featureModules: Promise<LoadedFeatures>,
 ): Promise<World> {
-  const spatialUI = config?.features.spatialUI;
+  const spatialUI = (await featureModules).spatialUI as
+    | typeof import('./features/spatial-ui.js')
+    | undefined;
+  const uiOptions =
+    objectOptionsOf<SpatialUIConfig>(config.features.spatialUI) ?? {};
   world.assets = new RenderableAssetRegistry(assets, {
-    ...(spatialUI
+    ...(spatialUI?.instantiateUIKitML
       ? {
-          instantiateUIKitML: async (assetId: string) => {
-            const options = typeof spatialUI === 'object' ? spatialUI : {};
-            const asset = await loadUIKitMLAsset(assetId, {
-              ...(options.kit ? { kit: options.kit } : {}),
-              ...(options.componentSets
-                ? { componentSets: options.componentSets }
-                : {}),
-              ...(options.preferredColorScheme !== undefined
-                ? { preferredColorScheme: options.preferredColorScheme }
-                : {}),
-            });
-            asset.userData.iwsdkDisposeAsset = () => asset.dispose();
-            return asset;
-          },
+          instantiateUIKitML: (assetId: string) =>
+            spatialUI.instantiateUIKitML(assetId, uiOptions),
         }
       : {}),
   });
-  return world.assets.preload().then(() => world);
+  await world.assets.preload();
+  return world;
+}
+
+function objectOptionsOf<T>(value: unknown): T | undefined {
+  return typeof value === 'object' && value ? (value as T) : undefined;
 }
 
 /**

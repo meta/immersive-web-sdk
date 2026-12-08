@@ -6,6 +6,7 @@
  */
 
 import type { Entity } from '../ecs/entity.js';
+import { devToolsEnabled } from '../runtime/build-flags.js';
 import { Mesh, Object3D } from '../runtime/index.js';
 
 type GrabComponentName =
@@ -16,7 +17,7 @@ type GrabComponentName =
 let warnedNoRaycastableMesh = new WeakMap<Object3D, Set<GrabComponentName>>();
 
 function shouldEmitDevWarning(): boolean {
-  return (import.meta as any).env?.DEV !== false;
+  return devToolsEnabled();
 }
 
 export function hasRaycastableMesh(object: Object3D): boolean {

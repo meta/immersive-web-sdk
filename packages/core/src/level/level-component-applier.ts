@@ -10,7 +10,8 @@ import { getComponentEditorMetadata } from '../ecs/component-editor-metadata.js'
 import { ComponentRegistry, Types } from '../ecs/component.js';
 import type { Entity } from '../ecs/entity.js';
 import type { World } from '../ecs/world.js';
-import { PanelUI } from '../ui/index.js';
+import { devToolsEnabled } from '../runtime/build-flags.js';
+import { PanelUI } from '../ui/panel-components.js';
 
 /** Canonical component id prefix used by native scene JSON. */
 export const LEVEL_COMPONENT_PREFIX = 'com.iwsdk.components.';
@@ -273,7 +274,7 @@ function normalizeComponentId(
 }
 
 function shouldEmitDevWarning(): boolean {
-  return (import.meta as any).env?.DEV !== false;
+  return devToolsEnabled();
 }
 
 /** @internal */

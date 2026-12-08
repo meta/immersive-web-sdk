@@ -85,6 +85,17 @@ import {
 } from './browser-client-routing.js';
 import { createUnavailableBrowserRpcError } from './browser-rpc-errors.js';
 import {
+  assertExcludedFeaturesDisabled,
+  assertScenesAvoidExcludedFeatures,
+  collectCoreImports,
+  describeExcludedComponentImports,
+  describeExcludedFeatureLeaks,
+  hasUIKitMLFiles,
+  resolveExcludedFeatures,
+  rewriteFeatureLoaders,
+  type IwsdkFeatureName,
+} from './bundle-exclude.js';
+import {
   BUNDLED_FONT_MODULES,
   createDisabledBundledFontsModule,
   resolveBundledFontNames,
@@ -791,6 +802,9 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
   let pluginOptions = processOptions(options);
   let loadedProject: LoadedIwsdkProject | null = null;
   let bundlePhysics = true;
+  let excludedFeatures: ReadonlySet<IwsdkFeatureName> = new Set();
+  // Production builds: app files and the names they import from @iwsdk/core.
+  const appCoreImports = new Map<string, string[]>();
   let bundledFonts: ReadonlySet<string> | null = null;
   let bundledIcons: ReadonlySet<string> | 'all' = 'all';
   let injectionBundle: InjectionBundleResult | null = null;
@@ -812,10 +826,15 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
 
     async config(userConfig, environment) {
       assertNoRetiredMetadataOptions(options);
+      excludedFeatures = resolveExcludedFeatures(options.bundle?.exclude);
       const projectRoot = path.resolve(userConfig.root ?? process.cwd());
       loadedProject = loadIwsdkProject(projectRoot);
       if (loadedProject != null) {
         assertNoProjectOptionConflicts(options);
+        assertExcludedFeaturesDisabled(
+          loadedProject.manifest,
+          excludedFeatures,
+        );
         pluginOptions = processOptions(
           projectManifestPluginOptions(
             options,
@@ -824,29 +843,54 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
             environment.command,
           ),
         );
+        const configuredPublicDirectory = userConfig.publicDir;
+        const publicDirectory =
+          configuredPublicDirectory === false
+            ? undefined
+            : path.resolve(projectRoot, configuredPublicDirectory ?? 'public');
+        await assertScenesAvoidExcludedFeatures(
+          [loadedProject.scenePath],
+          publicDirectory,
+          projectRoot,
+          excludedFeatures,
+        );
         if (environment.command === 'build') {
           const physics = loadedProject.manifest.world.features?.physics;
           bundlePhysics =
-            physics === true ||
-            (typeof physics === 'object' && physics !== null);
-          const configuredPublicDirectory = userConfig.publicDir;
-          const publicDirectory =
-            configuredPublicDirectory === false
-              ? undefined
-              : path.resolve(
-                  projectRoot,
-                  configuredPublicDirectory ?? 'public',
-                );
-          bundledFonts = await resolveBundledFontNames(
-            publicDirectory,
-            options.bundle?.fonts,
-            projectRoot,
-          );
-          bundledIcons = await resolveBundledLucideIcons(
-            publicDirectory,
-            options.bundle?.icons,
-          );
+            !excludedFeatures.has('physics') &&
+            (physics === true ||
+              (typeof physics === 'object' && physics !== null));
+          if (excludedFeatures.has('spatialUI')) {
+            // No UI runtime, so no fonts or icons to keep.
+            bundledFonts = new Set();
+            bundledIcons = new Set();
+            if (await hasUIKitMLFiles(publicDirectory)) {
+              console.warn(
+                '[IWSDK] bundle.exclude removes "spatialUI", but public/ ' +
+                  'still has .uikitml files. They are copied into the build ' +
+                  'but cannot be displayed.',
+              );
+            }
+          } else {
+            bundledFonts = await resolveBundledFontNames(
+              publicDirectory,
+              options.bundle?.fonts,
+              projectRoot,
+            );
+            bundledIcons = await resolveBundledLucideIcons(
+              publicDirectory,
+              options.bundle?.icons,
+            );
+          }
         }
+      }
+
+      // Production builds drop IWSDK's development tooling (MCP runtime,
+      // authoring warnings). Core reads this identifier instead of
+      // import.meta.env, which Vite hoists into a variable that never folds.
+      if (environment.command === 'build') {
+        userConfig.define ??= {};
+        userConfig.define.__IWSDK_DEV_TOOLS__ ??= 'false';
       }
 
       // /@fs/ URLs exist only on the dev server. A build that inlines one
@@ -3620,7 +3664,62 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
       }
     },
 
+    generateBundle(_outputOptions, bundle) {
+      if (excludedFeatures.size === 0) {
+        return;
+      }
+      const componentImports = describeExcludedComponentImports(
+        appCoreImports,
+        excludedFeatures,
+        config.root,
+      );
+      if (componentImports) {
+        this.error(componentImports);
+      }
+      const modules: Array<[string, number]> = [];
+      for (const output of Object.values(bundle)) {
+        if (output.type === 'chunk') {
+          for (const [id, info] of Object.entries(output.modules)) {
+            modules.push([id, info.renderedLength]);
+          }
+        }
+      }
+      const leaks = describeExcludedFeatureLeaks(
+        modules,
+        this,
+        excludedFeatures,
+        config.root,
+        appCoreImports,
+      );
+      if (leaks) {
+        this.error(leaks);
+      }
+    },
+
     transform(code, id) {
+      if (
+        config.command === 'build' &&
+        !id.startsWith('\0') &&
+        !id.includes('/node_modules/') &&
+        !/\/packages\/[^/]+\/dist\//.test(id) &&
+        /\.[cm]?[jt]sx?$/.test(id.split('?')[0]) &&
+        code.includes('@iwsdk/core')
+      ) {
+        const imports = collectCoreImports(
+          this.parse(code) as unknown as Parameters<
+            typeof collectCoreImports
+          >[0],
+        );
+        if (imports.length > 0) {
+          appCoreImports.set(id, imports);
+        } else {
+          appCoreImports.delete(id);
+        }
+      }
+      const featureLoaders = rewriteFeatureLoaders(code, id, excludedFeatures);
+      if (featureLoaders != null) {
+        return featureLoaders;
+      }
       return config.command === 'build'
         ? (rewriteThreeDecoderDefaults(code, id) ??
             rewriteUIKitMLLucideKit(code, id, bundledIcons))

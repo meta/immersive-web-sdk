@@ -199,7 +199,18 @@ async function measureStarter(workspace, bundleOrigin, target) {
       }
     }
   }
-  return { distBytes, jsGzipBytes, lucideIcons: icons.size };
+  // The entry chunk is what every visit downloads first; optional features
+  // load from their own chunks, so the JS total above also counts code that
+  // a starter never fetches.
+  const html = await readFile(path.join(appRoot, 'dist', 'index.html'), 'utf8');
+  const entry = html.match(/<script[^>]*\ssrc="\.?\/?([^"]+\.js)"/)?.[1];
+  if (!entry) {
+    throw new Error(`${appName}: no entry script in dist/index.html`);
+  }
+  const mainJsGzipBytes = gzipSync(
+    await readFile(path.join(appRoot, 'dist', entry)),
+  ).length;
+  return { distBytes, jsGzipBytes, mainJsGzipBytes, lucideIcons: icons.size };
 }
 
 const kB = (bytes) => `${(bytes / 1000).toFixed(0)} kB`;
@@ -232,6 +243,8 @@ async function main() {
               Math.ceil((result.distBytes * SIZE_HEADROOM) / 1000) * 1000,
             jsGzipBytes:
               Math.ceil((result.jsGzipBytes * SIZE_HEADROOM) / 1000) * 1000,
+            mainJsGzipBytes:
+              Math.ceil((result.mainJsGzipBytes * SIZE_HEADROOM) / 1000) * 1000,
             lucideIcons: result.lucideIcons + LUCIDE_ICON_HEADROOM,
           },
         ];
@@ -244,7 +257,7 @@ async function main() {
   const budgets = JSON.parse(await readFile(BUDGETS_PATH, 'utf8'));
   const failures = [];
   console.log(
-    'target   dist (budget)          JS gzip (budget)       Lucide icons (budget)',
+    'target   dist (budget)          JS gzip (budget)       main JS gzip (budget)  Lucide icons (budget)',
   );
   for (const target of TARGETS) {
     const result = measured[target];
@@ -256,10 +269,18 @@ async function main() {
     console.log(
       `${target.padEnd(8)} ${`${kB(result.distBytes)} (${kB(budget.distBytes)})`.padEnd(22)} ` +
         `${`${kB(result.jsGzipBytes)} (${kB(budget.jsGzipBytes)})`.padEnd(22)} ` +
+        `${`${kB(result.mainJsGzipBytes)} (${kB(budget.mainJsGzipBytes ?? 0)})`.padEnd(22)} ` +
         `${result.lucideIcons} (${budget.lucideIcons})`,
     );
-    for (const key of ['distBytes', 'jsGzipBytes', 'lucideIcons']) {
-      if (result[key] > budget[key]) {
+    for (const key of [
+      'distBytes',
+      'jsGzipBytes',
+      'mainJsGzipBytes',
+      'lucideIcons',
+    ]) {
+      if (budget[key] == null) {
+        failures.push(`${target}: no ${key} budget; run with --update`);
+      } else if (result[key] > budget[key]) {
         const over = ((result[key] / budget[key] - 1) * 100).toFixed(0);
         failures.push(
           `${target}: ${key} ${result[key]} is ${over}% over budget ${budget[key]}`,

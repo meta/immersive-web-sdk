@@ -25,8 +25,11 @@ This creates a `dist/` folder with your application. The build automatically:
 
 - Bundles and minifies JavaScript
 - Copies public assets
+- Splits each optional feature (UI, locomotion, grabbing, physics, audio and
+  so on) into its own chunk, which downloads only when the feature is on
 - Excludes Havok when `world.features.physics` is `false`
 - Retains only bundled fonts referenced by static UIKitML under `public/`
+- Leaves out development tooling, such as the agent (MCP) runtime
 
 To keep the build running with no connection after one online visit, see [Run Your Web Experience Offline](/guides/08b-offline).
 
@@ -73,6 +76,35 @@ iwsdkDev({
 Use `icons: 'all'` only when icon selection is fully dynamic; it adds several
 megabytes to the bundle. If UIKitML in a production build names an icon that
 was left out, parsing fails with an error that points to this option.
+
+### Removing Features You Don't Use
+
+A feature that is off never downloads, but its chunk is still built. To remove
+a feature from the build entirely, list it in `bundle.exclude`. This also turns
+off features that are on by default (`spatialUI` and `audio`):
+
+```typescript
+iwsdkDev({
+  bundle: { exclude: ['spatialUI', 'audio', 'locomotion', 'grabbing'] },
+});
+```
+
+The features are `audio`, `camera`, `environmentRaycast`, `gaze`, `grabbing`,
+`layers`, `locomotion`, `physics`, `sceneUnderstanding` and `spatialUI`. An app
+that only needs Three.js, the ECS and the development tools can exclude all of
+them.
+
+Excluding a feature is checked, not guessed. The build fails, naming the file
+to change, when:
+
+- `iwsdk.config.json` turns the feature on,
+- a scene uses one of the feature's components (for example `PanelUI` or
+  `OneHandGrabbable`), or
+- app code still imports the feature (for example `PanelUISystem`), so its code
+  would be bundled anyway.
+
+The same exclusions apply in `npm run dev`, so the dev server behaves like the
+production build.
 
 ## Asset Optimization
 

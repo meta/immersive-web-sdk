@@ -6,6 +6,7 @@
  */
 
 import type { ProjectEmulatorEnvironment } from '@iwsdk/core/project';
+import type { IwsdkFeatureName } from './bundle-exclude.js';
 
 /**
  * Synthetic Environment Module configuration
@@ -208,6 +209,19 @@ export interface ProductionBundleOptions {
    * automatically; every other icon is left out of production builds.
    */
   icons?: 'all' | string[];
+
+  /**
+   * IWSDK features to leave out of the build entirely, for example
+   * `['spatialUI', 'audio', 'locomotion']` for an app without UI, sound or
+   * locomotion, or a runtime that cannot run them. An excluded feature is
+   * always off: its systems and dependencies are not bundled and never
+   * download. The build fails if `iwsdk.config.json` enables an excluded
+   * feature, a scene uses its components, or app code still imports it.
+   *
+   * Features: `audio`, `camera`, `environmentRaycast`, `gaze`, `grabbing`,
+   * `layers`, `locomotion`, `physics`, `sceneUnderstanding`, `spatialUI`.
+   */
+  exclude?: IwsdkFeatureName[];
 }
 
 /**

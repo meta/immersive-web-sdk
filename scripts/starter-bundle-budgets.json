@@ -1,17 +1,20 @@
 {
   "vr": {
-    "distBytes": 4051000,
-    "jsGzipBytes": 1369000,
+    "distBytes": 4002000,
+    "jsGzipBytes": 1357000,
+    "mainJsGzipBytes": 344000,
     "lucideIcons": 8
   },
   "ar": {
-    "distBytes": 4049000,
-    "jsGzipBytes": 1369000,
+    "distBytes": 3999000,
+    "jsGzipBytes": 1357000,
+    "mainJsGzipBytes": 344000,
     "lucideIcons": 8
   },
   "browser": {
-    "distBytes": 4051000,
-    "jsGzipBytes": 1369000,
+    "distBytes": 4002000,
+    "jsGzipBytes": 1357000,
+    "mainJsGzipBytes": 344000,
     "lucideIcons": 8
   }
 }

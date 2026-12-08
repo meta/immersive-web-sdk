@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import type { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
+import type { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import {
   EquirectangularReflectionMapping,
   LoadingManager,
@@ -22,12 +22,26 @@ import {
  * @category Assets
  */
 export class HDRTextureAssetLoader {
-  private static hdrLoader: HDRLoader;
-  private static exrLoader: EXRLoader;
+  private static loadingManager: LoadingManager | undefined;
+  // Each decoder is fetched the first time a texture of that format loads.
+  private static hdrLoader: Promise<HDRLoader> | undefined;
+  private static exrLoader: Promise<EXRLoader> | undefined;
 
   static init(loadingManager: LoadingManager): void {
-    this.hdrLoader = new HDRLoader(loadingManager);
-    this.exrLoader = new EXRLoader(loadingManager);
+    this.loadingManager = loadingManager;
+    this.hdrLoader = undefined;
+    this.exrLoader = undefined;
+  }
+
+  private static getLoader(isEXR: boolean): Promise<HDRLoader | EXRLoader> {
+    if (isEXR) {
+      return (this.exrLoader ??= import(
+        'three/examples/jsm/loaders/EXRLoader.js'
+      ).then(({ EXRLoader }) => new EXRLoader(this.loadingManager)));
+    }
+    return (this.hdrLoader ??= import(
+      'three/examples/jsm/loaders/HDRLoader.js'
+    ).then(({ HDRLoader }) => new HDRLoader(this.loadingManager)));
   }
 
   /** Load an HDR `.hdr`/`.exr` texture by URL, returning a cached instance when possible. */
@@ -56,11 +70,10 @@ export class HDRTextureAssetLoader {
           texture.mapping = EquirectangularReflectionMapping;
           resolve(texture);
         };
-        if (isEXR) {
-          this.exrLoader.load(url, onLoad, undefined, reject);
-        } else {
-          this.hdrLoader.load(url, onLoad, undefined, reject);
-        }
+        this.getLoader(isEXR).then(
+          (loader) => loader.load(url, onLoad, undefined, reject),
+          reject,
+        );
       },
       timeoutMs,
       url,

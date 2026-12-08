@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   LightBinding,
   lightSpecFromComponentValue,
@@ -227,5 +227,35 @@ describe('LightBinding', () => {
       shadowMapSize: 1024,
     });
     expect(lightSpecFromComponentValue('NotALight', {})).toBeUndefined();
+  });
+
+  it('keeps rect-area lights out of rendering until their tables load', async () => {
+    vi.resetModules();
+    const lighting = await import('../../src/lighting/light-binding.js');
+    const scene = new Scene();
+    const parent = new Object3D();
+    scene.add(parent);
+    const spec = {
+      color: [1, 1, 1, 1],
+      height: 1,
+      intensity: 1,
+      kind: 'rect-area',
+      width: 1,
+    } as const;
+
+    const early = new lighting.LightBinding(parent, scene, spec);
+    const disposed = new lighting.LightBinding(parent, scene, spec);
+    disposed.light.visible = false;
+    disposed.dispose();
+    expect(early.light.visible).toBe(false);
+
+    await lighting.loadRectAreaLightUniforms();
+    expect(early.light.visible).toBe(true);
+    expect(disposed.light.visible).toBe(false);
+
+    const late = new lighting.LightBinding(parent, scene, spec);
+    expect(late.light.visible).toBe(true);
+    early.dispose();
+    late.dispose();
   });
 });
