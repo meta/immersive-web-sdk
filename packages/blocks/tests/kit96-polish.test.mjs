@@ -24,6 +24,7 @@ import { loadBlocks, loadEsbuild } from './helpers/blocks-runtime.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'bin/iwsdk-blocks.mjs');
+const LIB = path.join(ROOT, 'src/iwsdk-blocks.mjs');
 const SHIM = path.join(ROOT, 'tests/helpers/iwsdk-core-shim.mjs');
 const skip = loadEsbuild() ? false : 'esbuild missing (npm install in the blocks package)';
 const THREE = await import('three');
@@ -290,7 +291,7 @@ test('plan: a castle courtyard paves the archery range with stone (v95: "the flo
 
 test('the CLI floor words are the kit floor words (one lexicon)', { skip }, async () => {
   const F = await floorMod();
-  const src = fs.readFileSync(CLI, 'utf8');
+  const src = fs.readFileSync(LIB, 'utf8');
   const literal = src.match(/const FLOOR_WORDS = (\{[\s\S]*?\n\});/)[1];
   const cliWords = Function(`return ${literal}`)();
   assert.deepEqual(Object.keys(cliWords), [...F.FLOOR_KINDS]);

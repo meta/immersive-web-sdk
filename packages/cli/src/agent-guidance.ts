@@ -73,6 +73,12 @@ export interface GuidanceUnit {
   sha256?: string;
   files?: string[];
   skills?: string[];
+  /**
+   * Packages the project must list in package.json for this unit to be
+   * installed (the iwsdk-blocks skill needs @iwsdk/blocks). Older manifests
+   * do not have it.
+   */
+  requires?: string[];
 }
 
 export interface GuidanceManifest {
@@ -452,12 +458,40 @@ function declaresCore(projectRoot: string): boolean {
   }
 }
 
+/** Packages package.json lists as dependencies, dev or peer dependencies. */
+export function declaredDependencies(projectRoot: string): Set<string> {
+  try {
+    const manifest = JSON.parse(
+      readFileSync(path.join(projectRoot, 'package.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    const names = new Set<string>();
+    for (const field of [
+      'dependencies',
+      'devDependencies',
+      'peerDependencies',
+    ]) {
+      const dependencies = manifest[field];
+      if (typeof dependencies === 'object' && dependencies !== null) {
+        for (const name of Object.keys(dependencies)) {
+          names.add(name);
+        }
+      }
+    }
+    return names;
+  } catch {
+    return new Set();
+  }
+}
+
 function selectedUnits(
   manifest: GuidanceManifest,
   tools: readonly AiTool[],
+  dependencies: ReadonlySet<string>,
 ): GuidanceUnit[] {
-  return manifest.units.filter((unit) =>
-    unit.tools.some((tool) => tools.includes(tool)),
+  return manifest.units.filter(
+    (unit) =>
+      unit.tools.some((tool) => tools.includes(tool)) &&
+      (unit.requires ?? []).every((name) => dependencies.has(name)),
   );
 }
 
@@ -1108,6 +1142,8 @@ export function ownedSkillNames(manifest: GuidanceManifest): Set<string> {
 interface SkillChanges {
   /** Skills it created or updated in .claude/skills. */
   installed: ReadonlySet<string>;
+  /** Skills this project gets (a skill whose required package it lacks is not granted). */
+  available: ReadonlySet<string>;
   /** Retired skills it removes. */
   removed: ReadonlySet<string>;
   /** Retired Claude Code skills that stay in the project. */
@@ -1187,7 +1223,11 @@ async function syncClaudeSettings(
           .filter(([retired]) => allowed.has(retired))
           .flatMap(([, successors]) => successors)
           .filter((name) => shipped.has(name))
-      : [...shipped].filter((name) => grantAll || skills.installed.has(name));
+      : [...shipped].filter(
+          (name) =>
+            skills.available.has(name) &&
+            (grantAll || skills.installed.has(name)),
+        );
   const isRetired = (rule: unknown) => {
     const name = skillOf(rule);
     return (
@@ -1445,9 +1485,10 @@ function readSkillDescription(text: string): string {
 async function summarizeSkills(
   source: GuidanceSource,
   tools: readonly AiTool[],
+  dependencies: ReadonlySet<string>,
 ): Promise<GuidanceSkillSummary[]> {
   const byName = new Map<string, GuidanceSkillSummary>();
-  for (const unit of selectedUnits(source.manifest, tools)) {
+  for (const unit of selectedUnits(source.manifest, tools, dependencies)) {
     if (unit.kind !== 'directory') {
       continue;
     }
@@ -1535,7 +1576,8 @@ export async function syncAgentGuidance({
     tools,
     writer,
   );
-  const units = selectedUnits(source.manifest, tools);
+  const dependencies = declaredDependencies(projectRoot);
+  const units = selectedUnits(source.manifest, tools, dependencies);
   const shipped = new Set(source.manifest.units.map((unit) => unit.path));
   const selected = new Map(units.map((unit) => [unit.path, unit.kind]));
   // A successor for a coding tool the project does not use is not this
@@ -1678,6 +1720,13 @@ export async function syncAgentGuidance({
         writer,
         {
           installed: installedSkills,
+          available: new Set(
+            units
+              .filter(
+                (unit) => unit.kind === 'directory' && claudeSkill(unit.path),
+              )
+              .map((unit) => name(unit.path)),
+          ),
           removed: new Set(
             removals
               .filter((unit) => unit.kind === 'directory')
@@ -1714,7 +1763,7 @@ export async function syncAgentGuidance({
     await writer.remove(leftover);
   }
   results.push(...retiredResults);
-  const skills = await summarizeSkills(source, tools);
+  const skills = await summarizeSkills(source, tools, dependencies);
   const changedCount = results.filter(
     (result) => result.action !== 'unchanged' && result.action !== 'skipped',
   ).length;

@@ -199,6 +199,14 @@ present, `--output-file` takes precedence and image bytes are omitted.
 
 ## Skills
 
+**Projects with `@iwsdk/blocks` in package.json** (a starter is named in
+`iwsdk.blocks.json`): invoke `iwsdk-blocks` first for anything new in the
+experience. Look for a block before hand-writing a mechanic
+(`npx --no-install iwsdk-blocks list`, `info <block>`, `add <block>`), and
+finish with `npx --no-install iwsdk-blocks verify` (check, typecheck,
+production build, headless boot); `npm run build` runs `iwsdk-blocks check`
+first. Block files live in `src/blocks/` and belong to the project.
+
 Invoke `iwsdk-dev` first for any request that builds, extends, fixes, tunes,
 or polishes the app. It privately selects the greenfield planner path or the
 bounded established-app iteration path; do not look for those paths as separate

@@ -27,6 +27,7 @@ import { loadEsbuild } from './helpers/blocks-runtime.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'bin/iwsdk-blocks.mjs');
+const LIB = path.join(ROOT, 'src/iwsdk-blocks.mjs');
 const PUBLIC = {
   kit: path.join(ROOT, 'registry/blocks/kit/files/public/audio/kit'),
   motion: path.join(ROOT, 'registry/blocks/motion/files/public/audio/motion'),
@@ -904,7 +905,7 @@ test('check: createMusic is no longer flagged in a native app; only a bpm its st
 test('check knows each style tempo music.ts renders (no drift between the CLI table and the loops)', async () => {
   installRuntime({ native: false }).restore();
   const a = await loadAudio('cli-table');
-  const cli = fs.readFileSync(CLI, 'utf8');
+  const cli = fs.readFileSync(LIB, 'utf8');
   const table = JSON.parse(cli.match(/const MUSIC_STYLE_BPM = (\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":'));
   assert.deepEqual(Object.keys(table).sort(), [...a.MUSIC_STYLES].sort());
   for (const style of a.MUSIC_STYLES) assert.ok(Math.abs(a.musicLoop(style).bpm / table[style] - 1) < 0.002, `${style}: ${a.musicLoop(style).bpm} vs ${table[style]}`);

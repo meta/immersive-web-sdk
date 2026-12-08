@@ -4,12 +4,22 @@
   "description": "Composable gameplay blocks and starter archetypes for Immersive Web SDK apps",
   "type": "module",
   "private": true,
+  "main": "src/index.mjs",
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
   "bin": {
     "iwsdk-blocks": "bin/iwsdk-blocks.mjs"
   },
   "files": [
     "README.md",
     "bin",
+    "src",
     "registry",
     "smoke"
   ],

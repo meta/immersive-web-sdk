@@ -1373,3 +1373,104 @@ describe('guidance resolution', () => {
     ).toBe(true);
   });
 });
+
+describe('guidance that requires a package', () => {
+  const settingsAllow = async (projectRoot: string) =>
+    (
+      JSON.parse(
+        await readFile(
+          path.join(projectRoot, '.claude', 'settings.json'),
+          'utf8',
+        ),
+      ) as { permissions: { allow: string[] } }
+    ).permissions.allow;
+
+  test('the manifest marks the iwsdk-blocks skill as needing @iwsdk/blocks', () => {
+    const blocks = source.manifest.units.filter((unit) =>
+      unit.path.endsWith('/iwsdk-blocks'),
+    );
+    expect(blocks.map((unit) => unit.path).sort()).toEqual([
+      '.agents/skills/iwsdk-blocks',
+      '.claude/skills/iwsdk-blocks',
+    ]);
+    for (const unit of blocks) {
+      expect(unit.requires).toEqual(['@iwsdk/blocks']);
+    }
+    expect(
+      source.manifest.units.filter((unit) => unit.requires != null),
+    ).toHaveLength(2);
+  });
+
+  test('a project without @iwsdk/blocks gets neither the skill nor its permission', async () => {
+    const projectRoot = await projectFixture();
+    await syncAgentGuidance({ projectRoot, source });
+    expect(
+      existsSync(path.join(projectRoot, '.claude', 'skills', 'iwsdk-blocks')),
+    ).toBe(false);
+    expect(
+      existsSync(path.join(projectRoot, '.agents', 'skills', 'iwsdk-blocks')),
+    ).toBe(false);
+    expect(await settingsAllow(projectRoot)).not.toContain(
+      'Skill(iwsdk-blocks)',
+    );
+    expect(await settingsAllow(projectRoot)).toContain('Skill(iwsdk-dev)');
+  });
+
+  test('a project that lists @iwsdk/blocks gets the skill in both trees and its permission', async () => {
+    const projectRoot = await projectFixture({
+      name: 'app',
+      devDependencies: { '@iwsdk/blocks': '^1.3.0' },
+    });
+    const result = await syncAgentGuidance({ projectRoot, source });
+    expect(actions(result)['.claude/skills/iwsdk-blocks']).toBe('created');
+    expect(actions(result)['.agents/skills/iwsdk-blocks']).toBe('created');
+    expect(
+      existsSync(
+        path.join(
+          projectRoot,
+          '.claude',
+          'skills',
+          'iwsdk-blocks',
+          'assets',
+          'round-probe.mjs',
+        ),
+      ),
+    ).toBe(true);
+    expect(await settingsAllow(projectRoot)).toContain('Skill(iwsdk-blocks)');
+    expect(result.agentNotice).toContain('iwsdk-blocks');
+  });
+
+  test('adding @iwsdk/blocks later installs the skill on the next sync and grants it', async () => {
+    const projectRoot = await projectFixture();
+    await syncAgentGuidance({ projectRoot, source });
+    await writeFile(
+      path.join(projectRoot, 'package.json'),
+      JSON.stringify({
+        name: 'app',
+        dependencies: { '@iwsdk/blocks': '^1.3.0' },
+      }),
+    );
+    const result = await syncAgentGuidance({ projectRoot, source });
+    expect(actions(result)['.claude/skills/iwsdk-blocks']).toBe('created');
+    expect(await settingsAllow(projectRoot)).toContain('Skill(iwsdk-blocks)');
+  });
+
+  test('dropping @iwsdk/blocks leaves an installed skill alone', async () => {
+    const projectRoot = await projectFixture({
+      name: 'app',
+      devDependencies: { '@iwsdk/blocks': '^1.3.0' },
+    });
+    await syncAgentGuidance({ projectRoot, source });
+    await writeFile(
+      path.join(projectRoot, 'package.json'),
+      JSON.stringify({ name: 'app' }),
+    );
+    const result = await syncAgentGuidance({ projectRoot, source });
+    expect(
+      result.results.find((entry) => entry.action === 'removed'),
+    ).toBeUndefined();
+    expect(
+      existsSync(path.join(projectRoot, '.claude', 'skills', 'iwsdk-blocks')),
+    ).toBe(true);
+  });
+});

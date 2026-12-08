@@ -66,6 +66,12 @@ await writeOutput(
 units.push({ kind: 'claude-import', path: 'CLAUDE.md', tools: CLAUDE });
 
 const skillsRoot = path.join(sourceRoot, 'claude', '.claude', 'skills');
+// Skills installed only when the project lists a package (requires.json):
+// the iwsdk-blocks skill needs @iwsdk/blocks.
+const requiresPath = path.join(sourceRoot, 'requires.json');
+const skillRequires = existsSync(requiresPath)
+  ? JSON.parse(await readFile(requiresPath, 'utf8')).skills
+  : {};
 const skillNames = (await readdir(skillsRoot, { withFileTypes: true }))
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
@@ -97,6 +103,9 @@ for (const skillName of skillNames) {
       tools,
       sha256: hash,
       files: [...stamped.keys()].sort(),
+      ...(skillRequires[skillName]
+        ? { requires: skillRequires[skillName] }
+        : {}),
     });
   }
 }

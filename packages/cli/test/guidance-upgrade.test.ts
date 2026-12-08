@@ -456,7 +456,8 @@ describe('refreshAgentGuidanceForDev', () => {
       lean,
     );
     const skills = v3.manifest.units
-      .filter((unit) => unit.kind === 'directory')
+      // Guidance that needs a package this project lacks (iwsdk-blocks) is not its.
+      .filter((unit) => unit.kind === 'directory' && unit.requires == null)
       .map((unit) => unit.path);
     expect(paths(report?.missing)).toEqual(
       [...skills, 'AGENTS.md', 'CLAUDE.md'].sort(),
@@ -523,7 +524,10 @@ describe('refreshAgentGuidanceForDev', () => {
       ),
     ).toContain('New in 9.1.');
     const claudeSkills = v2.manifest.units
-      .filter((unit) => unit.path.startsWith('.claude/skills/'))
+      .filter(
+        (unit) =>
+          unit.path.startsWith('.claude/skills/') && unit.requires == null,
+      )
       .map((unit) => unit.path);
     expect(claudeSkills.length).toBeGreaterThan(10);
     expect(paths(report?.missing)).toEqual(claudeSkills.sort());
@@ -1090,15 +1094,21 @@ describe('refreshAgentGuidanceForDev replaces retired guidance whole', () => {
           .sort(),
       );
 
-      const report = await refreshAgentGuidanceForDev(projectRoot, {});
-      expect(paths(report?.changed), tool).toEqual(
-        [...successors!, file].sort(),
+      // Successors that need a package this project lacks (iwsdk-blocks) are
+      // not written, and do not hold back the replacement.
+      const needsPackage = new Set(
+        v1.manifest.units
+          .filter((unit) => unit.requires != null)
+          .map((unit) => unit.path),
       );
+      const written = successors!.filter((unit) => !needsPackage.has(unit));
+      const report = await refreshAgentGuidanceForDev(projectRoot, {});
+      expect(paths(report?.changed), tool).toEqual([...written, file].sort());
       expect(
         report?.changed.find((entry) => entry.path === file),
-      ).toMatchObject({ action: 'removed', replacedBy: successors });
+      ).toMatchObject({ action: 'removed', replacedBy: written });
       expect(existsSync(path.join(projectRoot, file)), file).toBe(false);
-      for (const unitPath of successors!) {
+      for (const unitPath of written) {
         expect(existsSync(path.join(projectRoot, unitPath)), unitPath).toBe(
           true,
         );

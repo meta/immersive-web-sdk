@@ -34,6 +34,12 @@ export interface BuildStarterProjectOptions {
   language: Language;
   packageSource: ProjectPackageSource;
   templateRoot?: string;
+  /**
+   * Packages the project depends on besides the starter's own (for example
+   * @iwsdk/blocks). Guidance that requires a package is included only when
+   * the project depends on it.
+   */
+  extraPackages?: readonly string[];
 }
 
 /** Materialize one target/language output from the packaged common source. */
@@ -43,6 +49,7 @@ export async function buildStarterProjectFiles({
   language,
   packageSource,
   templateRoot = resolvePackagedTemplateRoot(),
+  extraPackages = [],
 }: BuildStarterProjectOptions): Promise<ProjectFileInput[]> {
   const sourceDirectory = path.join(
     templateRoot,
@@ -50,8 +57,9 @@ export async function buildStarterProjectFiles({
   );
   const files = await readDirectoryFiles(sourceDirectory);
   files.push(
-    ...(await readDirectoryFiles(
-      path.join(templateRoot, '..', 'guidance', 'files'),
+    ...(await readGuidanceFiles(
+      path.join(templateRoot, '..', 'guidance'),
+      new Set(extraPackages),
     )),
   );
   const sceneSource = path.join(
@@ -119,6 +127,67 @@ export async function buildStarterProjectFiles({
     );
   }
   return files.sort((left, right) => left.path.localeCompare(right.path));
+}
+
+interface GuidanceManifestUnit {
+  path: string;
+  kind: string;
+  requires?: string[];
+}
+
+/**
+ * The rendered guidance files for a new project, without the units that
+ * require a package the project does not depend on (the iwsdk-blocks skill
+ * needs @iwsdk/blocks) and without their skill permissions.
+ */
+async function readGuidanceFiles(
+  guidanceRoot: string,
+  packages: ReadonlySet<string>,
+): Promise<ProjectFileInput[]> {
+  const files = await readDirectoryFiles(path.join(guidanceRoot, 'files'));
+  const manifestPath = path.join(guidanceRoot, 'manifest.json');
+  if (!existsSync(manifestPath)) {
+    return files;
+  }
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {
+    units: GuidanceManifestUnit[];
+  };
+  const excluded = manifest.units.filter((unit) =>
+    (unit.requires ?? []).some((name) => !packages.has(name)),
+  );
+  if (excluded.length === 0) {
+    return files;
+  }
+  const skills = new Set(
+    excluded
+      .filter((unit) => unit.kind === 'directory')
+      .map((unit) => path.posix.basename(unit.path)),
+  );
+  return files
+    .filter(
+      (file) =>
+        !excluded.some(
+          (unit) =>
+            file.path === unit.path || file.path.startsWith(`${unit.path}/`),
+        ),
+    )
+    .map((file) => {
+      if (
+        file.path !== '.claude/settings.json' ||
+        typeof file.contents !== 'string'
+      ) {
+        return file;
+      }
+      const settings = JSON.parse(file.contents) as {
+        permissions?: { allow?: string[] };
+      };
+      if (settings.permissions?.allow) {
+        settings.permissions.allow = settings.permissions.allow.filter(
+          (rule) => !skills.has(rule.match(/^Skill\(([^)]+)\)$/u)?.[1] ?? ''),
+        );
+      }
+      return { ...file, contents: `${JSON.stringify(settings, null, 2)}\n` };
+    });
 }
 
 function createProjectPackageJson(
