@@ -1,0 +1,25 @@
+{
+  "mode": "pre",
+  "tag": "rc",
+  "initialVersions": {
+    "@iwsdk/blocks": "1.2.0",
+    "@iwsdk/cli": "1.2.0",
+    "@iwsdk/core": "1.2.0",
+    "@iwsdk/create": "1.2.0",
+    "@iwsdk/example-assets": "0.4.2",
+    "@iwsdk/locomotor": "1.2.0",
+    "@iwsdk/reference": "1.2.0",
+    "@iwsdk/reference-assets": "1.2.0",
+    "@iwsdk/scene-composition": "1.2.0",
+    "@iwsdk/vite-plugin-dev": "1.2.0",
+    "@iwsdk/xr-input": "1.2.0"
+  },
+  "changesets": [
+    "blocks-agent-skill",
+    "bundle-legacy-and-report",
+    "create-starter-plan",
+    "inline-stereo-browser-view",
+    "on-demand-features-bundle-exclude",
+    "publish-blocks"
+  ]
+}

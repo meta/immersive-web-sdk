@@ -1,5 +1,62 @@
 # @iwsdk/core
 
+## 1.3.0-rc.0
+
+### Minor Changes
+
+- Projects that depend on `@iwsdk/blocks` get an `iwsdk-blocks` agent skill.
+  It tells agents to look for a block before hand-writing a mechanic, and makes
+  `iwsdk-blocks verify` the check before calling the work done. `AGENTS.md` points
+  agents at the skill first. Guidance units can now require a package:
+  `npx @iwsdk/cli agents sync` installs a unit, and grants its `Skill(...)`
+  permission, only when the project's `package.json` lists that package. If you
+  add the package later, the next sync installs the unit. If you remove the
+  package, sync leaves the unit in place.
+
+  Block files copied into `src/blocks/` belong to the project.
+  `npx @iwsdk/cli upgrade` updates `@iwsdk/blocks` itself but not those files;
+  the skill explains how to take newer versions.
+
+- 05cf799: New `iwsdkDev({ bundle: { legacy } })` builds for an old or restricted browser,
+  such as an embedded Chromium 61 without dynamic `import()`, Web Workers or
+  WebAssembly: syntax is lowered to the target and checked, chunks load through
+  SystemJS (each feature keeps its own chunk), a small polyfill prelude runs
+  first, locomotion and physics run on the main thread without workers, and
+  without WebAssembly physics and spatial UI are excluded.
+
+  New `npx @iwsdk/cli bundle report` builds the app and reports, for each
+  optional feature, its startup cost, what uses it and whether `bundle.exclude`
+  can drop it, ending with the setting to use. Production builds also warn when
+  default-on `spatialUI` or `audio` downloads at startup unused. Agent guidance
+  (`AGENTS.md`, the hosting skill) points agents at both before a release.
+
+  `@iwsdk/locomotor` without a worker (`useWorker: false`) now steps at the same
+  fixed rate as the worker and drops the backlog after a stall. A long first
+  frame (377 ms at startup on a Quest 3S) used to throw the player off the floor
+  for good.
+
+- 5399459: Add stereo rendering of the browser view through a WebXR `inline` session with the `inline-stereo` feature. Turn it on with `xr: { inlineStereo: true }` (`world.xr.inlineStereo` in `iwsdk.config.json`) and control it at runtime with `world.inlineStereo`. Browsers that offer the feature, such as Meta Quest Browser with `chrome://flags/#webxr-experiments` enabled, show the canvas with depth; other browsers keep rendering mono. Screen-space panels nearer than the window surface move back to it while stereo is on, and immersive sessions render as before.
+- b6bd024: Production bundles now contain only the features an app uses. `World.create`
+  loads each optional feature (spatial UI, audio, locomotion, grabbing, physics,
+  scene understanding, environment raycast, camera, layers, gaze) from its own
+  chunk, and only when the feature is on. Rect-area light tables and HDR/EXR
+  decoders load the first time a scene needs them, and the agent (MCP) runtime
+  is left out of production builds. A no-UI app's startup JavaScript drops from
+  about 658 KB to 350 KB gzipped; the VR starter's drops from about 690 KB to
+  545 KB.
+
+  New `iwsdkDev({ bundle: { exclude: [...] } })` removes features from the build
+  entirely and also turns off the default-on `spatialUI` and `audio`. The build
+  fails, naming the file to change, if `iwsdk.config.json` enables an excluded
+  feature, a scene uses its components, or app code still imports it.
+
+### Patch Changes
+
+- Updated dependencies [05cf799]
+  - @iwsdk/locomotor@1.3.0-rc.0
+  - @iwsdk/scene-composition@1.3.0-rc.0
+  - @iwsdk/xr-input@1.3.0-rc.0
+
 ## 1.2.0
 
 ### Minor Changes
