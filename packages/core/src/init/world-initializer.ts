@@ -87,6 +87,7 @@ import {
   excludedFeatureError,
 } from './features/loaders.js';
 import type { FeatureModule } from './features/types.js';
+import { InlineStereoRenderer } from './inline-stereo.js';
 import { attachCameraToPlayer } from './player-camera.js';
 import {
   armSessionGrantCaptureForOptions,
@@ -121,7 +122,20 @@ export type WorldOptions = {
    * worlds. Set `launchOnSessionGranted` to handle immersive browser entry
    * that grants a session before or after asynchronous world initialization.
    */
-  xr?: false | (XROptions & { offer?: 'none' | 'once' | 'always' });
+  xr?:
+    | false
+    | (XROptions & {
+        offer?: 'none' | 'once' | 'always';
+        /**
+         * Render the browser view in stereo through a WebXR `inline` session
+         * with the `inline-stereo` feature, where the browser offers one
+         * (Meta Quest Browser with `chrome://flags/#webxr-experiments`). Other
+         * browsers keep rendering mono. Control it at runtime with
+         * {@link World.inlineStereo}.
+         * @defaultValue false
+         */
+        inlineStereo?: boolean;
+      });
 
   /** Renderer & camera configuration. */
   render?: {
@@ -316,6 +330,12 @@ export async function initializeWorld(
     launchOnSessionGranted: config.xr.launchOnSessionGranted,
   };
   world.xrEnabled = config.xr.enabled;
+  world.inlineStereo = new InlineStereoRenderer(
+    renderer,
+    camera,
+    () => world.xrEnabled,
+  );
+  world.addCleanup(() => world.inlineStereo.dispose());
 
   // Register core systems
   registerCoreSystems(world);
@@ -367,6 +387,9 @@ export async function initializeWorld(
         { persistent: true },
       );
       w.addCleanup(unsubscribe);
+    }
+    if (config.xr.enabled && config.xr.inlineStereo) {
+      void w.inlineStereo.start();
     }
     if (config.xr.offer && config.xr.offer !== 'none') {
       manageOfferFlow(w, config.xr.offer);
@@ -438,6 +461,7 @@ export function extractConfiguration(options: WorldOptions) {
           : (xrOptions?.offer ?? 'always'),
       restoreCameraOnExit: xrOptions?.restoreCameraOnExit ?? true,
       launchOnSessionGranted: xrOptions?.launchOnSessionGranted ?? false,
+      inlineStereo: xrOptions?.inlineStereo ?? false,
     },
     input: {
       canvasPointerEvents,
@@ -900,7 +924,11 @@ export function setupRenderLoop(world: World, renderer: WebGLRenderer) {
     }
     warmUpShaders();
     if (draw) {
-      renderer.render(world.scene, world.camera);
+      // Optional: setupRenderLoop also runs on worlds that initializeWorld
+      // did not build (tests, custom hosts).
+      if (!world.inlineStereo?.render(world.scene)) {
+        renderer.render(world.scene, world.camera);
+      }
     } else {
       updateWithoutDrawing(renderer, world.scene, world.camera, skeletons);
     }

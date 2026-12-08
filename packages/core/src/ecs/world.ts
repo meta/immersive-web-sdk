@@ -20,6 +20,7 @@ import { AssetManager, RenderableAssetRegistry } from '../asset/index.js';
 // the bundler to emit System classes before their referenced Component
 // constants, producing `undefined.bitmask` crashes at QueryManager.registerQuery.
 // `initializeWorld` is loaded lazily inside `World.create` for the same reason.
+import type { InlineStereoRenderer } from '../init/inline-stereo.js';
 import { armSessionGrantCaptureForOptions } from '../init/session-grant.js';
 import type { WorldOptions } from '../init/world-initializer.js';
 import { launchXR } from '../init/xr.js';
@@ -132,6 +133,14 @@ export class World extends ElicsWorld {
   public _rejectLevelLoad: ((reason: unknown) => void) | undefined;
   /** Default XR options used when calling {@link World.launchXR} without overrides. */
   public xrDefaults: import('../init/xr.js').XROptions | undefined;
+  /**
+   * Stereo rendering of the browser view through a WebXR `inline-stereo`
+   * session. Start it with `world.inlineStereo.start()` (no user gesture
+   * needed) or `xr: { inlineStereo: true }`, and read
+   * `world.inlineStereo.active` to know whether frames are stereo.
+   * @category XR Runtime
+   */
+  public inlineStereo!: InlineStereoRenderer;
   /** MCP runtime for framework-specific tools. Set automatically during World.create(). */
   public mcpRuntime?: MCPRuntime;
 

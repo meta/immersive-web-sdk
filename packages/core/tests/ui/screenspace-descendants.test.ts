@@ -37,11 +37,13 @@ vi.hoisted(() => {
 function createScreenSpaceSystem({
   camera,
   entity,
+  inlineStereo,
   isPresenting = false,
   scene,
 }: {
   camera: PerspectiveCamera;
   entity: any;
+  inlineStereo?: { convergenceDistance: number | undefined };
   isPresenting?: boolean;
   scene: Scene;
 }) {
@@ -57,6 +59,7 @@ function createScreenSpaceSystem({
   const world = {
     camera,
     globals: {},
+    inlineStereo,
     input: {},
     player: new Object3D(),
     playerEntity: {},
@@ -256,6 +259,66 @@ describe('ScreenSpaceUISystem screen-space descendants', () => {
     // Stable inputs must not cause needless relayout on every frame.
     system.update();
     expect((document as any).setTargetDimensions).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves screen-space panels to the inline-stereo window plane while stereo is active', () => {
+    const scene = new Scene() as Scene & ScenePointerDescendants;
+    const camera = new PerspectiveCamera(50, 1280 / 720);
+    const entityObject = new Object3D();
+    const { document } = createResizableDocument(100, 100);
+    entityObject.add(document);
+
+    const values = {
+      width: '100px',
+      height: '100px',
+      top: '20px',
+      bottom: 'auto',
+      left: '20px',
+      right: 'auto',
+      zOffset: 0.2,
+    };
+    const entity = {
+      index: 0,
+      object3D: entityObject,
+      getValue: (_component: unknown, key: keyof typeof values) => values[key],
+    };
+    (PanelDocument.data as any).document[entity.index] = document;
+    const inlineStereo = {
+      convergenceDistance: undefined as number | undefined,
+    };
+    const { system } = createScreenSpaceSystem({
+      camera,
+      entity,
+      inlineStereo,
+      scene,
+    });
+
+    system.update();
+    const mono = {
+      position: document.position.clone(),
+      scale: document.scale.x,
+    };
+    expect(mono.position.z).toBeCloseTo(-0.2);
+
+    // Same place and size on screen, five times as far: on the window plane.
+    inlineStereo.convergenceDistance = 1;
+    system.update();
+    expect(document.position.z).toBeCloseTo(-1);
+    expect(document.position.x).toBeCloseTo(mono.position.x * 5);
+    expect(document.position.y).toBeCloseTo(mono.position.y * 5);
+    expect(document.scale.x).toBeCloseTo(mono.scale * 5);
+
+    // Panels the app already placed beyond the window plane stay put.
+    values.zOffset = 2;
+    inlineStereo.convergenceDistance = 1.0001;
+    system.update();
+    expect(document.position.z).toBeCloseTo(-2);
+
+    values.zOffset = 0.2;
+    inlineStereo.convergenceDistance = undefined;
+    system.update();
+    expect(document.position.z).toBeCloseTo(-0.2);
+    expect(document.scale.x).toBeCloseTo(mono.scale);
   });
 
   it('lays out a manifest-backed UIKit document without PanelDocument', () => {

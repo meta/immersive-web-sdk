@@ -38,6 +38,7 @@ const vrManifest = {
       },
       restoreCameraOnExit: true,
       launchOnSessionGranted: true,
+      inlineStereo: true,
       features: {
         handTracking: { required: true },
         anchors: false,
@@ -167,6 +168,7 @@ describe('iwsdk.project.v1 validation and normalization', () => {
         },
         restoreCameraOnExit: true,
         launchOnSessionGranted: true,
+        inlineStereo: true,
         features: {
           handTracking: { required: true },
           anchors: false,
@@ -488,6 +490,23 @@ describe('iwsdk.project.v1 validation and normalization', () => {
     expect(validateIwsdkProjectManifest(invalid).issues).toEqual([
       expect.objectContaining({ path: '$.dev.agentGuidance', code: 'enum' }),
     ]);
+  });
+
+  it('rejects a non-boolean xr.inlineStereo', () => {
+    const invalid = structuredClone(vrManifest) as unknown as Record<
+      string,
+      any
+    >;
+    invalid.world.xr.inlineStereo = 'yes';
+
+    expect(validateIwsdkProjectManifest(invalid).issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: '$.world.xr.inlineStereo',
+          code: 'type',
+        }),
+      ]),
+    );
   });
 
   it('rejects non-boolean, non-object physics configuration', () => {

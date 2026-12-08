@@ -19,3 +19,4 @@ export {
   type XROptions,
 } from './xr.js';
 export { initializeWorld, type WorldOptions } from './world-initializer.js';
+export { InlineStereoRenderer } from './inline-stereo.js';

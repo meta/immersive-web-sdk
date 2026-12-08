@@ -63,6 +63,8 @@ export interface ProjectXROptions {
   referenceSpace?: ProjectReferenceSpaceSpec;
   restoreCameraOnExit?: boolean;
   launchOnSessionGranted?: boolean;
+  /** Render the browser view in stereo where an `inline-stereo` session is available. */
+  inlineStereo?: boolean;
   features?: ProjectXRFeatureOptions;
 }
 

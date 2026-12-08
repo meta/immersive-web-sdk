@@ -166,6 +166,9 @@ function normalizeXR(
     ...(source.launchOnSessionGranted == null
       ? {}
       : { launchOnSessionGranted: source.launchOnSessionGranted }),
+    ...(source.inlineStereo == null
+      ? {}
+      : { inlineStereo: source.inlineStereo }),
     ...(source.features == null
       ? {}
       : { features: cloneXRFeatures(source.features) }),

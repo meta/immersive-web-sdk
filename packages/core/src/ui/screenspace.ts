@@ -19,6 +19,8 @@ interface LayoutEnvironment {
   canvasWidth: number;
   canvasHeight: number;
   projectionScaleY: number;
+  /** Inline-stereo zero-parallax distance, or 0 when rendering mono. */
+  stereoDepth: number;
 }
 
 /**
@@ -133,6 +135,7 @@ export class ScreenSpaceUISystem extends createSystem({
       // Matrix element 5 is the vertical projection scale. Unlike camera.fov,
       // it also reflects zoom and direct projection-matrix changes.
       projectionScaleY: this.camera.projectionMatrix.elements[5],
+      stereoDepth: this.world.inlineStereo?.convergenceDistance ?? 0,
     };
     const previous = this.layoutEnvironment;
     this.layoutEnvironment = next;
@@ -140,7 +143,8 @@ export class ScreenSpaceUISystem extends createSystem({
       previous == null ||
       previous.canvasWidth !== next.canvasWidth ||
       previous.canvasHeight !== next.canvasHeight ||
-      previous.projectionScaleY !== next.projectionScaleY
+      previous.projectionScaleY !== next.projectionScaleY ||
+      previous.stereoDepth !== next.stereoDepth
     );
   }
 
@@ -200,7 +204,13 @@ export class ScreenSpaceUISystem extends createSystem({
       const bottom = entity.getValue(ScreenSpace, 'bottom')!;
       const left = entity.getValue(ScreenSpace, 'left')!;
       const right = entity.getValue(ScreenSpace, 'right')!;
-      const zOffset = entity.getValue(ScreenSpace, 'zOffset')!;
+      // With inline stereo, keep panels at least as far as the window
+      // surface so they read like flat page UI instead of floating in front
+      // of it. Size scales with depth, so the panel looks the same on screen.
+      const zOffset = Math.max(
+        entity.getValue(ScreenSpace, 'zOffset')!,
+        this.layoutEnvironment?.stereoDepth ?? 0,
+      );
 
       // Get desired dimensions in screen pixels
       const { height: hPx, width: wPx } = this.getComputedDimensionValues(

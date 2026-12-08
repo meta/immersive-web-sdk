@@ -104,7 +104,8 @@ The `world` object covers the serializable part of `WorldOptions`:
 
 - `xr`: `false`, or VR/AR mode, offer policy, reference space, and features,
   including the preferred `gazeTracking` feature and its deprecated
-  `eyeTracking` compatibility alias;
+  `eyeTracking` compatibility alias, plus `inlineStereo` for a stereo browser
+  view (see [Inline Stereo](/guides/20-inline-stereo));
 - `render`: field of view, clipping planes, stencil, and nonimmersive camera;
 - `input`: canvas pointer event settings;
 - `features`: gaze, locomotion, grabbing, physics, scene understanding,

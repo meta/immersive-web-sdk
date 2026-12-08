@@ -122,6 +122,7 @@
             "referenceSpace": { "$ref": "#/$defs/referenceSpace" },
             "restoreCameraOnExit": { "type": "boolean" },
             "launchOnSessionGranted": { "type": "boolean", "default": false },
+            "inlineStereo": { "type": "boolean", "default": false },
             "features": { "$ref": "#/$defs/xrFeatures" }
           }
         }
