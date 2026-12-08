@@ -55,6 +55,7 @@ import {
 import { promptFlow } from './prompts.js';
 import { scaffoldProject } from './scaffold.js';
 import { resolveSource, SDK_PACKAGES_DIR } from './source.js';
+import { applyStarterChoice, resolveStarterChoice } from './starter.js';
 import {
   ExperienceTarget,
   FeatureFlags,
@@ -81,6 +82,8 @@ type CliOptions = {
   environmentRaycast?: boolean;
   skipReferenceWarmup?: boolean;
   metavrNative?: boolean;
+  starter?: string;
+  plan?: string;
 };
 
 function hasFlag(args: string[], flag: string): boolean {
@@ -255,6 +258,14 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
       '--force',
       'Overwrite conflicting generated files in a non-empty target without a package.json (an existing project is adopted and never overwritten)',
     )
+    .option(
+      '--plan <request>',
+      'Pick the @iwsdk/blocks starter for this request and scaffold as it (the starter sets the target)',
+    )
+    .option(
+      '--starter <id>',
+      'Scaffold as this @iwsdk/blocks starter (sandbox, arcade-targets, ball-toss, physics-toybox, mr-room-game, ar-placement, showroom, media-room, spatial-dashboard, browser-configurator)',
+    )
     .option('--target <target>', 'Starting point: vr, ar, or browser')
     .option('--mode <mode>', 'XR mode alias: vr or ar')
     .option('--language <lang>', 'Language: ts or js')
@@ -290,10 +301,29 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
 
   try {
     // Collapse the target selector and legacy XR flags into one starting point.
-    const explicitTarget = resolveExplicitTarget(
-      cliOpts,
-      process.argv.slice(2),
-    );
+    let explicitTarget = resolveExplicitTarget(cliOpts, process.argv.slice(2));
+    // --starter / --plan: an @iwsdk/blocks starter decides the target.
+    const starterChoice = await resolveStarterChoice({
+      starter: cliOpts.starter,
+      plan: cliOpts.plan,
+    });
+    if (starterChoice?.target != null) {
+      if (explicitTarget != null && explicitTarget !== starterChoice.target) {
+        console.warn(
+          chalk.yellow(
+            `The ${starterChoice.starter} starter sets --target ${starterChoice.target}; --target ${explicitTarget} is ignored.`,
+          ),
+        );
+      }
+      explicitTarget = starterChoice.target;
+    }
+    if (starterChoice != null) {
+      console.log(
+        starterChoice.starter != null
+          ? `Starter: ${starterChoice.starter} (${starterChoice.title})`
+          : 'Starter: none fits this request; scaffolding the plain starting point with @iwsdk/blocks installed.',
+      );
+    }
     if (
       cliOpts.language !== undefined &&
       cliOpts.language !== 'ts' &&
@@ -434,6 +464,11 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
     // An existing package.json means an existing project: adopt IWSDK into it
     // without overwriting anything, even when --force is passed.
     const adopting = isExistingProject(projectTarget);
+    if (adopting && starterChoice != null) {
+      throw new Error(
+        '--starter and --plan scaffold a new project. Run Create in an empty directory, or add blocks to this project with `npm install -D @iwsdk/blocks` and `npx iwsdk-blocks use <starter>`.',
+      );
+    }
     if (adopting && cliOpts.canary) {
       throw new Error(
         '--canary installs an SDK bundle into new projects only. Drop --canary to add IWSDK to this existing project.',
@@ -540,6 +575,7 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
         configuration,
         language: res.language,
         packageSource: source,
+        extraPackages: starterChoice != null ? ['@iwsdk/blocks'] : [],
       });
       if (adopting) {
         await adoptProject(outDir, projectFiles, res.language, {
@@ -550,6 +586,10 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
         return;
       }
       await scaffoldProject(projectFiles, outDir, { force: cliOpts.force });
+      const starterLines =
+        starterChoice != null
+          ? await applyStarterChoice(outDir, starterChoice)
+          : [];
 
       // Git init
       if (
@@ -610,6 +650,14 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
         syncAdapters(outDir);
       }
 
+      if (starterLines.length > 0) {
+        console.log(`\n${starterLines.join('\n')}`);
+      }
+      if (starterChoice != null) {
+        console.log(
+          '\n@iwsdk/blocks is installed: coding agents read its iwsdk-blocks skill first, and `npx iwsdk-blocks verify` is the completion check.',
+        );
+      }
       const prereqs = [...(res.prerequisites || [])];
       // Print prerequisites first, then next steps
       printPrerequisites(prereqs);

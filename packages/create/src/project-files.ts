@@ -103,6 +103,7 @@ export async function buildStarterProjectFiles({
         language,
         packageSource,
         configuration.nativeAlpha === true,
+        extraPackages.includes('@iwsdk/blocks'),
       ),
       null,
       2,
@@ -195,6 +196,7 @@ function createProjectPackageJson(
   language: Language,
   source: ProjectPackageSource,
   nativeAlpha = false,
+  blocks = false,
 ): Record<string, unknown> {
   const packageSpec = (name: string) =>
     source.getPackageInstallSpec(name) ?? VERSION;
@@ -224,6 +226,7 @@ function createProjectPackageJson(
       three: 'npm:super-three@0.185.0',
     },
     devDependencies: {
+      ...(blocks ? { '@iwsdk/blocks': packageSpec('@iwsdk/blocks') } : {}),
       '@iwsdk/reference': packageSpec('@iwsdk/reference'),
       '@iwsdk/cli': packageSpec('@iwsdk/cli'),
       '@iwsdk/vite-plugin-dev': packageSpec('@iwsdk/vite-plugin-dev'),

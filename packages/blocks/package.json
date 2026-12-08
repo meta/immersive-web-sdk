@@ -27,7 +27,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node tests/e2e/input.e2e.mjs",
     "build:tgz": "npm pack --pack-destination . && mv iwsdk-blocks-*.tgz iwsdk-blocks.tgz",
-    "render:audio": "node tools/render-audio.mjs"
+    "render:audio": "node tools/render-audio.mjs",
+    "test:e2e:starters": "node tests/e2e/starters.e2e.mjs"
   },
   "keywords": [
     "iwsdk",

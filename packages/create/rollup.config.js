@@ -18,6 +18,8 @@ const external = [
   'child_process',
   'url',
   'module',
+  // Loaded at run time from create's dependencies: its starter registry sits next to it.
+  '@iwsdk/blocks',
 ];
 
 const plugins = [
