@@ -19,7 +19,15 @@ Use this file as a compact start-here index. The full skill is authoritative whe
 ## Scaffold
 
 ```bash
-# VR game
+# Any new experience: Create picks the @iwsdk/blocks starter from the request
+# (the starter sets the target; then read the project's iwsdk-blocks skill)
+npx @iwsdk/create@latest my-iwsdk-app --yes --plan "<the user's request>"
+
+# A specific starter (sandbox, arcade-targets, ball-toss, physics-toybox, mr-room-game,
+# ar-placement, showroom, media-room, spatial-dashboard, browser-configurator)
+npx @iwsdk/create@latest my-iwsdk-app --yes --starter ball-toss
+
+# Without a starter: VR game
 npx @iwsdk/create@latest my-iwsdk-app --yes --target vr --physics --grabbing
 
 # Mixed reality app

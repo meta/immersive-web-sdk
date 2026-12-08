@@ -51,7 +51,29 @@ starting point, then recommended settings or an advanced setup. It does not ask
 users to classify every low-level WebXR capability. Recommended settings use
 TypeScript, initialize Git, and install dependencies.
 
-**Agent workflow:** infer the requested experience and features, map that intent
+**Agent workflow for a new experience: start from a starter.** Pass the user's
+request to Create and it scaffolds the project directly as the matching
+starter:
+
+```bash
+npx @iwsdk/create@latest . --yes --plan "<the user's request, verbatim>"
+```
+
+`--plan` routes the request to one of the `@iwsdk/blocks` starters (target
+games, ball and object throwing, physics toys, mixed reality room games, AR
+placement, showrooms, media rooms, dashboards, browser configurators, and
+`sandbox`, a themed walkable room with every building block, for anything else
+in VR). The starter decides the target, the features and the blocks, so do not
+pass `--target` or feature flags with it. Create installs `@iwsdk/blocks` and
+its `iwsdk-blocks` agent skill; read that skill next and build with its blocks
+(scoring, timers, panels, held tools, motion, effects, rooms, a procedural asset
+library and themed scene kits) before writing a mechanic yourself, and finish
+with `npx --no-install iwsdk-blocks verify`. `--starter <id>` picks a starter
+yourself. When no starter fits, `--plan` scaffolds the plain starting point:
+add `--target` and the feature flags from Steps 1 and 2; `@iwsdk/blocks` is
+still installed for its blocks.
+
+**Without a starter:** infer the requested experience and features, map that intent
 to the flags below, and run with `--yes`. The Create CLI deliberately does not
 infer product intent for an agent. Do not replay or script the interactive
 questions. When the request is ambiguous in a way that changes the starter or a
@@ -149,6 +171,9 @@ agent-facing scaffolding flags.
 ### Examples
 
 ```bash
+# Any new experience: Create picks the starter from the request
+npx @iwsdk/create@latest . --yes --plan "A carnival ring toss where I throw rings onto bottles for points"
+
 # VR game (stationary, physics for gameplay)
 npx @iwsdk/create@latest space-pong --yes --target vr --physics --no-locomotion --grabbing
 
