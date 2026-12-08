@@ -1,0 +1,563 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [
+        0.843,
+        0.796,
+        0.882,
+        1
+      ],
+      "equator": [
+        0.808,
+        0.855,
+        0.91,
+        1
+      ],
+      "ground": [
+        0.902,
+        0.855,
+        0.82,
+        1
+      ],
+      "elevationDeg": 24,
+      "azimuthDeg": -31,
+      "dither": true
+    },
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [
+        0.72,
+        0.7,
+        0.8,
+        1
+      ],
+      "equator": [
+        0.78,
+        0.78,
+        0.84,
+        1
+      ],
+      "ground": [
+        0.5,
+        0.52,
+        0.58,
+        1
+      ],
+      "intensity": 0.2025
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.2,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "studio-floor",
+      "name": "Studio Floor",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "studio-floor",
+        "receiveShadow": true
+      },
+      "components": {
+        "LocomotionEnvironment": {},
+        "DomeFade": {
+          "start": 4,
+          "end": 10
+        },
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "dimensions": [
+            36,
+            0.02,
+            36
+          ]
+        }
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          -2.3541,
+          11.2763,
+          1.762
+        ],
+        "rotationDeg": [
+          -73.3982,
+          -11.3134,
+          0
+        ]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            1,
+            0.945,
+            0.87,
+            1
+          ],
+          "intensity": 2.3,
+          "castShadow": true,
+          "shadowMapSize": "2048",
+          "shadowCameraSize": 8,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 7,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [
+            0.78,
+            0.83,
+            0.96,
+            1
+          ],
+          "groundColor": [
+            0.592,
+            0.608,
+            0.651,
+            1
+          ],
+          "intensity": 1.15
+        }
+      }
+    },
+    {
+      "id": "hoop",
+      "name": "Hoop",
+      "content": {
+        "type": "asset",
+        "asset": "hoop",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          -3.1
+        ]
+      }
+    },
+    {
+      "id": "backboard-collider",
+      "name": "Backboard Collider",
+      "transform": {
+        "position": [
+          0,
+          2.5999999999999996,
+          -3.4
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "dimensions": [
+            1.2,
+            0.8,
+            0.04
+          ],
+          "restitution": 0.5
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "name": "Goal Zone",
+      "transform": {
+        "position": [
+          0,
+          2.1999999999999997,
+          -3.1
+        ]
+      },
+      "components": {
+        "SceneTag": {
+          "tags": "goal_zone"
+        },
+        "GoalZone": {
+          "size": [
+            0.34,
+            0.16,
+            0.34
+          ],
+          "points": 2,
+          "requireDownward": true
+        }
+      }
+    },
+    {
+      "id": "rack-table",
+      "name": "Rack Table",
+      "content": {
+        "type": "asset",
+        "asset": "rack-table",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0.05,
+          0,
+          -0.55
+        ]
+      }
+    },
+    {
+      "id": "rack-table-collider",
+      "name": "Rack Table Collider",
+      "transform": {
+        "position": [
+          0.05,
+          0.425,
+          -0.55
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "dimensions": [
+            0.9,
+            0.85,
+            0.45
+          ],
+          "friction": 0.9
+        }
+      }
+    },
+    {
+      "id": "ball-rack",
+      "name": "Ball Rack",
+      "transform": {
+        "position": [
+          0.05,
+          0.86,
+          -0.55
+        ]
+      },
+      "components": {
+        "SceneTag": {
+          "tags": "ball_rack"
+        }
+      }
+    },
+    {
+      "id": "rim-collider-0",
+      "name": "Rim Collider 0",
+      "transform": {
+        "position": [
+          0.23,
+          2.3,
+          -3.1
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-1",
+      "name": "Rim Collider 1",
+      "transform": {
+        "position": [
+          0.1861,
+          2.3,
+          -2.9648
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-2",
+      "name": "Rim Collider 2",
+      "transform": {
+        "position": [
+          0.0711,
+          2.3,
+          -2.8813
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-3",
+      "name": "Rim Collider 3",
+      "transform": {
+        "position": [
+          -0.0711,
+          2.3,
+          -2.8813
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-4",
+      "name": "Rim Collider 4",
+      "transform": {
+        "position": [
+          -0.1861,
+          2.3,
+          -2.9648
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-5",
+      "name": "Rim Collider 5",
+      "transform": {
+        "position": [
+          -0.23,
+          2.3,
+          -3.1
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-6",
+      "name": "Rim Collider 6",
+      "transform": {
+        "position": [
+          -0.1861,
+          2.3,
+          -3.2352
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-7",
+      "name": "Rim Collider 7",
+      "transform": {
+        "position": [
+          -0.0711,
+          2.3,
+          -3.3187
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-8",
+      "name": "Rim Collider 8",
+      "transform": {
+        "position": [
+          0.0711,
+          2.3,
+          -3.3187
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "rim-collider-9",
+      "name": "Rim Collider 9",
+      "transform": {
+        "position": [
+          0.1861,
+          2.3,
+          -3.2352
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "dimensions": [
+            0.014,
+            0,
+            0
+          ],
+          "restitution": 0.4
+        }
+      }
+    },
+    {
+      "id": "game-hud",
+      "name": "Game HUD",
+      "content": {
+        "type": "asset",
+        "asset": "game-hud"
+      },
+      "transform": {
+        "position": [
+          1.15,
+          2.15,
+          -2.7
+        ],
+        "rotationDeg": [
+          5,
+          -22,
+          0
+        ],
+        "scale": 1.8
+      }
+    },
+    {
+      "id": "game-menu",
+      "name": "Game Menu",
+      "content": {
+        "type": "asset",
+        "asset": "game-menu"
+      },
+      "transform": {
+        "position": [
+          -0.65,
+          1.35,
+          -1.1
+        ],
+        "rotationDeg": [
+          -10,
+          25,
+          0
+        ],
+        "scale": 0.275
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    }
+  ]
+}

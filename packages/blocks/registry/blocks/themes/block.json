@@ -1,0 +1,187 @@
+{
+  "id": "themes",
+  "kind": "feature",
+  "version": "0.1.0",
+  "internal": true,
+  "summary": "Procedural set dressing used by `iwsdk-blocks theme <preset>`",
+  "dependsOn": [
+    "kit"
+  ],
+  "codeAssets": [
+    {
+      "id": "theme-night-ground",
+      "file": "themes/props.ts",
+      "factory": "createNightGround"
+    },
+    {
+      "id": "theme-gravestone",
+      "file": "themes/props.ts",
+      "factory": "createGravestone"
+    },
+    {
+      "id": "theme-dead-tree",
+      "file": "themes/props.ts",
+      "factory": "createDeadTree"
+    },
+    {
+      "id": "theme-moon",
+      "file": "themes/props.ts",
+      "factory": "createMoon"
+    },
+    {
+      "id": "theme-carnival-ground",
+      "file": "themes/props.ts",
+      "factory": "createCarnivalGround"
+    },
+    {
+      "id": "theme-booth",
+      "file": "themes/props.ts",
+      "factory": "createBooth"
+    },
+    {
+      "id": "theme-bunting",
+      "file": "themes/props.ts",
+      "factory": "createBunting"
+    },
+    {
+      "id": "theme-barrel",
+      "file": "themes/props.ts",
+      "factory": "createBarrel"
+    },
+    {
+      "id": "theme-neon-ground",
+      "file": "themes/props.ts",
+      "factory": "createNeonGround"
+    },
+    {
+      "id": "theme-neon-pillar",
+      "file": "themes/props.ts",
+      "factory": "createNeonPillar"
+    },
+    {
+      "id": "theme-neon-arch",
+      "file": "themes/props.ts",
+      "factory": "createNeonArch"
+    },
+    {
+      "id": "theme-neon-grid",
+      "file": "themes/props.ts",
+      "factory": "createNeonGrid"
+    },
+    {
+      "id": "theme-meadow-ground",
+      "file": "themes/props.ts",
+      "factory": "createMeadowGround"
+    },
+    {
+      "id": "theme-tree",
+      "file": "themes/props.ts",
+      "factory": "createTree"
+    },
+    {
+      "id": "theme-bush",
+      "file": "themes/props.ts",
+      "factory": "createBush"
+    },
+    {
+      "id": "theme-flowers",
+      "file": "themes/props.ts",
+      "factory": "createFlowers"
+    },
+    {
+      "id": "theme-rock",
+      "file": "themes/props.ts",
+      "factory": "createRock"
+    },
+    {
+      "id": "theme-space-ground",
+      "file": "themes/props.ts",
+      "factory": "createSpaceGround"
+    },
+    {
+      "id": "theme-planet",
+      "file": "themes/props.ts",
+      "factory": "createPlanet"
+    },
+    {
+      "id": "theme-moonlet",
+      "file": "themes/props.ts",
+      "factory": "createMoonlet"
+    },
+    {
+      "id": "theme-asteroid",
+      "file": "themes/props.ts",
+      "factory": "createAsteroid"
+    },
+    {
+      "id": "theme-starfield",
+      "file": "themes/props.ts",
+      "factory": "createStarfield"
+    },
+    {
+      "id": "theme-gym-ground",
+      "file": "themes/props.ts",
+      "factory": "createGymGround"
+    },
+    {
+      "id": "theme-bleachers",
+      "file": "themes/props.ts",
+      "factory": "createBleachers"
+    },
+    {
+      "id": "theme-banner",
+      "file": "themes/props.ts",
+      "factory": "createBanner"
+    },
+    {
+      "id": "theme-cozy-ground",
+      "file": "themes/props.ts",
+      "factory": "createCozyGround"
+    },
+    {
+      "id": "theme-rug",
+      "file": "themes/props.ts",
+      "factory": "createRug"
+    },
+    {
+      "id": "theme-sofa",
+      "file": "themes/props.ts",
+      "factory": "createSofa"
+    },
+    {
+      "id": "theme-floor-lamp",
+      "file": "themes/props.ts",
+      "factory": "createFloorLamp"
+    },
+    {
+      "id": "theme-shelf",
+      "file": "themes/props.ts",
+      "factory": "createShelf"
+    },
+    {
+      "id": "theme-cockpit",
+      "file": "themes/props.ts",
+      "factory": "createCockpit"
+    },
+    {
+      "id": "theme-void-floor",
+      "file": "themes/props.ts",
+      "factory": "createVoidFloor"
+    },
+    {
+      "id": "theme-snow-ground",
+      "file": "themes/props.ts",
+      "factory": "createSnowGround"
+    },
+    {
+      "id": "theme-snow-pine",
+      "file": "themes/props.ts",
+      "factory": "createSnowPine"
+    },
+    {
+      "id": "theme-snow-mound",
+      "file": "themes/props.ts",
+      "factory": "createSnowMound"
+    }
+  ]
+}

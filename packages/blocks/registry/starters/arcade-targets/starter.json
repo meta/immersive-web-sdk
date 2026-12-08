@@ -1,0 +1,58 @@
+{
+  "id": "arcade-targets",
+  "version": "0.1.0",
+  "title": "Arcade target game",
+  "mode": "vr",
+  "coreLoop": "Stationary player hits things that appear in front of them (shoot/throw/punch) for points against a timer or lives",
+  "fits": [
+    "shooting gallery",
+    "target practice",
+    "wave shooter",
+    "zombies/robots/aliens walking at you",
+    "balloon pop",
+    "whack-a-mole",
+    "fruit ninja style slicing",
+    "space invaders",
+    "duck hunt",
+    "basketball / ball toss at targets"
+  ],
+  "blocks": [
+    "game-state",
+    "score",
+    "round-timer",
+    "spawner",
+    "targets",
+    "blaster",
+    "hit-feedback",
+    "hud"
+  ],
+  "world": {
+    "xr": {
+      "mode": "vr"
+    },
+    "features": {
+      "locomotion": false
+    }
+  },
+  "requiresTags": [
+    {
+      "tag": "spawn_area",
+      "min": 1,
+      "description": "Region(s) where targets appear (SpawnArea { size } for a box)."
+    }
+  ],
+  "next": [
+    "Edit src/game.ts: CONFIG (title, timing, points) and the prefab builders (createBullseye/createBomb).",
+    "Swap the input: `iwsdk-blocks add thrower` (adds a ball rack in front of the player if the level has none) for throwing, `add toucher` for punching/whacking; set BlasterSystem config.enabled = false to drop shooting.",
+    "Enemies that walk at the player: TargetMotion.Approach + game.setLives(3) + configureTimer(0).",
+    "Redesign the level in public/scenes/main.iwsdk.scene.json (see LEVEL.md); keep the spawn_area tag and the game-hud/game-menu nodes.",
+    "Verify: npx --no-install iwsdk-blocks verify (check + typecheck + build); with a managed browser also play a round via __iwsdkGame.start()."
+  ],
+  "features": [
+    "ray",
+    "spatial-ui",
+    "screen-space-ui",
+    "audio-positional"
+  ],
+  "useCase": "play"
+}

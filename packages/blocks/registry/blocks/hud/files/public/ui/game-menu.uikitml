@@ -1,0 +1,69 @@
+<!--
+  Start / results menu driven by the hud block. Element ids are the contract:
+  menu-title, menu-subtitle, menu-result, menu-start, menu-start-label, menu-xr.
+  Panel, Button, ButtonLabel and ButtonIcon come from the bundled Horizon kit.
+  The subtitle reserves three lines (min-height) so the buttons stay put when its text
+  changes between phases. Buttons are tall (72px) so a controller ray or a fingertip poke
+  lands on them easily.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .root {
+    flex-direction: column;
+    width: 460px;
+  }
+  .content {
+    flex-direction: column;
+    gap: 8px;
+    padding: 24px;
+  }
+  .title {
+    color: #fafaf7;
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 42px;
+  }
+  .subtitle {
+    color: #dddfe3;
+    font-size: 20px;
+    line-height: 27px;
+    min-height: 81px;
+  }
+  .result {
+    color: #ffd23f;
+    font-size: 26px;
+    font-weight: 700;
+  }
+  .button {
+    margin-left: 24px;
+    margin-right: 24px;
+    margin-bottom: 14px;
+    height: 72px;
+    justify-content: center;
+  }
+  .label {
+    font-size: 26px;
+    font-weight: 700;
+  }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="menu-title" class="title">Game</div>
+    <div id="menu-subtitle" class="subtitle">Press Start.</div>
+    <div id="menu-result" class="result">-</div>
+  </div>
+  <Button id="menu-start" class="button">
+    <ButtonIcon class="nopoint">
+      <Play></Play>
+    </ButtonIcon>
+    <ButtonLabel id="menu-start-label" class="label nopoint">Start</ButtonLabel>
+  </Button>
+  <Button id="menu-xr" class="button">
+    <ButtonIcon class="nopoint">
+      <RectangleGoggles></RectangleGoggles>
+    </ButtonIcon>
+    <ButtonLabel class="label nopoint">Enter XR</ButtonLabel>
+  </Button>
+</Panel>

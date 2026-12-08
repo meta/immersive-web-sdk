@@ -1,0 +1,52 @@
+<!--
+  Focus widget controls. Element ids are the contract with src/panels.ts:
+  theme-0 .. theme-2, ui-status, reset-widget-button.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .panel-root {
+    background-color: #0b0f18;
+    border-color: #303849;
+    border-radius: 20px;
+    border-width: 1px;
+    flex-direction: column;
+    padding: 20px;
+    width: 360px;
+  }
+  .eyebrow { color: #ffb36b; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; line-height: 14px; }
+  .heading { color: #f7f8fb; font-size: 22px; font-weight: 700; line-height: 26px; margin-top: 8px; }
+  .copy { color: #8d98aa; font-size: 12px; line-height: 16px; margin-top: 4px; }
+  .palette { flex-direction: row; gap: 8px; margin-top: 12px; width: 100%; }
+  .swatch {
+    border-color: #50586a;
+    border-radius: 12px;
+    border-width: 2px;
+    color: #f7f8fb;
+    cursor: pointer;
+    flex-grow: 1;
+    font-size: 14px;
+    font-weight: 700;
+    height: 56px;
+    justify-content: center;
+    align-items: center;
+  }
+  .ui-status { color: #a7b0c0; font-size: 12px; line-height: 16px; margin-top: 8px; }
+  .reset { margin-top: 12px; height: 52px; }
+</style>
+<div class="panel-root">
+  <span class="eyebrow">FOCUS WIDGET</span>
+  <div class="heading">Color and reset</div>
+  <div class="copy">Pinch or poke a color. Reset drops any grab and puts the cube back on its dock.</div>
+  <div class="palette">
+    <div id="theme-0" class="swatch">Ember</div>
+    <div id="theme-1" class="swatch">Tide</div>
+    <div id="theme-2" class="swatch">Orchid</div>
+  </div>
+  <span id="ui-status" class="ui-status">Pinch a color to apply it</span>
+  <Button id="reset-widget-button" class="reset" variant="secondary">
+    <ButtonIcon class="nopoint"><RotateCcw></RotateCcw></ButtonIcon>
+    Reset focus cube
+  </Button>
+</div>

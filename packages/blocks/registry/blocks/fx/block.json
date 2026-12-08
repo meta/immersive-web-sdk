@@ -1,0 +1,16 @@
+{
+  "id": "fx",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Visual juice in one call: sparks, confetti, splash, smoke, ripples, popText, celebrate(), hose/fan/fountain streams with hit tests, wind streaks, glow/flash/shake/trail/highlight, and processState() (fill, contents, bubbles, steam and a progress ring shown on a pot, cauldron or station). Pooled.",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "fx/fx.ts",
+      "systems": ["FxSystem"]
+    },
+    {
+      "file": "fx/process.ts"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "id": "mr-room-game",
+  "version": "0.1.0",
+  "title": "Mixed reality room game",
+  "mode": "ar",
+  "coreLoop": "Passthrough: things emerge from your real walls/floor/tables around an anchored beacon you can move, and you hit them (zap or touch) for points against a timer; between rounds you can reveal the room scan (planes and furniture) under your ray",
+  "fits": [
+    "things coming out of my walls",
+    "defend my room",
+    "mixed reality whack-a-mole",
+    "passthrough shooter",
+    "bugs/aliens/ghosts in my house",
+    "room-scale MR arcade",
+    "show what the headset scanned in my room",
+    "scene understanding demo (planes, meshes, anchors)"
+  ],
+  "blocks": [
+    "game-state",
+    "score",
+    "round-timer",
+    "spawner",
+    "room-spawns",
+    "targets",
+    "blaster",
+    "toucher",
+    "hit-feedback",
+    "hud"
+  ],
+  "world": {
+    "xr": {
+      "mode": "ar",
+      "referenceSpace": {
+        "type": "unbounded",
+        "fallbackOrder": [
+          "local-floor",
+          "local",
+          "viewer"
+        ]
+      },
+      "features": {
+        "handTracking": true,
+        "hitTest": {
+          "required": false
+        },
+        "planeDetection": {
+          "required": false
+        },
+        "meshDetection": {
+          "required": false
+        },
+        "anchors": {
+          "required": false
+        },
+        "unbounded": {
+          "required": false
+        }
+      }
+    },
+    "features": {
+      "locomotion": false,
+      "grabbing": true,
+      "sceneUnderstanding": true
+    }
+  },
+  "dev": {
+    "emulator": {
+      "environment": "sunlit_living_room"
+    }
+  },
+  "next": [
+    "Edit src/game.ts: CONFIG (title, surfaces, timing, playArea) and createCritter(); it faces +Z, which points out of the wall.",
+    "Floor/table instead of walls: CONFIG.surfaces = ['floor'] or ['table'] (or 'any').",
+    "Keep the scene light: passthrough is the level. Keep the spawn-beacon (tag play_center, XRAnchor + DistanceGrabbable) and room-panel nodes; move them or the game-menu/game-hud nodes if needed (LEVEL.md).",
+    "Room scan reveal lives in src/room-scan.ts (XRPlane + bounded XRMesh); the beacon, hit-test placement and room panel in src/play-area.ts.",
+    "Verify: npx --no-install iwsdk-blocks verify (check + typecheck + build); with a managed browser also play a round via __iwsdkGame.start() and try __iwsdkBlocks.room.showScan(true) / .placeBeacon() / .state()."
+  ],
+  "requiresTags": [
+    {
+      "tag": "spawn_area",
+      "min": 1,
+      "description": "Region(s) where targets appear (SpawnArea { size } for a box)."
+    },
+    {
+      "tag": "play_center",
+      "min": 1,
+      "description": "The spawn beacon: an XRAnchor + DistanceGrabbable node the game uses as the centre of the play area."
+    }
+  ],
+  "features": [
+    "plane-detection",
+    "mesh-detection",
+    "anchors",
+    "hit-test",
+    "hand-tracking",
+    "poke",
+    "ray",
+    "spatial-ui",
+    "grab-distance"
+  ],
+  "useCase": "play",
+  "assets": [
+    {
+      "id": "room-panel",
+      "type": "UIKitML",
+      "file": "ui/room-panel.uikitml",
+      "name": "Room Panel"
+    }
+  ]
+}

@@ -110,6 +110,9 @@ export default [
       '**/version.ts', // Generated version files
       '**/generated-profiles.ts', // Generated gamepad profiles
       'packages/reference-assets/tools/.temp/**', // Producer scratch workspace
+      // @iwsdk/blocks templates: hand-formatted app sources that the kit copies
+      // into projects as they are (see .prettierignore)
+      'packages/blocks/registry/**',
     ],
   },
 

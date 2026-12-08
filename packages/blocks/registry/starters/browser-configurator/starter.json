@@ -1,0 +1,85 @@
+{
+  "id": "browser-configurator",
+  "version": "0.1.0",
+  "title": "Browser-first product configurator (desktop orbit viewer, XR ready)",
+  "mode": "browser",
+  "coreLoop": "Desktop browser product viewer: drag to orbit the product, wheel or pinch to zoom, R or Reset view to go back; pick a variant and colour from a screen panel or in-scene swatches, pick up a physics material sample; Enter VR when XR is on. CONFIG.camera = 'walk' turns it into a WASD showroom walk",
+  "fits": [
+    "product configurator in the browser",
+    "3D product viewer you can orbit / rotate / spin",
+    "3D web shop / showroom",
+    "pick a style and colour",
+    "desktop 3D viewer that also works in a headset (View in VR)",
+    "browser-first, no headset needed",
+    "first-person walk around a showroom (CONFIG.camera = 'walk')"
+  ],
+  "blocks": [
+    "kit"
+  ],
+  "world": {
+    "xr": {
+      "mode": "vr",
+      "offer": "none",
+      "features": {
+        "handTracking": true
+      }
+    },
+    "input": {
+      "canvasPointerEvents": true
+    },
+    "render": {
+      "fov": 60,
+      "camera": {
+        "position": [
+          0,
+          1.47,
+          -1.08
+        ],
+        "lookAt": [
+          0,
+          1.21,
+          -2.3
+        ]
+      }
+    },
+    "features": {
+      "locomotion": {
+        "browserControls": true
+      },
+      "grabbing": true,
+      "physics": true,
+      "sceneUnderstanding": false,
+      "environmentRaycast": false
+    }
+  },
+  "assets": [
+    {
+      "id": "configurator-panel",
+      "type": "UIKitML",
+      "file": "ui/configurator-panel.uikitml",
+      "name": "Configurator Panel"
+    }
+  ],
+  "requiresTags": [],
+  "features": [
+    "browser-first",
+    "orbit-camera",
+    "mouse-look",
+    "physics",
+    "grab-one-hand",
+    "ray",
+    "spatial-ui",
+    "screen-space-ui",
+    "scene-metadata",
+    "procedural-assets"
+  ],
+  "useCase": "commerce",
+  "next": [
+    "Edit src/game.ts: CONFIG (title, product name, styles with prices, colours) and createProduct() for your product (one child group per style; meshes whose material has userData.variant = true take the colour).",
+    "Orbit is built in and frames the product by itself: the pivot is the centre of createProduct()'s bounds and the start distance fits it in view. Pin them with CONFIG.orbitTarget [x, y, z] and CONFIG.orbitDistance / orbitMinDistance / orbitMaxDistance (metres); orbitPitchDeg, orbitYawDeg and orbitAutoRotateDegPerSec (0 = off) tune the start view.",
+    "Desktop controls: left-drag the background (or one finger) to orbit, wheel or pinch to zoom, R or Reset view to go back; a short click presses buttons and swatches or grabs the sample. For a walk-around showroom set CONFIG.camera = 'walk' (WASD + right-drag look).",
+    "Headset too (View in VR): set world.xr in iwsdk.config.json to { \"mode\": \"vr\", \"offer\": \"none\", \"features\": { \"handTracking\": true } }; the panel then shows Enter VR, the orbit steps aside in XR and resumes on exit, and every control also works with controller rays, hand pinch grabs and fingertip pokes.",
+    "The sample's reset pose lives in the sample node's metadata (configurator.resetPose); move both together.",
+    "npx --no-install iwsdk-blocks verify. With a browser: __iwsdkBlocks.configurator.state() / .camera() / .orbit(dx, dy) / .zoom(0.8) / .resetView() / .setStyle(1) / .setColor(2) / .resetSample()."
+  ]
+}

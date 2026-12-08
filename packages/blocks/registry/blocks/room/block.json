@@ -1,0 +1,12 @@
+{
+  "id": "room",
+  "kind": "feature",
+  "version": "0.1.0",
+  "summary": "buildRoom(world, { style }): a themed, lit, walkable room (shop, office, club, gym, gallery, kitchen, garage, cafe, classroom, arena, park, space, living) whose walls block locomotion, plus clearScaffold(world)",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "room/room.ts"
+    }
+  ]
+}

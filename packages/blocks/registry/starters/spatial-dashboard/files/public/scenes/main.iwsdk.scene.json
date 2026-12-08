@@ -1,0 +1,456 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [
+        0.2423,
+        0.6172,
+        0.8308,
+        1
+      ],
+      "equator": [
+        0.6584,
+        0.7084,
+        0.7913,
+        1
+      ],
+      "ground": [
+        0.807,
+        0.7758,
+        0.7454,
+        1
+      ],
+      "intensity": 1
+    },
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [
+        0.6902,
+        0.749,
+        0.7843,
+        1
+      ],
+      "equator": [
+        0.6584,
+        0.7084,
+        0.7913,
+        1
+      ],
+      "ground": [
+        0.807,
+        0.7758,
+        0.7454,
+        1
+      ],
+      "intensity": 1
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.2,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "studio-floor",
+      "name": "Studio Floor",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "studio-floor",
+        "receiveShadow": true
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        },
+        "DomeFade": {
+          "start": 4,
+          "end": 10
+        }
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          -2.3541,
+          11.2763,
+          1.762
+        ],
+        "rotationDeg": [
+          -73.3982,
+          -11.3134,
+          0
+        ]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            1,
+            0.945,
+            0.87,
+            1
+          ],
+          "intensity": 2.3,
+          "castShadow": true,
+          "shadowMapSize": "2048",
+          "shadowCameraSize": 8,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 7,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [
+            0.78,
+            0.83,
+            0.96,
+            1
+          ],
+          "groundColor": [
+            0.592,
+            0.608,
+            0.651,
+            1
+          ],
+          "intensity": 1.15
+        }
+      }
+    },
+    {
+      "id": "work-desk",
+      "name": "Work Desk",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "work-desk",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          -1.05
+        ]
+      },
+      "children": [
+        {
+          "id": "work-desk-contact",
+          "name": "Contact Shadow",
+          "transform": {
+            "position": [
+              0,
+              0.002,
+              0
+            ]
+          },
+          "components": {
+            "ContactShadow": {
+              "size": [
+                1.9,
+                1.0
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-board",
+      "name": "Card Board",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "card-board"
+      },
+      "transform": {
+        "position": [
+          0,
+          1.0,
+          -1.66
+        ]
+      }
+    },
+    {
+      "id": "card-tasks",
+      "name": "Tasks Card",
+      "content": {
+        "type": "asset",
+        "asset": "card-tasks"
+      },
+      "transform": {
+        "position": [
+          -0.317871,
+          1.66,
+          -1.568107
+        ],
+        "rotationDeg": [
+          5.8,
+          11.401522,
+          -1.155522
+        ]
+      },
+      "components": {
+        "RayInteractable": {}
+      }
+    },
+    {
+      "id": "card-calendar",
+      "name": "Calendar Card",
+      "content": {
+        "type": "asset",
+        "asset": "card-calendar"
+      },
+      "transform": {
+        "position": [
+          0,
+          1.66,
+          -1.6
+        ],
+        "rotationDeg": [
+          5.8,
+          0,
+          0
+        ]
+      },
+      "components": {
+        "RayInteractable": {}
+      }
+    },
+    {
+      "id": "card-notes",
+      "name": "Notes Card",
+      "content": {
+        "type": "asset",
+        "asset": "card-notes"
+      },
+      "transform": {
+        "position": [
+          0.317871,
+          1.66,
+          -1.568107
+        ],
+        "rotationDeg": [
+          5.8,
+          -11.401522,
+          1.155522
+        ]
+      },
+      "components": {
+        "RayInteractable": {}
+      }
+    },
+    {
+      "id": "card-mail",
+      "name": "Inbox Card",
+      "content": {
+        "type": "asset",
+        "asset": "card-mail"
+      },
+      "transform": {
+        "position": [
+          -0.317871,
+          1.34,
+          -1.568107
+        ],
+        "rotationDeg": [
+          -5.8,
+          11.401522,
+          1.155522
+        ]
+      },
+      "components": {
+        "RayInteractable": {}
+      }
+    },
+    {
+      "id": "card-focus",
+      "name": "Focus Card",
+      "content": {
+        "type": "asset",
+        "asset": "card-focus"
+      },
+      "transform": {
+        "position": [
+          0,
+          1.34,
+          -1.6
+        ],
+        "rotationDeg": [
+          -5.8,
+          0,
+          0
+        ]
+      },
+      "components": {
+        "RayInteractable": {}
+      }
+    },
+    {
+      "id": "card-stats",
+      "name": "Progress Card",
+      "content": {
+        "type": "asset",
+        "asset": "card-stats"
+      },
+      "transform": {
+        "position": [
+          0.317871,
+          1.34,
+          -1.568107
+        ],
+        "rotationDeg": [
+          -5.8,
+          -11.401522,
+          -1.155522
+        ]
+      },
+      "components": {
+        "RayInteractable": {}
+      }
+    },
+    {
+      "id": "focus-widget",
+      "name": "Focus Widget",
+      "content": {
+        "type": "asset",
+        "asset": "focus-widget",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          0.55,
+          0.86,
+          -1.17
+        ],
+        "rotationDeg": [
+          0,
+          -20,
+          0
+        ]
+      },
+      "components": {
+        "DistanceGrabbable": {
+          "movementMode": "MoveAtSource",
+          "translate": true,
+          "rotate": false,
+          "scale": false,
+          "translateMin": [
+            -1.4,
+            0.82,
+            -2.2
+          ],
+          "translateMax": [
+            1.4,
+            2.0,
+            -0.35
+          ]
+        },
+        "RayInteractable": {}
+      }
+    },
+    {
+      "id": "assistant",
+      "name": "Assistant",
+      "content": {
+        "type": "asset",
+        "asset": "assistant-bot",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -0.36,
+          0.74,
+          -0.86
+        ]
+      },
+      "components": {
+        "Assistant": {},
+        "PokeInteractable": {},
+        "RayInteractable": {},
+        "AudioSource": {
+          "src": "./audio/chime.mp3",
+          "positional": true,
+          "refDistance": 0.6,
+          "rolloffFactor": 1.2,
+          "volume": 0.9
+        }
+      }
+    },
+    {
+      "id": "welcome-panel",
+      "name": "Welcome Panel",
+      "content": {
+        "type": "asset",
+        "asset": "dashboard-welcome"
+      },
+      "transform": {
+        "position": [
+          -0.8,
+          1.3,
+          -0.62
+        ],
+        "rotationDeg": [
+          0,
+          48,
+          0
+        ],
+        "scale": 0.13
+      },
+      "components": {
+        "ScreenSpace": {
+          "height": "50%",
+          "width": "25vw",
+          "top": "20px",
+          "left": "20px"
+        },
+        "RayInteractable": {},
+        "PokeInteractable": {},
+        "AudioSource": {
+          "src": "./audio/chime.mp3",
+          "positional": false,
+          "playbackMode": "overlap",
+          "maxInstances": 4,
+          "volume": 0.6
+        }
+      }
+    },
+    {
+      "id": "widget-panel",
+      "name": "Widget Panel",
+      "content": {
+        "type": "asset",
+        "asset": "widget-panel"
+      },
+      "transform": {
+        "position": [
+          0.82,
+          1.2,
+          -0.62
+        ],
+        "rotationDeg": [
+          0,
+          -48,
+          0
+        ],
+        "scale": 0.13
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    }
+  ]
+}

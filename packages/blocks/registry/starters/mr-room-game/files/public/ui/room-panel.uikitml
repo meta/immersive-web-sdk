@@ -1,0 +1,33 @@
+<!--
+  Room panel driven by src/play-area.ts. Element ids are the contract:
+  room-title, room-status, room-detail, scan-toggle, scan-label, beacon-place.
+  It hides during rounds, like the game menu. Buttons are tall so a fingertip
+  poke or a controller ray lands on them easily.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .root { flex-direction: column; width: 400px; }
+  .content { flex-direction: column; gap: 6px; padding: 20px; }
+  .title { color: #fafaf7; font-size: 30px; font-weight: 800; }
+  .status { color: #dddfe3; font-size: 18px; line-height: 24px; min-height: 48px; }
+  .detail { color: #9fe8f5; font-size: 16px; line-height: 21px; min-height: 63px; }
+  .button { margin-left: 20px; margin-right: 20px; margin-bottom: 12px; height: 64px; justify-content: center; }
+  .label { font-size: 22px; font-weight: 700; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="room-title" class="title">Your room</div>
+    <div id="room-status" class="status">Enter XR to scan your room.</div>
+    <div id="room-detail" class="detail">Point at the beacon and hold the trigger or pinch to move it.</div>
+  </div>
+  <Button id="scan-toggle" class="button">
+    <ButtonIcon class="nopoint"><ScanEye></ScanEye></ButtonIcon>
+    <ButtonLabel id="scan-label" class="label nopoint">Show room scan: Off</ButtonLabel>
+  </Button>
+  <Button id="beacon-place" class="button">
+    <ButtonIcon class="nopoint"><MapPin></MapPin></ButtonIcon>
+    <ButtonLabel class="label nopoint">Place beacon in front of me</ButtonLabel>
+  </Button>
+</Panel>

@@ -1,0 +1,52 @@
+<!--
+  Configurator controls. Element ids are the contract with src/game.ts:
+  cfg-title, cfg-status, cfg-price, style-0 .. style-2, color-0 .. color-5,
+  reset-view, reset-sample, enter-xr, cfg-help.
+  .root has pointer-events: auto so the whole panel takes the pointer: a drag that
+  starts on it never turns the orbit view.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .root { flex-direction: column; width: 460px; pointer-events: auto; }
+  .content { flex-direction: column; gap: 4px; padding: 20px; padding-bottom: 8px; }
+  .title { color: #fafaf7; font-size: 30px; font-weight: 800; }
+  .status { color: #dddfe3; font-size: 18px; line-height: 24px; }
+  .price { color: #ffd27a; font-size: 24px; font-weight: 700; }
+  .label { color: #a9adb8; font-size: 15px; padding-left: 20px; margin-bottom: 6px; }
+  .row { flex-direction: row; gap: 10px; padding-left: 20px; padding-right: 20px; margin-bottom: 12px; }
+  .swatch { width: 52px; height: 52px; border-radius: 26px; border-width: 4px; border-color: #6b6f7a; background-color: #888888; }
+  .swatch:hover { border-color: #c9ccd4; }
+  .grow { flex-grow: 1; }
+  .button { margin-left: 20px; margin-right: 20px; margin-bottom: 12px; }
+  .help { color: #a9adb8; font-size: 14px; line-height: 19px; padding-left: 20px; padding-right: 20px; padding-bottom: 18px; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="cfg-title" class="title">Lamp Studio</div>
+    <div id="cfg-status" class="status">Pick a style and a colour.</div>
+    <div id="cfg-price" class="price">129 USD</div>
+  </div>
+  <div class="label">Style</div>
+  <div class="row">
+    <Button id="style-0" class="grow" variant="secondary"><ButtonLabel class="nopoint">Drum</ButtonLabel></Button>
+    <Button id="style-1" class="grow" variant="secondary"><ButtonLabel class="nopoint">Cone</ButtonLabel></Button>
+    <Button id="style-2" class="grow" variant="secondary"><ButtonLabel class="nopoint">Dome</ButtonLabel></Button>
+  </div>
+  <div class="label">Colour</div>
+  <div class="row">
+    <div id="color-0" class="swatch"></div>
+    <div id="color-1" class="swatch"></div>
+    <div id="color-2" class="swatch"></div>
+    <div id="color-3" class="swatch"></div>
+    <div id="color-4" class="swatch"></div>
+    <div id="color-5" class="swatch"></div>
+  </div>
+  <div class="row">
+    <Button id="reset-view" class="grow"><ButtonIcon class="nopoint"><Camera></Camera></ButtonIcon><ButtonLabel class="nopoint">Reset view</ButtonLabel></Button>
+    <Button id="reset-sample" class="grow"><ButtonIcon class="nopoint"><RotateCcw></RotateCcw></ButtonIcon><ButtonLabel class="nopoint">Reset sample</ButtonLabel></Button>
+  </div>
+  <Button id="enter-xr" class="button"><ButtonIcon class="nopoint"><RectangleGoggles></RectangleGoggles></ButtonIcon><ButtonLabel class="nopoint">Enter VR</ButtonLabel></Button>
+  <div id="cfg-help" class="help">Drag to turn the view, scroll or pinch to zoom, R resets the view. Click to pick, or grab the sample.</div>
+</Panel>

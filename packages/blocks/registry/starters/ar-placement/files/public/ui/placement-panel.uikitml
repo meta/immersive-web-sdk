@@ -1,0 +1,42 @@
+<!--
+  Placement controls. Element ids are the contract with src/game.ts:
+  place-title, place-status, place-sensing, rotate-left, rotate-right,
+  place-front, remove, occlusion, occlusion-label, variant-0 .. variant-5, place-xr.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .root { flex-direction: column; width: 400px; }
+  .content { flex-direction: column; gap: 6px; padding: 20px; }
+  .title { color: #fafaf7; font-size: 30px; font-weight: 800; }
+  .status { color: #dddfe3; font-size: 18px; line-height: 24px; }
+  .sensing { color: #9fe8f5; font-size: 14px; line-height: 18px; }
+  .row { flex-direction: row; gap: 10px; padding-left: 20px; padding-right: 20px; margin-bottom: 12px; }
+  .swatch { width: 48px; height: 48px; border-radius: 24px; border-width: 3px; border-color: #6b6f7a; background-color: #888888; }
+  .button { margin-left: 20px; margin-right: 20px; margin-bottom: 10px; }
+  .half { flex-grow: 1; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="place-title" class="title">Place it</div>
+    <div id="place-status" class="status">Point at the floor and pull the trigger to place.</div>
+    <div id="place-sensing" class="sensing">Enter AR to find real surfaces.</div>
+  </div>
+  <div class="row">
+    <div id="variant-0" class="swatch"></div>
+    <div id="variant-1" class="swatch"></div>
+    <div id="variant-2" class="swatch"></div>
+    <div id="variant-3" class="swatch"></div>
+    <div id="variant-4" class="swatch"></div>
+    <div id="variant-5" class="swatch"></div>
+  </div>
+  <div class="row">
+    <Button id="rotate-left" class="half"><ButtonIcon class="nopoint"><RotateCcw></RotateCcw></ButtonIcon><ButtonLabel class="nopoint">Rotate</ButtonLabel></Button>
+    <Button id="rotate-right" class="half"><ButtonIcon class="nopoint"><RotateCw></RotateCw></ButtonIcon><ButtonLabel class="nopoint">Rotate</ButtonLabel></Button>
+  </div>
+  <Button id="place-front" class="button"><ButtonIcon class="nopoint"><MapPin></MapPin></ButtonIcon><ButtonLabel class="nopoint">Place in front of me</ButtonLabel></Button>
+  <Button id="occlusion" class="button"><ButtonIcon class="nopoint"><Layers></Layers></ButtonIcon><ButtonLabel id="occlusion-label" class="nopoint">Hide behind furniture: Soft</ButtonLabel></Button>
+  <Button id="remove" class="button"><ButtonIcon class="nopoint"><Trash2></Trash2></ButtonIcon><ButtonLabel class="nopoint">Remove</ButtonLabel></Button>
+  <Button id="place-xr" class="button"><ButtonIcon class="nopoint"><RectangleGoggles></RectangleGoggles></ButtonIcon><ButtonLabel class="nopoint">Enter AR</ButtonLabel></Button>
+</Panel>

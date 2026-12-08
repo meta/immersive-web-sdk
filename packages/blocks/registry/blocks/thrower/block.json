@@ -1,0 +1,128 @@
+{
+  "id": "thrower",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Grab-and-throw physics balls kept topped up on ball_rack-tagged nodes; flying balls hit targets",
+  "dependsOn": [
+    "kit",
+    "game-state",
+    "targets"
+  ],
+  "world": {
+    "features": {
+      "grabbing": true,
+      "physics": true
+    }
+  },
+  "modules": [
+    {
+      "file": "thrower/thrower.ts",
+      "systems": [
+        "ThrowerSystem"
+      ],
+      "components": [
+        "Projectile"
+      ]
+    }
+  ],
+  "requiresTags": [
+    {
+      "tag": "ball_rack",
+      "min": 1,
+      "description": "Where throwables wait, within arm's reach (about 0.9-1.1 m high, 0.4-0.6 m in front of the player). Balls line up along the node's local X axis. Needs a static PhysicsBody surface under it.",
+      "defaultNodes": [
+        {
+          "id": "thrower-rack",
+          "name": "Throw Rack",
+          "content": {
+            "type": "asset",
+            "asset": "thrower-rack-stand",
+            "castShadow": true,
+            "receiveShadow": true
+          },
+          "transform": {
+            "position": [
+              0,
+              0,
+              -0.5
+            ]
+          }
+        },
+        {
+          "id": "thrower-rack-collider",
+          "name": "Throw Rack Collider",
+          "transform": {
+            "position": [
+              0,
+              0.425,
+              -0.5
+            ]
+          },
+          "components": {
+            "PhysicsBody": {
+              "state": "STATIC"
+            },
+            "PhysicsShape": {
+              "shape": "Box",
+              "dimensions": [
+                0.8,
+                0.85,
+                0.35
+              ],
+              "friction": 0.9
+            }
+          }
+        },
+        {
+          "id": "thrower-ball-rack",
+          "name": "Ball Rack",
+          "transform": {
+            "position": [
+              0,
+              0.86,
+              -0.5
+            ]
+          },
+          "components": {
+            "SceneTag": {
+              "tags": "ball_rack"
+            }
+          }
+        },
+        {
+          "id": "thrower-floor-collider",
+          "name": "Throw Floor Collider",
+          "transform": {
+            "position": [
+              0,
+              -0.05,
+              0
+            ]
+          },
+          "components": {
+            "PhysicsBody": {
+              "state": "STATIC"
+            },
+            "PhysicsShape": {
+              "shape": "Box",
+              "dimensions": [
+                30,
+                0.1,
+                30
+              ],
+              "friction": 0.8,
+              "restitution": 0.3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "codeAssets": [
+    {
+      "id": "thrower-rack-stand",
+      "file": "thrower/rack-stand.ts",
+      "factory": "createRackStand"
+    }
+  ]
+}

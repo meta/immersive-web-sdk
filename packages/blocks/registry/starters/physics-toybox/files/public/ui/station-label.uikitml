@@ -1,0 +1,26 @@
+<!--
+  One label per physics station; every station node instantiates this asset.
+  src/game.ts fills the text from STATIONS. Element ids are the contract:
+  station-title, station-body, station-action (hidden unless the station has
+  an action, e.g. Push on the forces lane), station-action-label.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .root { flex-direction: column; width: 440px; }
+  .content { flex-direction: column; gap: 6px; padding: 18px; }
+  .title { color: #fafaf7; font-size: 28px; font-weight: 800; }
+  .body { color: #dddfe3; font-size: 20px; line-height: 26px; }
+  .button { margin-left: 18px; margin-right: 18px; margin-bottom: 14px; display: none; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="station-title" class="title">Station</div>
+    <div id="station-body" class="body">What this station shows.</div>
+  </div>
+  <Button id="station-action" class="button">
+    <ButtonIcon class="nopoint"><Zap></Zap></ButtonIcon>
+    <ButtonLabel id="station-action-label" class="nopoint">Push</ButtonLabel>
+  </Button>
+</Panel>

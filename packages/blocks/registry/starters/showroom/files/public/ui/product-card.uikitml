@@ -1,0 +1,18 @@
+<!--
+  Shared product info card shown next to the product you point at.
+  Element ids are the contract with src/product-info.ts: card-name, card-price, card-blurb.
+-->
+<style>
+  .root { flex-direction: column; width: 360px; }
+  .content { flex-direction: column; gap: 4px; padding: 18px; }
+  .name { color: #fafaf7; font-size: 26px; font-weight: 800; }
+  .price { color: #e9c58f; font-size: 24px; font-weight: 700; }
+  .blurb { color: #dddfe3; font-size: 17px; line-height: 23px; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="card-name" class="name">Product</div>
+    <div id="card-price" class="price">-</div>
+    <div id="card-blurb" class="blurb">-</div>
+  </div>
+</Panel>

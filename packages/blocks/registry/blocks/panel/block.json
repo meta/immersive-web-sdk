@@ -1,0 +1,12 @@
+{
+  "id": "panel",
+  "kind": "feature",
+  "version": "0.1.0",
+  "summary": "UI panels from a config object: title, text, stats, button rows, bars, bar charts and lists, with ray + poke, click sound and font-safe text. No .uikitml files to write",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "panel/panel.ts"
+    }
+  ]
+}

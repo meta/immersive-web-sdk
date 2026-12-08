@@ -1,0 +1,117 @@
+{
+  "title": "Inside a starship cockpit",
+  "dome": {
+    "sky": [
+      0.0,
+      0.0,
+      0.02,
+      1
+    ],
+    "equator": [
+      0.05,
+      0.04,
+      0.12,
+      1
+    ],
+    "ground": [
+      0.02,
+      0.02,
+      0.03,
+      1
+    ]
+  },
+  "ibl": {
+    "sky": [
+      0.35,
+      0.4,
+      0.6,
+      1
+    ],
+    "equator": [
+      0.3,
+      0.3,
+      0.4,
+      1
+    ],
+    "ground": [
+      0.1,
+      0.1,
+      0.12,
+      1
+    ],
+    "intensity": 0.55
+  },
+  "props": [
+    {
+      "asset": "theme-void-floor",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-starfield",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-planet",
+      "position": [
+        8,
+        9,
+        -20
+      ],
+      "rotationDeg": [
+        0,
+        20,
+        0
+      ],
+      "scale": 1.4
+    },
+    {
+      "asset": "theme-moonlet",
+      "position": [
+        -7,
+        6,
+        -16
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-cockpit",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    }
+  ],
+  "id": "starship"
+}

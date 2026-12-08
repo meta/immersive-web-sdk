@@ -1,0 +1,14 @@
+{
+  "id": "round-timer",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Round countdown with last-seconds ticks; ends the round at zero",
+  "dependsOn": ["kit", "game-state"],
+  "modules": [
+    {
+      "file": "round-timer/round-timer.ts",
+      "systems": ["RoundTimerSystem"],
+      "components": ["RoundTimer"]
+    }
+  ]
+}

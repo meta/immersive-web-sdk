@@ -1,0 +1,13 @@
+{
+  "id": "toucher",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Hit targets by touching/punching them with hands or controllers (whack-a-mole, boxing, bubbles)",
+  "dependsOn": ["kit", "game-state", "targets"],
+  "modules": [
+    {
+      "file": "toucher/toucher.ts",
+      "systems": ["ToucherSystem"]
+    }
+  ]
+}

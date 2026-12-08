@@ -1,0 +1,13 @@
+{
+  "id": "held",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Tools held in the hand (bat, sponge, nozzle, shield, hammer): grip attach with default offsets, swept swing hits that never tunnel, rub contact, shield blocks, trigger state, pickable tools with dropTool(); levers (onPull), wheels and pressable 3D buttons and switches.",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "held/held.ts",
+      "systems": ["HeldSystem"]
+    }
+  ]
+}

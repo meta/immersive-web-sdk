@@ -1,0 +1,72 @@
+{
+  "id": "media-room",
+  "version": "0.1.0",
+  "title": "Media room (screening + listening room)",
+  "mode": "vr",
+  "coreLoop": "Walk around a screening room: a film plays on a WebXR quad layer, a curved cylinder-layer playlist shows what is playing, and pressable spatial-audio speakers each use a different playback mode",
+  "fits": [
+    "home cinema / screening room",
+    "listening room / hi-fi demo",
+    "music player / playlist",
+    "video wall / trailer viewer",
+    "spatial audio demo",
+    "WebXR layers demo",
+    "gallery audio guide"
+  ],
+  "features": [
+    "layers-quad",
+    "layers-cylinder",
+    "audio-positional",
+    "audio-playback-modes",
+    "poke",
+    "ray",
+    "screen-space-ui",
+    "spatial-ui",
+    "locomotion",
+    "procedural-assets"
+  ],
+  "useCase": "media",
+  "blocks": [
+    "kit"
+  ],
+  "world": {
+    "xr": {
+      "mode": "vr",
+      "features": {
+        "layers": true
+      }
+    },
+    "render": {
+      "camera": {
+        "position": [0, 1.6, 0.25],
+        "lookAt": [0, 1.55, -3]
+      }
+    },
+    "features": {
+      "locomotion": true,
+      "grabbing": false,
+      "physics": false
+    }
+  },
+  "assets": [
+    {
+      "id": "welcome-panel",
+      "type": "UIKitML",
+      "file": "ui/room-welcome.uikitml",
+      "name": "Welcome Panel"
+    },
+    {
+      "id": "remote-panel",
+      "type": "UIKitML",
+      "file": "ui/remote-panel.uikitml",
+      "name": "Remote Panel"
+    }
+  ],
+  "requiresTags": [],
+  "next": [
+    "Edit src/game.ts: CONFIG (title, film, tracks). Each track names a synthesized sound from src/media/synth.ts; swap in a recorded file by setting the speaker's AudioSource src in the scene.",
+    "Speakers are scene nodes with Speaker { track } + AudioSource (playbackMode, cone) + RayInteractable + PokeInteractable; copy one to add more. The label under each speaker shows its playbackMode.",
+    "The screen (XRQuadLayer) and playlist (XRCylinderLayer) draw their own offscreen scenes in src/media/screen-layer.ts and src/media/playlist-layer.ts; move the screen-layer / playlist-layer nodes to rearrange the room.",
+    "npx --no-install iwsdk-blocks verify. With a browser: __iwsdkBlocks.media.press(0..3) / .toggleFilm() / .toggleLights() / .stopAll() / .state()."
+  ]
+}

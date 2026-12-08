@@ -1,0 +1,304 @@
+{
+  "title": "Night graveyard in fog",
+  "dome": {
+    "sky": [
+      0.03,
+      0.04,
+      0.08,
+      1
+    ],
+    "equator": [
+      0.14,
+      0.17,
+      0.2,
+      1
+    ],
+    "ground": [
+      0.05,
+      0.06,
+      0.06,
+      1
+    ]
+  },
+  "ibl": {
+    "sky": [
+      0.3,
+      0.35,
+      0.5,
+      1
+    ],
+    "equator": [
+      0.25,
+      0.28,
+      0.32,
+      1
+    ],
+    "ground": [
+      0.1,
+      0.1,
+      0.1,
+      1
+    ],
+    "intensity": 0.35
+  },
+  "props": [
+    {
+      "asset": "theme-night-ground",
+      "position": [
+        0,
+        0,
+        -3
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        -3.2,
+        0,
+        -3.5
+      ],
+      "rotationDeg": [
+        0,
+        12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        -3.2,
+        0,
+        -5.5
+      ],
+      "rotationDeg": [
+        0,
+        12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        -3.2,
+        0,
+        -7.5
+      ],
+      "rotationDeg": [
+        0,
+        12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        -4.4,
+        0,
+        -3.5
+      ],
+      "rotationDeg": [
+        0,
+        12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        -4.4,
+        0,
+        -5.5
+      ],
+      "rotationDeg": [
+        0,
+        12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        -4.4,
+        0,
+        -7.5
+      ],
+      "rotationDeg": [
+        0,
+        12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        3.2,
+        0,
+        -3.5
+      ],
+      "rotationDeg": [
+        0,
+        -12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        3.2,
+        0,
+        -5.5
+      ],
+      "rotationDeg": [
+        0,
+        -12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        3.2,
+        0,
+        -7.5
+      ],
+      "rotationDeg": [
+        0,
+        -12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        4.4,
+        0,
+        -3.5
+      ],
+      "rotationDeg": [
+        0,
+        -12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        4.4,
+        0,
+        -5.5
+      ],
+      "rotationDeg": [
+        0,
+        -12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-gravestone",
+      "position": [
+        4.4,
+        0,
+        -7.5
+      ],
+      "rotationDeg": [
+        0,
+        -12,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-dead-tree",
+      "position": [
+        -5.8,
+        0,
+        -4
+      ],
+      "rotationDeg": [
+        0,
+        30,
+        0
+      ],
+      "scale": 1.1
+    },
+    {
+      "asset": "theme-dead-tree",
+      "position": [
+        -5.8,
+        0,
+        -8
+      ],
+      "rotationDeg": [
+        0,
+        30,
+        0
+      ],
+      "scale": 1.1
+    },
+    {
+      "asset": "theme-dead-tree",
+      "position": [
+        5.8,
+        0,
+        -4
+      ],
+      "rotationDeg": [
+        0,
+        -30,
+        0
+      ],
+      "scale": 1.1
+    },
+    {
+      "asset": "theme-dead-tree",
+      "position": [
+        5.8,
+        0,
+        -8
+      ],
+      "rotationDeg": [
+        0,
+        -30,
+        0
+      ],
+      "scale": 1.1
+    },
+    {
+      "asset": "theme-moon",
+      "position": [
+        -9,
+        14,
+        -22
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    }
+  ],
+  "id": "night-fog",
+  "fog": {
+    "type": "exponential",
+    "color": "#252c34",
+    "density": 0.15
+  }
+}

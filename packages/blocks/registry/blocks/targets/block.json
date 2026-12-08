@@ -1,0 +1,14 @@
+{
+  "id": "targets",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Hittable targets with points, hp, lifetime and motion (bob, strafe, orbit, approach-the-player)",
+  "dependsOn": ["kit", "game-state", "score", "spawner"],
+  "modules": [
+    {
+      "file": "targets/targets.ts",
+      "systems": ["TargetSystem"],
+      "components": ["Target"]
+    }
+  ]
+}

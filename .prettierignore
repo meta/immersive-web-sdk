@@ -22,3 +22,7 @@ package-lock.json
 # scaffolded agent guidance: hand-formatted, and was outside Prettier while it
 # matched the .gitignore rule for package .claude dirs
 packages/core/agent-guidance/claude/.claude/
+
+# @iwsdk/blocks: hand-formatted kit sources. Its registry templates are copied
+# into apps as they are, and its e2e tests match template lines verbatim.
+packages/blocks/

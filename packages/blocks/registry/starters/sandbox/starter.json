@@ -1,0 +1,66 @@
+{
+  "id": "sandbox",
+  "version": "0.1.0",
+  "title": "Sandbox (room, panels, props, motion, juice, held tools: build anything)",
+  "mode": "vr",
+  "coreLoop": "A themed walkable room with a welcome/score panel and every building block installed, for requests no other starter fits: simulations, crafts, tools, sports with held gear, music rooms, shops and sims",
+  "fits": [
+    "anything no other starter fits",
+    "simulations and crafts (car wash, cooking, forge, gardening)",
+    "held tools and swung gear (bat, racket, sword, sponge, hose, shield)",
+    "music and visualizer rooms",
+    "walk-around rooms and shops without a product catalogue",
+    "creatures and things that move (fish tank, birds, pets)"
+  ],
+  "blocks": [
+    "kit",
+    "panel",
+    "room",
+    "props",
+    "motion",
+    "fx",
+    "held"
+  ],
+  "world": {
+    "xr": {
+      "mode": "vr"
+    },
+    "features": {
+      "grabbing": true,
+      "physics": true,
+      "locomotion": true
+    },
+    "render": {
+      "camera": {
+        "position": [
+          0,
+          1.6,
+          0
+        ],
+        "lookAt": [
+          0,
+          1.35,
+          -3
+        ]
+      }
+    }
+  },
+  "requiresTags": [],
+  "next": [
+    "Edit src/game.ts: CONFIG (title, instructions, room style and size), then replace the EXPERIENCE section with the request. Build with blocks first and write only the glue.",
+    "Desktop camera: world.render.camera in iwsdk.config.json is relative to the player, who starts 1.5 m inside the room's front wall facing -Z; keep it at the eye (0, 1.6, 0) looking ahead.",
+    "Models: makeProp(kind, { variant, color }) (list: npx --no-install iwsdk-blocks info props). Motion and music: motion. Feedback: fx.celebrate / fx.burst / fx.stream. Held gear: held.holdTool + swingHit / rub / block / onTrigger.",
+    "Scoring and readouts: keep them on the panel (its score/tries stats, or rows named for the request: strokes, par, lives); add score hit-feedback --force for combos and popups. The hud block is opt-in (an arcade SCORE/TIME/COMBO/BEST board): add it only when the request wants one, configure only those rows, and round-timer only for a time limit.",
+    "Rounds start on the player's first real action (onFirstAction from blocks/kit/first-action, already wired to startRound) or the first scored()/missed(); Start restarts. Start your own clocks and timers in startRound (roundSeconds() reads one) and never answer an action with \"Press Start first\". 3D buttons and switches: pressable(world, obj, { name, onPress, toggle }); pulled levers: lever(world, pivot, { onPull }).",
+    "Verify: npx --no-install iwsdk-blocks verify, then do the core action once with real emulated input."
+  ],
+  "features": [
+    "grab-one-hand",
+    "physics",
+    "ray",
+    "poke",
+    "spatial-ui",
+    "locomotion"
+  ],
+  "useCase": "play"
+}

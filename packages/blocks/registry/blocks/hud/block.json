@@ -1,0 +1,90 @@
+{
+  "id": "hud",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Scoreboard panel (score/time/combo/lives/best) and a start/results menu with Start, Play again and Enter XR",
+  "dependsOn": [
+    "kit",
+    "game-state",
+    "score",
+    "round-timer"
+  ],
+  "world": {
+    "features": {
+      "spatialUI": {
+        "kit": "horizon",
+        "preferredColorScheme": "dark"
+      }
+    }
+  },
+  "modules": [
+    {
+      "file": "hud/hud.ts",
+      "systems": [
+        "HudSystem"
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "id": "game-hud",
+      "type": "UIKitML",
+      "file": "ui/game-hud.uikitml",
+      "name": "Game HUD"
+    },
+    {
+      "id": "game-menu",
+      "type": "UIKitML",
+      "file": "ui/game-menu.uikitml",
+      "name": "Game Menu"
+    }
+  ],
+  "sceneNodes": [
+    {
+      "id": "game-hud",
+      "name": "Game HUD",
+      "content": {
+        "type": "asset",
+        "asset": "game-hud"
+      },
+      "transform": {
+        "position": [
+          0,
+          2.75,
+          -3.2
+        ],
+        "rotationDeg": [
+          14,
+          0,
+          0
+        ],
+        "scale": 2.4
+      }
+    },
+    {
+      "id": "game-menu",
+      "name": "Game Menu",
+      "content": {
+        "type": "asset",
+        "asset": "game-menu"
+      },
+      "transform": {
+        "position": [
+          0,
+          1.0,
+          -1.25
+        ],
+        "rotationDeg": [
+          -35,
+          0,
+          0
+        ],
+        "scale": 0.17
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    }
+  ]
+}

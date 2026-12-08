@@ -1,0 +1,12 @@
+{
+  "id": "assets",
+  "kind": "feature",
+  "version": "0.1.0",
+  "summary": "makeAsset(id, { variant, theme, slots, state }): procedural, themeable assets built from parametric parts (tools with grip/tip anchors, tea set, kettle, market props, gondola, customers with poses and expressions, ghost) plus the parts and look tokens to compose new ones",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "assets/index.ts"
+    }
+  ]
+}

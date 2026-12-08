@@ -1,0 +1,34 @@
+<!--
+  Toy box controls. Element ids are the contract with src/game.ts:
+  toy-spawn, toy-reset, toy-count, toy-xr.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .root { flex-direction: column; width: 360px; }
+  .content { flex-direction: column; gap: 6px; padding: 20px; }
+  .title { color: #fafaf7; font-size: 30px; font-weight: 800; }
+  .body { color: #dddfe3; font-size: 18px; line-height: 24px; }
+  .count { color: #ffd23f; font-size: 18px; font-weight: 700; }
+  .button { margin-left: 20px; margin-right: 20px; margin-bottom: 12px; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="toy-title" class="title">Toy Box</div>
+    <div class="body">Grab, stack, throw. Pinch or squeeze to pick things up.</div>
+    <div id="toy-count" class="count">0 toys</div>
+  </div>
+  <Button id="toy-spawn" class="button">
+    <ButtonIcon class="nopoint"><Plus></Plus></ButtonIcon>
+    <ButtonLabel class="nopoint">Spawn toy</ButtonLabel>
+  </Button>
+  <Button id="toy-reset" class="button">
+    <ButtonIcon class="nopoint"><RotateCcw></RotateCcw></ButtonIcon>
+    <ButtonLabel class="nopoint">Reset</ButtonLabel>
+  </Button>
+  <Button id="toy-xr" class="button">
+    <ButtonIcon class="nopoint"><RectangleGoggles></RectangleGoggles></ButtonIcon>
+    <ButtonLabel class="nopoint">Enter XR</ButtonLabel>
+  </Button>
+</Panel>

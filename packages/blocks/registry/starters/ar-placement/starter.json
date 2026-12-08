@@ -1,0 +1,78 @@
+{
+  "id": "ar-placement",
+  "version": "0.1.0",
+  "title": "AR placement (product / furniture viewer)",
+  "mode": "ar",
+  "coreLoop": "Passthrough: aim at a real surface (hit-test preview), place a product, rotate it, switch variants, slide it by holding the trigger on it; real furniture hides it (depth occlusion) and anchors keep it put",
+  "fits": [
+    "place furniture",
+    "chair / sofa / lamp in my room",
+    "product viewer",
+    "see it in my room",
+    "AR configurator",
+    "try before you buy"
+  ],
+  "features": [
+    "hit-test",
+    "environment-raycast",
+    "depth-occlusion",
+    "anchors",
+    "grab-distance",
+    "ray",
+    "spatial-ui"
+  ],
+  "useCase": "commerce",
+  "blocks": [
+    "kit"
+  ],
+  "world": {
+    "xr": {
+      "mode": "ar",
+      "referenceSpace": {
+        "type": "unbounded",
+        "fallbackOrder": [
+          "local-floor",
+          "local",
+          "viewer"
+        ]
+      },
+      "features": {
+        "hitTest": true,
+        "anchors": true,
+        "unbounded": true,
+        "depthSensing": {
+          "required": false,
+          "usage": "gpu-optimized",
+          "format": "float32"
+        }
+      }
+    },
+    "features": {
+      "locomotion": false,
+      "grabbing": true,
+      "environmentRaycast": true,
+      "sceneUnderstanding": true,
+      "physics": false
+    }
+  },
+  "dev": {
+    "emulator": {
+      "environment": "sunlit_living_room"
+    }
+  },
+  "assets": [
+    {
+      "id": "placement-panel",
+      "type": "UIKitML",
+      "file": "ui/placement-panel.uikitml",
+      "name": "Placement Panel"
+    }
+  ],
+  "requiresTags": [],
+  "next": [
+    "Edit src/game.ts: CONFIG (title, product name, variants, occlusionModes) and createProduct() for your product (meshes whose material has userData.variant = true take the variant color).",
+    "Keep the placement-panel node (move it if it blocks the view); keep the scene lights so the product is lit.",
+    "Placed products are entities with RayInteractable, DistanceGrabbable (MoveFromTarget), XRAnchor and DepthOccludable; the hit-test preview is the entity with EnvironmentRaycastTarget. Keep those when you change the product.",
+    "npx --no-install iwsdk-blocks verify. With a browser: __iwsdkBlocks.placement.placeInFront() / .rotate(30) / .setVariant(2) / .cycleOcclusion() / .state()."
+  ]
+}

@@ -1,0 +1,234 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [
+        0.96,
+        0.94,
+        0.9,
+        1
+      ],
+      "equator": [
+        0.8,
+        0.76,
+        0.7,
+        1
+      ],
+      "ground": [
+        0.46,
+        0.42,
+        0.38,
+        1
+      ],
+      "intensity": 0.25
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "shadow-catcher",
+      "name": "Shadow Catcher",
+      "framingRole": "support",
+      "transform": {
+        "position": [
+          0,
+          0.001,
+          -1.35
+        ]
+      },
+      "components": {
+        "ShadowCatcher": {
+          "size": [
+            6,
+            6
+          ],
+          "opacity": 0.25
+        }
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          -2.3541,
+          11.2763,
+          1.762
+        ],
+        "rotationDeg": [
+          -73.3982,
+          -11.3134,
+          0
+        ]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            1,
+            0.945,
+            0.87,
+            1
+          ],
+          "intensity": 2,
+          "castShadow": true,
+          "shadowMapSize": "1024",
+          "shadowCameraSize": 6,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 5,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [
+            0.96,
+            0.94,
+            0.9,
+            1
+          ],
+          "groundColor": [
+            0.55,
+            0.52,
+            0.48,
+            1
+          ],
+          "intensity": 1
+        }
+      }
+    },
+    {
+      "id": "spawn-fallback",
+      "name": "Spawn Fallback Area",
+      "transform": {
+        "position": [
+          0,
+          1.4,
+          -2.2
+        ]
+      },
+      "components": {
+        "SceneTag": {
+          "tags": "spawn_area"
+        },
+        "SpawnArea": {
+          "size": [
+            3,
+            1.2,
+            0.6
+          ]
+        }
+      }
+    },
+    {
+      "id": "game-hud",
+      "name": "Game HUD",
+      "content": {
+        "type": "asset",
+        "asset": "game-hud"
+      },
+      "transform": {
+        "position": [
+          0,
+          1.95,
+          -1.9
+        ],
+        "rotationDeg": [
+          10,
+          0,
+          0
+        ],
+        "scale": 1.3
+      }
+    },
+    {
+      "id": "game-menu",
+      "name": "Game Menu",
+      "content": {
+        "type": "asset",
+        "asset": "game-menu"
+      },
+      "transform": {
+        "position": [
+          0,
+          1.3,
+          -1.0
+        ],
+        "rotationDeg": [
+          -12,
+          0,
+          0
+        ],
+        "scale": 0.25
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    },
+    {
+      "id": "spawn-beacon",
+      "name": "Spawn Beacon",
+      "content": {
+        "type": "asset",
+        "asset": "spawn-beacon"
+      },
+      "transform": {
+        "position": [
+          1.05,
+          0,
+          -1.6
+        ]
+      },
+      "components": {
+        "SceneTag": {
+          "tags": "play_center"
+        },
+        "RayInteractable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveFromTarget",
+          "rotate": false,
+          "scale": false
+        },
+        "XRAnchor": {}
+      }
+    },
+    {
+      "id": "room-panel",
+      "name": "Room Panel",
+      "content": {
+        "type": "asset",
+        "asset": "room-panel"
+      },
+      "transform": {
+        "position": [
+          -0.8,
+          1.2,
+          -0.8
+        ],
+        "rotationDeg": [
+          -14,
+          38,
+          0
+        ],
+        "scale": 0.17
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    }
+  ]
+}

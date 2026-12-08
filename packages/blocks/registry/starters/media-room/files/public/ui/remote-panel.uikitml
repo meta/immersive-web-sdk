@@ -1,0 +1,34 @@
+<!--
+  Remote control for the room. Element ids are the contract with
+  src/media/room.ts: remote-status, film-toggle, film-label,
+  lights-toggle, lights-label, stop-all.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .root { flex-direction: column; width: 380px; }
+  .content { flex-direction: column; gap: 6px; padding: 20px; }
+  .title { color: #fafaf7; font-size: 26px; font-weight: 800; }
+  .status { color: #dddfe3; font-size: 17px; line-height: 22px; }
+  .button { margin-left: 20px; margin-right: 20px; margin-bottom: 12px; }
+  .last { margin-bottom: 20px; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div class="title">Remote</div>
+    <div id="remote-status" class="status">Film playing. Press a speaker to play it.</div>
+  </div>
+  <Button id="film-toggle" class="button">
+    <ButtonIcon class="nopoint"><Pause></Pause></ButtonIcon>
+    <ButtonLabel id="film-label" class="nopoint">Pause film</ButtonLabel>
+  </Button>
+  <Button id="lights-toggle" class="button">
+    <ButtonIcon class="nopoint"><Lightbulb></Lightbulb></ButtonIcon>
+    <ButtonLabel id="lights-label" class="nopoint">Dim lights</ButtonLabel>
+  </Button>
+  <Button id="stop-all" class="button last">
+    <ButtonIcon class="nopoint"><VolumeX></VolumeX></ButtonIcon>
+    <ButtonLabel class="nopoint">Stop speakers</ButtonLabel>
+  </Button>
+</Panel>

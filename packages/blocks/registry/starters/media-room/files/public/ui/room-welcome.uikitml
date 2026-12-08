@@ -1,0 +1,35 @@
+<!--
+  Welcome and controls. ScreenSpace in the browser, world space in XR.
+  Element ids are the contract with src/media/room.ts:
+  welcome-title, xr-button, exit-button.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .panel-root { flex-direction: column; width: 440px; }
+  .panel-content { flex-direction: column; gap: 6px; padding: 22px; }
+  .eyebrow { color: #f5c84c; font-size: 14px; font-weight: 700; letter-spacing: 1.4px; }
+  .heading { color: #fafaf7; font-size: 28px; font-weight: 700; line-height: 34px; }
+  .body { color: #dddfe3; font-size: 18px; line-height: 24px; }
+  .hint { color: #a9a6b5; font-size: 16px; line-height: 22px; margin-top: 4px; }
+  .button { justify-content: flex-start; margin-left: 22px; margin-right: 22px; margin-bottom: 22px; }
+  .button-label { transform-translate-y: 1px; }
+</style>
+<Panel class="panel-root">
+  <div class="panel-content">
+    <div class="eyebrow">MEDIA ROOM</div>
+    <div id="welcome-title" class="heading">Screening and listening room</div>
+    <div class="body">Press a speaker to play it: poke it with a fingertip, or point and pull the trigger (pinch with hands).</div>
+    <div class="body">Each speaker uses a different playback mode. Press one again while it plays to hear the difference.</div>
+    <div class="hint">Move: left stick. Turn: right stick. The remote by your right hand pauses the film and dims the lights.</div>
+  </div>
+  <Button id="xr-button" class="button">
+    <ButtonIcon class="nopoint"><RectangleGoggles></RectangleGoggles></ButtonIcon>
+    <ButtonLabel class="button-label nopoint">Enter XR</ButtonLabel>
+  </Button>
+  <Button id="exit-button" class="button" style="display: none">
+    <ButtonIcon class="nopoint"><LogIn></LogIn></ButtonIcon>
+    <ButtonLabel class="button-label nopoint">Exit to Browser</ButtonLabel>
+  </Button>
+</Panel>

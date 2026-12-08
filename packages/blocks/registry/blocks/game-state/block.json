@@ -1,0 +1,14 @@
+{
+  "id": "game-state",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Ready -> playing -> over loop with optional lives; ECS-visible and drivable from the CLI",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "game-state/game-state.ts",
+      "systems": ["GameStateSystem"],
+      "components": ["GameState"]
+    }
+  ]
+}

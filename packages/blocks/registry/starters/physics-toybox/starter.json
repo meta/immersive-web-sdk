@@ -1,0 +1,93 @@
+{
+  "id": "physics-toybox",
+  "version": "0.2.0",
+  "title": "Physics toy box",
+  "mode": "vr",
+  "coreLoop": "Free play with grabbable physics props: stack, throw, knock over, spawn more, reset; side stations show every collision shape, grab style, force and damping setting",
+  "fits": [
+    "physics sandbox",
+    "stacking / Jenga / tower toppling",
+    "throwing things",
+    "knock the cans down",
+    "toy room",
+    "building blocks",
+    "dominoes",
+    "playground",
+    "kitchen / workshop toys",
+    "physics demo / learning physics",
+    "grab interaction showcase"
+  ],
+  "blocks": [
+    "toy-box",
+    "hit-feedback"
+  ],
+  "world": {
+    "xr": {
+      "mode": "vr"
+    },
+    "features": {
+      "grabbing": true,
+      "physics": {
+        "updateFrequency": 90
+      },
+      "locomotion": false
+    }
+  },
+  "assets": [
+    {
+      "id": "toy-panel",
+      "type": "UIKitML",
+      "file": "ui/toy-panel.uikitml",
+      "name": "Toy Panel"
+    },
+    {
+      "id": "station-label",
+      "type": "UIKitML",
+      "file": "ui/station-label.uikitml",
+      "name": "Station Label"
+    }
+  ],
+  "next": [
+    "Edit src/game.ts: CONFIG (tower size, palette, push impulse), the toy builders (crate/ball/can) and STATIONS (label text); registerToy adds dispensable toys.",
+    "Station props are authored in public/scenes/main.iwsdk.scene.json: change PhysicsBody (damping, gravityFactor), PhysicsShape or the grab component on a node; meshes live in src/scene-assets/stations.scene-asset.ts.",
+    "Give scene props Resettable so Reset puts them back; thin Box bodies are exact since IWSDK 1.2 (dominoes about 2 cm thick chain; 6 cm ones do not).",
+    "Add a goal: `iwsdk-blocks add game-state score hud` plus goal-zone/targets for 'knock everything off the table' style scoring.",
+    "Redesign the level (LEVEL.md); every resting surface needs PhysicsBody state STATIC + PhysicsShape.",
+    "Verify: npx --no-install iwsdk-blocks verify (check + typecheck + build); with a managed browser also play via __iwsdkBlocks.toyBox (spawn, reset, push)."
+  ],
+  "features": [
+    "physics",
+    "grab-one-hand",
+    "grab-two-hand",
+    "grab-distance",
+    "ray",
+    "poke",
+    "spatial-ui",
+    "procedural-assets"
+  ],
+  "useCase": "play",
+  "showcaseNodes": [
+    "label-stack",
+    "shapes-bench",
+    "shape-sphere",
+    "shape-box",
+    "shape-cylinder",
+    "shape-auto",
+    "shape-convex",
+    "label-shapes",
+    "grab-bench",
+    "grab-mug",
+    "grab-pull-cube",
+    "grab-return-capsule",
+    "grab-slider-track",
+    "grab-slider",
+    "grab-plank",
+    "label-grab",
+    "forces-lane",
+    "force-ball-free",
+    "force-ball-damped",
+    "force-balloon",
+    "force-plant",
+    "label-forces"
+  ]
+}

@@ -1,0 +1,1102 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [
+        0.843,
+        0.796,
+        0.882,
+        1
+      ],
+      "equator": [
+        0.808,
+        0.855,
+        0.91,
+        1
+      ],
+      "ground": [
+        0.902,
+        0.855,
+        0.82,
+        1
+      ],
+      "elevationDeg": 24,
+      "azimuthDeg": -31,
+      "dither": true
+    },
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [
+        0.72,
+        0.7,
+        0.8,
+        1
+      ],
+      "equator": [
+        0.78,
+        0.78,
+        0.84,
+        1
+      ],
+      "ground": [
+        0.5,
+        0.52,
+        0.58,
+        1
+      ],
+      "intensity": 0.2025
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.2,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "studio-floor",
+      "name": "Studio Floor",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "studio-floor",
+        "receiveShadow": true
+      },
+      "components": {
+        "LocomotionEnvironment": {},
+        "DomeFade": {
+          "start": 4,
+          "end": 10
+        },
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "TriMesh"
+        }
+      }
+    },
+    {
+      "id": "play-table-collider",
+      "name": "Play Table Collider",
+      "transform": {
+        "position": [
+          0,
+          0.39,
+          -0.85
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "dimensions": [
+            1.76,
+            0.78,
+            0.88
+          ]
+        }
+      }
+    },
+    {
+      "id": "gallery-set",
+      "name": "Gallery Set",
+      "content": {
+        "type": "asset",
+        "asset": "gallery-set",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -3.5562,
+          0,
+          -4.0787
+        ],
+        "rotationDeg": [
+          0,
+          35,
+          0
+        ]
+      },
+      "children": [
+        {
+          "id": "gallery-set-contact",
+          "name": "Contact Shadow",
+          "transform": {
+            "position": [
+              0,
+              0.002,
+              0
+            ]
+          },
+          "components": {
+            "ContactShadow": {
+              "size": [
+                1.9,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "id": "gallery-vase-contact",
+          "name": "Contact Shadow",
+          "transform": {
+            "position": [
+              -0.95,
+              0.002,
+              -0.15
+            ]
+          },
+          "components": {
+            "ContactShadow": {
+              "size": [
+                0.55,
+                0.55
+              ],
+              "height": 0.0011
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "sideboard-set",
+      "name": "Sideboard Set",
+      "content": {
+        "type": "asset",
+        "asset": "sideboard-set",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          3.6709,
+          0,
+          -4.2426
+        ],
+        "rotationDeg": [
+          0,
+          -35,
+          0
+        ]
+      },
+      "children": [
+        {
+          "id": "sideboard-set-contact",
+          "name": "Contact Shadow",
+          "transform": {
+            "position": [
+              0,
+              0.002,
+              0
+            ]
+          },
+          "components": {
+            "ContactShadow": {
+              "size": [
+                2.3,
+                0.9
+              ]
+            }
+          }
+        },
+        {
+          "id": "floor-lamp-contact",
+          "name": "Contact Shadow",
+          "transform": {
+            "position": [
+              1.1,
+              0.002,
+              -0.08
+            ]
+          },
+          "components": {
+            "ContactShadow": {
+              "size": [
+                0.45,
+                0.45
+              ],
+              "height": 0.0009
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          -2.3541,
+          11.2763,
+          1.762
+        ],
+        "rotationDeg": [
+          -73.3982,
+          -11.3134,
+          0
+        ]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            1,
+            0.945,
+            0.87,
+            1
+          ],
+          "intensity": 2.3,
+          "castShadow": true,
+          "shadowMapSize": "2048",
+          "shadowCameraSize": 8,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 7,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [
+            0.78,
+            0.83,
+            0.96,
+            1
+          ],
+          "groundColor": [
+            0.592,
+            0.608,
+            0.651,
+            1
+          ],
+          "intensity": 1.15
+        }
+      }
+    },
+    {
+      "id": "play-table",
+      "name": "Play Table",
+      "content": {
+        "type": "asset",
+        "asset": "plinth",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          -0.85
+        ],
+        "scale": [
+          2.2,
+          0.85,
+          1.1
+        ]
+      }
+    },
+    {
+      "id": "toy-spawn",
+      "name": "Toy Spawn Point",
+      "transform": {
+        "position": [
+          0,
+          1.35,
+          -0.75
+        ]
+      },
+      "components": {
+        "SceneTag": {
+          "tags": "toy_spawn"
+        }
+      }
+    },
+    {
+      "id": "toy-panel",
+      "name": "Toy Panel",
+      "content": {
+        "type": "asset",
+        "asset": "toy-panel"
+      },
+      "transform": {
+        "position": [
+          -0.66,
+          1.02,
+          -0.42
+        ],
+        "rotationDeg": [
+          -30,
+          45,
+          0
+        ],
+        "scale": 0.14
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    },
+    {
+      "id": "label-stack",
+      "name": "Label Stack",
+      "content": {
+        "type": "asset",
+        "asset": "station-label"
+      },
+      "transform": {
+        "position": [
+          0.45,
+          1.2,
+          -1.33
+        ],
+        "rotationDeg": [
+          0,
+          0,
+          0
+        ],
+        "scale": 0.12
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    },
+    {
+      "id": "shapes-bench",
+      "name": "Shapes Bench",
+      "content": {
+        "type": "asset",
+        "asset": "workbench",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.2,
+          0,
+          -0.1
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "TriMesh"
+        }
+      }
+    },
+    {
+      "id": "shape-sphere",
+      "name": "Sphere Shape",
+      "content": {
+        "type": "asset",
+        "asset": "shape-ball",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.03,
+          0.845,
+          -0.45
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC",
+          "angularDamping": 1,
+          "linearDamping": 0.2
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "density": 300,
+          "restitution": 0.5,
+          "friction": 0.6,
+          "dimensions": [
+            0.06,
+            0,
+            0
+          ]
+        },
+        "Resettable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "shape-box",
+      "name": "Box Shape",
+      "content": {
+        "type": "asset",
+        "asset": "shape-crate",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.03,
+          0.845,
+          -0.2
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "dimensions": [
+            0.12,
+            0.12,
+            0.12
+          ]
+        },
+        "Resettable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "shape-cylinder",
+      "name": "Cylinder Shape",
+      "content": {
+        "type": "asset",
+        "asset": "shape-can",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.03,
+          0.86,
+          0.05
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "Cylinder",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "dimensions": [
+            0.045,
+            0.15,
+            0
+          ]
+        },
+        "Resettable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "shape-auto",
+      "name": "Auto Shape",
+      "content": {
+        "type": "asset",
+        "asset": "shape-book",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.03,
+          0.82,
+          0.32
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "Auto",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6
+        },
+        "Resettable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveTowardsTarget",
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "shape-convex",
+      "name": "ConvexHull Shape",
+      "content": {
+        "type": "asset",
+        "asset": "shape-gem",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.3,
+          0.85,
+          -0.3
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "ConvexHull",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6
+        },
+        "Resettable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveTowardsTarget",
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "label-shapes",
+      "name": "Label Shapes",
+      "content": {
+        "type": "asset",
+        "asset": "station-label"
+      },
+      "transform": {
+        "position": [
+          -1.56,
+          1.2,
+          -0.1
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ],
+        "scale": 0.12
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    },
+    {
+      "id": "grab-bench",
+      "name": "Grab Bench",
+      "content": {
+        "type": "asset",
+        "asset": "workbench",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          1.2,
+          0,
+          -0.1
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "TriMesh"
+        }
+      }
+    },
+    {
+      "id": "grab-mug",
+      "name": "One Hand Mug",
+      "content": {
+        "type": "asset",
+        "asset": "mug",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          1.03,
+          0.84,
+          -0.62
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "Cylinder",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "dimensions": [
+            0.045,
+            0.11,
+            0
+          ]
+        },
+        "Resettable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "grab-pull-cube",
+      "name": "Distance Pull Cube",
+      "content": {
+        "type": "asset",
+        "asset": "pull-cube",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          1.03,
+          0.835,
+          -0.38
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "dimensions": [
+            0.1,
+            0.1,
+            0.1
+          ]
+        },
+        "Resettable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveFromTarget",
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "grab-return-capsule",
+      "name": "Return To Origin Capsule",
+      "content": {
+        "type": "asset",
+        "asset": "return-capsule",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          1.03,
+          0.865,
+          -0.15
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "Capsules",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "dimensions": [
+            0.035,
+            0.16,
+            0
+          ]
+        },
+        "Resettable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveFromTarget",
+          "returnToOrigin": true,
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "grab-slider-track",
+      "name": "Slider Track",
+      "content": {
+        "type": "asset",
+        "asset": "slider-track"
+      },
+      "transform": {
+        "position": [
+          1.03,
+          0.781,
+          0.25
+        ]
+      }
+    },
+    {
+      "id": "grab-slider",
+      "name": "Limited Slider",
+      "content": {
+        "type": "asset",
+        "asset": "slider-block",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          1.03,
+          0.818,
+          0.25
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC",
+          "linearDamping": 2,
+          "angularDamping": 4
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "dimensions": [
+            0.12,
+            0.07,
+            0.08
+          ]
+        },
+        "Resettable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveFromTarget",
+          "scale": false,
+          "translateMin": [
+            1.03,
+            0.818,
+            0.05
+          ],
+          "translateMax": [
+            1.03,
+            0.818,
+            0.45
+          ],
+          "rotateMin": [
+            0,
+            -0.785,
+            0
+          ],
+          "rotateMax": [
+            0,
+            0.785,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "grab-plank",
+      "name": "Two Hand Plank",
+      "content": {
+        "type": "asset",
+        "asset": "plank",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          1.32,
+          0.818,
+          -0.15
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "PhysicsShape": {
+          "shape": "Box",
+          "density": 300,
+          "restitution": 0.1,
+          "friction": 0.6,
+          "dimensions": [
+            0.9,
+            0.07,
+            0.16
+          ]
+        },
+        "Resettable": {},
+        "TwoHandsGrabbable": {
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "label-grab",
+      "name": "Label Grab",
+      "content": {
+        "type": "asset",
+        "asset": "station-label"
+      },
+      "transform": {
+        "position": [
+          1.56,
+          1.2,
+          -0.1
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ],
+        "scale": 0.12
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    },
+    {
+      "id": "forces-lane",
+      "name": "Forces Lane",
+      "content": {
+        "type": "asset",
+        "asset": "lane",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          1.05
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "STATIC"
+        },
+        "PhysicsShape": {
+          "shape": "TriMesh"
+        }
+      }
+    },
+    {
+      "id": "force-ball-free",
+      "name": "Pushed Ball (no damping)",
+      "content": {
+        "type": "asset",
+        "asset": "roll-ball-red",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -0.75,
+          0.835,
+          0.925
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC",
+          "linearDamping": 0,
+          "angularDamping": 0
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "density": 500,
+          "restitution": 0.3,
+          "friction": 0.6,
+          "dimensions": [
+            0.05,
+            0,
+            0
+          ]
+        },
+        "Resettable": {},
+        "PhysicsManipulation": {
+          "force": [
+            0.4,
+            0,
+            0
+          ]
+        },
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "force-ball-damped",
+      "name": "Pushed Ball (damping 3)",
+      "content": {
+        "type": "asset",
+        "asset": "roll-ball-grey",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -0.75,
+          0.835,
+          1.175
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC",
+          "linearDamping": 3,
+          "angularDamping": 3
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "density": 500,
+          "restitution": 0.3,
+          "friction": 0.6,
+          "dimensions": [
+            0.05,
+            0,
+            0
+          ]
+        },
+        "Resettable": {},
+        "PhysicsManipulation": {
+          "force": [
+            0.4,
+            0,
+            0
+          ]
+        },
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "force-balloon",
+      "name": "Balloon (gravityFactor 0.15)",
+      "content": {
+        "type": "asset",
+        "asset": "balloon",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0.45,
+          0.865,
+          1.05
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC",
+          "gravityFactor": 0.15,
+          "linearDamping": 2.5,
+          "angularDamping": 1
+        },
+        "PhysicsShape": {
+          "shape": "Sphere",
+          "density": 40,
+          "restitution": 0.4,
+          "friction": 0.6,
+          "dimensions": [
+            0.08,
+            0,
+            0
+          ]
+        },
+        "Resettable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveTowardsTarget",
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "force-plant",
+      "name": "Heavy Plant (gravityFactor 2)",
+      "content": {
+        "type": "asset",
+        "asset": "potted-plant",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0.72,
+          0.885,
+          1.05
+        ]
+      },
+      "components": {
+        "PhysicsBody": {
+          "state": "DYNAMIC",
+          "gravityFactor": 2,
+          "linearDamping": 1
+        },
+        "PhysicsShape": {
+          "shape": "Auto",
+          "density": 400,
+          "restitution": 0.1,
+          "friction": 0.6
+        },
+        "Resettable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveFromTarget",
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "label-forces",
+      "name": "Label Forces",
+      "content": {
+        "type": "asset",
+        "asset": "station-label"
+      },
+      "transform": {
+        "position": [
+          -1.08,
+          1.1,
+          0.72
+        ],
+        "rotationDeg": [
+          0,
+          124,
+          0
+        ],
+        "scale": 0.12
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    }
+  ]
+}

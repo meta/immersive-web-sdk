@@ -1,0 +1,31 @@
+{
+  "id": "kit",
+  "kind": "feature",
+  "version": "0.1.0",
+  "internal": true,
+  "summary": "Scene tags, the game event bus, synthesized sound cues, haptics, text sprites, stable grab-and-throw physics, pinch-to-teleport for tracked hands and proximity triggers from the head or hands, shared by every block",
+  "dependsOn": [],
+  "modules": [
+    {
+      "file": "kit/tags.ts",
+      "systems": [
+        "SceneTagSystem"
+      ],
+      "components": [
+        "SceneTag"
+      ]
+    },
+    {
+      "file": "kit/held-physics.ts",
+      "systems": [
+        "HeldPhysicsSystem"
+      ]
+    },
+    {
+      "file": "kit/hand-teleport.ts",
+      "systems": [
+        "HandTeleportSystem"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+<!--
+  Store guide at the entrance. Element ids are the contract with src/showroom.ts:
+  guide-title, guide-body, guide-settings, guide-xr, guide-exit.
+  Button labels and icons have class lbl (pointer-events: none) so a fingertip poke always
+  lands on the button itself: a poke that presses on the text and lifts off the button
+  background would otherwise never produce a click.
+-->
+<style>
+  .root { flex-direction: column; width: 440px; }
+  .content { flex-direction: column; gap: 8px; padding: 22px; }
+  .title { color: #fafaf7; font-size: 32px; font-weight: 800; }
+  .body { color: #dddfe3; font-size: 18px; line-height: 25px; }
+  .hint { color: #e9c58f; font-size: 16px; line-height: 22px; }
+  .button { margin-left: 22px; margin-right: 22px; margin-bottom: 12px; height: 64px; justify-content: center; }
+  .lbl { pointer-events: none; }
+</style>
+<Panel class="root">
+  <div class="content">
+    <div id="guide-title" class="title">Showroom</div>
+    <div id="guide-body" class="body">Left stick glides, right stick turns. Pull the right stick back to aim a teleport, let go to jump there.</div>
+    <div class="hint">Point at a product for its price. Pinch or squeeze to pick it up. The lift goes up to the loft.</div>
+  </div>
+  <Button id="guide-settings" class="button">
+    <ButtonIcon class="lbl"><Settings></Settings></ButtonIcon>
+    <ButtonLabel class="lbl">Comfort settings (X button)</ButtonLabel>
+  </Button>
+  <Button id="guide-xr" class="button">
+    <ButtonIcon class="lbl"><RectangleGoggles></RectangleGoggles></ButtonIcon>
+    <ButtonLabel class="lbl">Enter VR</ButtonLabel>
+  </Button>
+  <Button id="guide-exit" class="button" variant="secondary">
+    <ButtonIcon class="lbl"><LogOut></LogOut></ButtonIcon>
+    <ButtonLabel class="lbl">Exit VR</ButtonLabel>
+  </Button>
+</Panel>

@@ -1,0 +1,74 @@
+{
+  "id": "spatial-dashboard",
+  "version": "0.1.0",
+  "title": "Spatial dashboard (cards, widgets, assistant)",
+  "mode": "vr",
+  "coreLoop": "A work desk with a wall of dashboard cards you look at and pinch, a widget you pull around and recolor, panels you poke and a small assistant that answers a tap",
+  "fits": [
+    "productivity dashboard",
+    "spatial workspace / home office",
+    "task board / kanban / calendar wall",
+    "widgets and info cards",
+    "look and pinch UI (opt-in: see plan note)",
+    "poke buttons and a desk assistant"
+  ],
+  "blocks": [
+    "kit",
+    "panel"
+  ],
+  "world": {
+    "xr": {
+      "mode": "vr",
+      "offer": "always",
+      "features": {
+        "handTracking": true
+      }
+    },
+    "features": {
+      "locomotion": {
+        "useWorker": true
+      },
+      "grabbing": true,
+      "physics": false
+    }
+  },
+  "dev": {
+    "emulator": {
+      "device": "metaQuest3"
+    }
+  },
+  "assets": [
+    {
+      "id": "dashboard-welcome",
+      "type": "UIKitML",
+      "file": "ui/dashboard-welcome.uikitml",
+      "name": "Dashboard Welcome"
+    },
+    {
+      "id": "widget-panel",
+      "type": "UIKitML",
+      "file": "ui/widget-panel.uikitml",
+      "name": "Widget Panel"
+    }
+  ],
+  "requiresTags": [],
+  "next": [
+    "Dashboards and reports: put the request's data in DATA_PANELS (src/content.ts): chart rows for trends (burndown, sales, usage), list rows for items (tickets, tasks), stats for single numbers. Panels slide with a ray pinch or trigger and 'Reset layout' puts them back (src/data-panels.ts); update them at run time with get(id).setChart / setList / set.",
+    "Replace or delete the demo content the request does not ask for: the six demo cards (CARDS in src/content.ts and their scene nodes), the focus widget and widget panel, and the desk assistant. `iwsdk-blocks check` fails while the demo cards and demo data are still there once a request is planned.",
+    "Cards are any scene node with RayInteractable whose asset carries userData.card (see dashboardCard()); add one by adding it to CARDS, a line in src/assets.ts and a scene node.",
+    "npx --no-install iwsdk-blocks verify. With a browser: __iwsdkBlocks.dashboard.state() / .pressCard('card-tasks'), __iwsdkBlocks.dataPanels.resetLayout()."
+  ],
+  "features": [
+    "gaze-pinch",
+    "hand-tracking",
+    "grab-distance",
+    "poke",
+    "ray",
+    "spatial-ui",
+    "screen-space-ui",
+    "audio-positional",
+    "procedural-assets",
+    "locomotion"
+  ],
+  "useCase": "productivity"
+}

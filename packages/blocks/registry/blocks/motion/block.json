@@ -1,0 +1,16 @@
+{
+  "id": "motion",
+  "kind": "feature",
+  "version": "0.1.0",
+  "summary": "Things that move in a few calls: wander (fish, birds), seek, orbit, bob, spin, wiggle, tween/popIn/popOut, pulse to a signal; createMusic (synth tracks with beat events and live levels; pre-rendered style loops in native APKs) and sfx one-shots",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "motion/motion.ts",
+      "systems": ["MotionSystem"]
+    },
+    {
+      "file": "motion/music.ts"
+    }
+  ]
+}

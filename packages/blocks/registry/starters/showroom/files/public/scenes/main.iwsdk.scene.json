@@ -1,0 +1,878 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [
+        0.95,
+        0.92,
+        0.86,
+        1
+      ],
+      "equator": [
+        0.82,
+        0.78,
+        0.72,
+        1
+      ],
+      "ground": [
+        0.5,
+        0.44,
+        0.38,
+        1
+      ],
+      "intensity": 0.35
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.1,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "store-shell",
+      "name": "Store Shell",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "store-shell",
+        "receiveShadow": true
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "store-ceiling",
+      "name": "Store Ceiling",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "store-ceiling"
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          1.5,
+          12,
+          3
+        ],
+        "rotationDeg": [
+          -75,
+          10,
+          0
+        ]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            1,
+            0.95,
+            0.88,
+            1
+          ],
+          "intensity": 1.6,
+          "castShadow": true,
+          "shadowMapSize": "2048",
+          "shadowCameraSize": 9,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 5,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [
+            1,
+            0.96,
+            0.9,
+            1
+          ],
+          "groundColor": [
+            0.62,
+            0.55,
+            0.48,
+            1
+          ],
+          "intensity": 1.5
+        }
+      }
+    },
+    {
+      "id": "lift",
+      "name": "Lift",
+      "content": {
+        "type": "asset",
+        "asset": "lift-platform",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          3.2,
+          0,
+          -8.6
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "kinematic"
+        },
+        "Elevator": {
+          "deltaY": 2.6,
+          "speed": 0.6,
+          "dwell": 4
+        }
+      }
+    },
+    {
+      "id": "hero-plinth",
+      "name": "Hero Plinth",
+      "content": {
+        "type": "asset",
+        "asset": "hero-plinth",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          -2.1
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "display-table",
+      "name": "Display Table",
+      "content": {
+        "type": "asset",
+        "asset": "display-table",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -2.5,
+          0,
+          -2.6
+        ],
+        "rotationDeg": [
+          0,
+          30,
+          0
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "plant-plinth",
+      "name": "Plant Plinth",
+      "content": {
+        "type": "asset",
+        "asset": "low-plinth",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -4.3,
+          0,
+          -0.6
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "chair-stage",
+      "name": "Chair Stage",
+      "content": {
+        "type": "asset",
+        "asset": "chair-stage",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          2.8,
+          0,
+          -2.6
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "counter",
+      "name": "Checkout Counter",
+      "content": {
+        "type": "asset",
+        "asset": "counter",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          4.9,
+          0,
+          0.6
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "wall-shelving",
+      "name": "Wall Shelving",
+      "content": {
+        "type": "asset",
+        "asset": "wall-shelving",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -5.78,
+          0,
+          -4.2
+        ],
+        "rotationDeg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "lounge-set",
+      "name": "Lounge Set",
+      "content": {
+        "type": "asset",
+        "asset": "lounge-set",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -3.2,
+          0,
+          -8.55
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "loft-plinth",
+      "name": "Loft Plinth",
+      "content": {
+        "type": "asset",
+        "asset": "loft-plinth",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.2,
+          2.6,
+          -8.4
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "loft-set",
+      "name": "Loft Console",
+      "content": {
+        "type": "asset",
+        "asset": "loft-set",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -3.8,
+          2.6,
+          -9.75
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "headphones",
+      "name": "Studio One Headphones",
+      "metadata": {
+        "iwsdk.validation": {
+          "allowFloating": true
+        }
+      },
+      "content": {
+        "type": "asset",
+        "asset": "headphones",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          1.16,
+          -2.1
+        ],
+        "scale": 1.6
+      },
+      "components": {
+        "Product": {
+          "name": "Studio One Headphones",
+          "price": "$349",
+          "blurb": "Over-ear, 40 h battery. Grab to turn them over."
+        },
+        "RayInteractable": {},
+        "DistanceGrabbable": {
+          "movementMode": "RotateAtSource",
+          "translate": false,
+          "scale": false
+        }
+      },
+      "children": [
+        {
+          "id": "cable-coil",
+          "name": "Braided Cable",
+          "metadata": {
+            "iwsdk.validation": {
+              "allowFloating": true
+            }
+          },
+          "content": {
+            "type": "asset",
+            "asset": "cable-coil",
+            "castShadow": true
+          },
+          "transform": {
+            "position": [
+              0.14,
+              -0.11,
+              0.07
+            ]
+          },
+          "components": {
+            "Product": {
+              "name": "Braided Cable",
+              "price": "$29",
+              "blurb": "1.5 m, USB-C to 3.5 mm. Slide it around the stand."
+            },
+            "RayInteractable": {},
+            "DistanceGrabbable": {
+              "movementMode": "MoveAtSource"
+            }
+          }
+        },
+        {
+          "id": "travel-case",
+          "name": "Travel Case",
+          "metadata": {
+            "iwsdk.validation": {
+              "allowFloating": true
+            }
+          },
+          "content": {
+            "type": "asset",
+            "asset": "travel-case",
+            "castShadow": true
+          },
+          "transform": {
+            "position": [
+              -0.16,
+              -0.075,
+              0.06
+            ],
+            "rotationDeg": [
+              0,
+              25,
+              0
+            ]
+          },
+          "components": {
+            "Product": {
+              "name": "Travel Case",
+              "price": "$49",
+              "blurb": "Hard shell. Flies to your hand, snaps back when you let go."
+            },
+            "RayInteractable": {},
+            "DistanceGrabbable": {
+              "movementMode": "MoveTowardsTarget",
+              "detachOnGrab": true,
+              "returnToOrigin": true,
+              "targetPositionOffset": [
+                0.05,
+                0,
+                0
+              ],
+              "targetQuaternionOffset": [
+                0,
+                0.7071068,
+                0,
+                0.7071068
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mug-terracotta",
+      "name": "Terracotta Mug",
+      "content": {
+        "type": "asset",
+        "asset": "mug-terracotta",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -2.9363,
+          0.78,
+          -2.2557
+        ],
+        "rotationDeg": [
+          0,
+          30,
+          0
+        ]
+      },
+      "components": {
+        "Product": {
+          "name": "Terracotta Mug",
+          "price": "$24",
+          "blurb": "Stoneware, 350 ml. Dishwasher safe."
+        },
+        "RayInteractable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "mug-sage",
+      "name": "Sage Mug",
+      "content": {
+        "type": "asset",
+        "asset": "mug-sage",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -2.7458,
+          0.78,
+          -2.3657
+        ],
+        "rotationDeg": [
+          0,
+          55,
+          0
+        ]
+      },
+      "components": {
+        "Product": {
+          "name": "Sage Mug",
+          "price": "$24",
+          "blurb": "Stoneware, 350 ml. Glazed by hand."
+        },
+        "RayInteractable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "mug-ink",
+      "name": "Ink Mug",
+      "content": {
+        "type": "asset",
+        "asset": "mug-ink",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -2.5553,
+          0.78,
+          -2.4757
+        ],
+        "rotationDeg": [
+          0,
+          80,
+          0
+        ]
+      },
+      "components": {
+        "Product": {
+          "name": "Ink Mug",
+          "price": "$24",
+          "blurb": "Stoneware, 350 ml. Matte outside, gloss inside."
+        },
+        "RayInteractable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "pocket-speaker",
+      "name": "Pocket Speaker",
+      "content": {
+        "type": "asset",
+        "asset": "pocket-speaker",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -2.1969,
+          0.78,
+          -2.775
+        ],
+        "rotationDeg": [
+          0,
+          30,
+          0
+        ]
+      },
+      "components": {
+        "Product": {
+          "name": "Pocket Speaker",
+          "price": "$79",
+          "blurb": "Splash proof, 12 h of music. Pick it up, it is light."
+        },
+        "RayInteractable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "plant",
+      "name": "Snake Plant",
+      "content": {
+        "type": "asset",
+        "asset": "plant",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -4.3,
+          0.578,
+          -0.6
+        ],
+        "scale": 1.6
+      },
+      "components": {
+        "Product": {
+          "name": "Snake Plant",
+          "price": "$39",
+          "blurb": "Low light, low water. Ceramic pot included."
+        },
+        "RayInteractable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveTowardsTarget",
+          "moveSpeedFactor": 0.5,
+          "returnToOrigin": true,
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "armchair",
+      "name": "Lumen Armchair",
+      "content": {
+        "type": "asset",
+        "asset": "armchair",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          2.8,
+          0.08,
+          -2.6
+        ],
+        "rotationDeg": [
+          0,
+          -30,
+          0
+        ]
+      },
+      "components": {
+        "Product": {
+          "name": "Lumen Armchair",
+          "price": "$890",
+          "blurb": "Wool blend, oak legs. Use both hands to lift and resize."
+        },
+        "RayInteractable": {},
+        "TwoHandsGrabbable": {
+          "scaleMin": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "scaleMax": [
+            1.6,
+            1.6,
+            1.6
+          ]
+        }
+      }
+    },
+    {
+      "id": "robot",
+      "name": "Desk Companion",
+      "metadata": {
+        "iwsdk.validation": {
+          "allowFloating": true
+        }
+      },
+      "content": {
+        "type": "asset",
+        "asset": "robot",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -1.2,
+          3.78,
+          -8.4
+        ],
+        "scale": 0.6
+      },
+      "components": {
+        "Product": {
+          "name": "Desk Companion",
+          "price": "$199",
+          "blurb": "A tiny robot that reads your calendar aloud."
+        },
+        "RayInteractable": {},
+        "DistanceGrabbable": {
+          "movementMode": "MoveAtSource",
+          "returnToOrigin": true,
+          "scale": false
+        }
+      }
+    },
+    {
+      "id": "smart-speaker",
+      "name": "Smart Speaker",
+      "content": {
+        "type": "asset",
+        "asset": "smart-speaker",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -4.25,
+          3.16,
+          -9.7
+        ]
+      },
+      "components": {
+        "Product": {
+          "name": "Halo Smart Speaker",
+          "price": "$129",
+          "blurb": "Room-filling sound, voice control, light ring."
+        },
+        "RayInteractable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "smart-bulb",
+      "name": "Smart Bulb",
+      "content": {
+        "type": "asset",
+        "asset": "smart-bulb",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -3.4,
+          3.16,
+          -9.7
+        ]
+      },
+      "components": {
+        "Product": {
+          "name": "Glow Smart Bulb",
+          "price": "$19",
+          "blurb": "Warm to daylight white, dims from your phone."
+        },
+        "RayInteractable": {},
+        "OneHandGrabbable": {}
+      }
+    },
+    {
+      "id": "loft-plant",
+      "name": "Loft Plant",
+      "content": {
+        "type": "asset",
+        "asset": "plant",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          -5.45,
+          2.856,
+          -9.45
+        ],
+        "scale": 2.6
+      }
+    },
+    {
+      "id": "store-radio",
+      "name": "Store Radio",
+      "content": {
+        "type": "asset",
+        "asset": "pocket-speaker",
+        "castShadow": true
+      },
+      "transform": {
+        "position": [
+          4.9,
+          1.0,
+          1.25
+        ],
+        "rotationDeg": [
+          0,
+          -90,
+          0
+        ],
+        "scale": 1.6
+      },
+      "components": {
+        "AudioSource": {
+          "src": "./audio/music.mp3",
+          "positional": true,
+          "loop": true,
+          "autoplay": true,
+          "volume": 0.6,
+          "refDistance": 1.5,
+          "rolloffFactor": 1.2,
+          "maxDistance": 30
+        }
+      }
+    },
+    {
+      "id": "store-guide",
+      "name": "Store Guide",
+      "content": {
+        "type": "asset",
+        "asset": "store-guide"
+      },
+      "transform": {
+        "position": [
+          -0.5,
+          0.98,
+          -0.72
+        ],
+        "rotationDeg": [
+          -41.76,
+          15.19,
+          13.17
+        ],
+        "scale": 0.127
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    },
+    {
+      "id": "locomotion-settings",
+      "name": "Locomotion Settings Panel",
+      "content": {
+        "type": "asset",
+        "asset": "locomotion-settings"
+      },
+      "transform": {
+        "position": [
+          0,
+          -50,
+          0
+        ],
+        "scale": 0.111
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {}
+      }
+    },
+    {
+      "id": "product-card",
+      "name": "Product Card",
+      "content": {
+        "type": "asset",
+        "asset": "product-card"
+      },
+      "transform": {
+        "position": [
+          0,
+          -50,
+          0
+        ],
+        "scale": 0.111
+      }
+    },
+    {
+      "id": "ui-click",
+      "name": "UI Click Sound",
+      "components": {
+        "AudioSource": {
+          "src": "./audio/switch.mp3",
+          "positional": false,
+          "playbackMode": "fade-restart",
+          "maxInstances": 3,
+          "crossfadeDuration": 0.05,
+          "volume": 0.35
+        }
+      }
+    }
+  ]
+}

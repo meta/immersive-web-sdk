@@ -1,0 +1,215 @@
+{
+  "title": "Snowy winter clearing",
+  "dome": {
+    "sky": [
+      0.72,
+      0.8,
+      0.9,
+      1
+    ],
+    "equator": [
+      0.9,
+      0.93,
+      0.97,
+      1
+    ],
+    "ground": [
+      0.92,
+      0.94,
+      0.97,
+      1
+    ]
+  },
+  "ibl": {
+    "sky": [
+      0.85,
+      0.9,
+      1,
+      1
+    ],
+    "equator": [
+      0.92,
+      0.94,
+      0.98,
+      1
+    ],
+    "ground": [
+      0.85,
+      0.88,
+      0.92,
+      1
+    ],
+    "intensity": 0.6
+  },
+  "props": [
+    {
+      "asset": "theme-snow-ground",
+      "position": [
+        0,
+        0,
+        -3
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-snow-pine",
+      "position": [
+        -4.5,
+        0,
+        -3
+      ],
+      "rotationDeg": [
+        0,
+        15,
+        0
+      ],
+      "scale": 1.1
+    },
+    {
+      "asset": "theme-snow-pine",
+      "position": [
+        -4.8,
+        0,
+        -7.5
+      ],
+      "rotationDeg": [
+        0,
+        -10,
+        0
+      ],
+      "scale": 1.25
+    },
+    {
+      "asset": "theme-snow-pine",
+      "position": [
+        4.5,
+        0,
+        -3
+      ],
+      "rotationDeg": [
+        0,
+        -15,
+        0
+      ],
+      "scale": 1.1
+    },
+    {
+      "asset": "theme-snow-pine",
+      "position": [
+        4.8,
+        0,
+        -7.5
+      ],
+      "rotationDeg": [
+        0,
+        10,
+        0
+      ],
+      "scale": 1.25
+    },
+    {
+      "asset": "theme-snow-pine",
+      "position": [
+        -6.5,
+        0,
+        -11
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1.4
+    },
+    {
+      "asset": "theme-snow-pine",
+      "position": [
+        6.5,
+        0,
+        -11
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1.4
+    },
+    {
+      "asset": "theme-snow-mound",
+      "position": [
+        -2.6,
+        0,
+        -2.5
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-snow-mound",
+      "position": [
+        2.6,
+        0,
+        -2.5
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-snow-mound",
+      "position": [
+        -2.8,
+        0,
+        -6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-snow-mound",
+      "position": [
+        2.8,
+        0,
+        -6
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-rock",
+      "position": [
+        -3.5,
+        0,
+        -9.5
+      ],
+      "rotationDeg": [
+        0,
+        40,
+        0
+      ],
+      "scale": 1
+    }
+  ],
+  "id": "snow"
+}

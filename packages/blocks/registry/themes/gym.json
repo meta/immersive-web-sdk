@@ -1,0 +1,117 @@
+{
+  "title": "Indoor gym",
+  "dome": {
+    "sky": [
+      0.78,
+      0.8,
+      0.84,
+      1
+    ],
+    "equator": [
+      0.88,
+      0.88,
+      0.86,
+      1
+    ],
+    "ground": [
+      0.6,
+      0.45,
+      0.3,
+      1
+    ]
+  },
+  "ibl": {
+    "sky": [
+      0.95,
+      0.95,
+      0.95,
+      1
+    ],
+    "equator": [
+      0.9,
+      0.88,
+      0.85,
+      1
+    ],
+    "ground": [
+      0.6,
+      0.5,
+      0.4,
+      1
+    ],
+    "intensity": 0.6
+  },
+  "props": [
+    {
+      "asset": "theme-gym-ground",
+      "position": [
+        0,
+        0,
+        -3
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-bleachers",
+      "position": [
+        -5,
+        0,
+        -3
+      ],
+      "rotationDeg": [
+        0,
+        90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-bleachers",
+      "position": [
+        5,
+        0,
+        -3
+      ],
+      "rotationDeg": [
+        0,
+        -90,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-banner",
+      "position": [
+        -2.5,
+        2.6,
+        -6.5
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    },
+    {
+      "asset": "theme-banner",
+      "position": [
+        2.5,
+        2.6,
+        -6.5
+      ],
+      "rotationDeg": [
+        0,
+        0,
+        0
+      ],
+      "scale": 1
+    }
+  ],
+  "id": "gym"
+}

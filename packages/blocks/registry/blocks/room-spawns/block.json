@@ -1,0 +1,17 @@
+{
+  "id": "room-spawns",
+  "kind": "feature",
+  "version": "0.1.0",
+  "summary": "Mixed reality: spawn on your real walls/floor/tables from detected planes, with a virtual-room fallback",
+  "dependsOn": ["kit", "spawner"],
+  "world": {
+    "features": { "sceneUnderstanding": true },
+    "xr": { "features": { "planeDetection": true, "meshDetection": true, "anchors": true } }
+  },
+  "modules": [
+    {
+      "file": "room-spawns/room-spawns.ts",
+      "systems": ["RoomSpawnSystem"]
+    }
+  ]
+}

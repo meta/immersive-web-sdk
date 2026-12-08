@@ -1,0 +1,13 @@
+{
+  "id": "blaster",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Hitscan shooting from controller rays / hand pinch / mouse click, with beam, sound and haptics",
+  "dependsOn": ["kit", "game-state", "score", "targets"],
+  "modules": [
+    {
+      "file": "blaster/blaster.ts",
+      "systems": ["BlasterSystem"]
+    }
+  ]
+}

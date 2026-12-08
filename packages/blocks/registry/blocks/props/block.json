@@ -1,0 +1,12 @@
+{
+  "id": "props",
+  "kind": "feature",
+  "version": "0.1.0",
+  "summary": "makeProp(kind, { variant, color }): 53 finished stylised models (furniture, shop fixtures, sports gear, tools, plants and flowers, fish, birds, cars, fan, catapult, aquarium, coins and trophies) with named parts to animate",
+  "dependsOn": [],
+  "modules": [
+    {
+      "file": "props/props.ts"
+    }
+  ]
+}

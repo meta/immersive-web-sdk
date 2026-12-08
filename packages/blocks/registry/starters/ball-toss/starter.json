@@ -1,0 +1,52 @@
+{
+  "id": "ball-toss",
+  "version": "0.1.0",
+  "title": "Ball toss (hoops, buckets, goals)",
+  "mode": "vr",
+  "coreLoop": "Grab balls from a rack and throw them into a goal (hoop, bucket, hole) for points against a timer",
+  "fits": [
+    "basketball / hoops",
+    "beer pong / cup toss",
+    "cornhole",
+    "skee-ball",
+    "trash-can toss",
+    "darts-like throwing into zones"
+  ],
+  "blocks": [
+    "game-state",
+    "score",
+    "round-timer",
+    "thrower",
+    "goal-zone",
+    "hit-feedback",
+    "hud"
+  ],
+  "world": {
+    "xr": {
+      "mode": "vr"
+    },
+    "features": {
+      "grabbing": true,
+      "physics": true,
+      "locomotion": false
+    }
+  },
+  "requiresTags": [],
+  "next": [
+    "Edit src/game.ts: CONFIG (title, timer, balls) and createBall(); court sizes are in src/scene-assets/court.scene-asset.ts (COURT).",
+    "Other goals: move/resize the goal node (GoalZone size/points, requireDownward false for buckets) and swap the hoop asset.",
+    "Cups or buckets (cup pong, bucket toss): createCupGoal(world, base, { radius, height, points }) from src/blocks/goal-zone/cup.ts builds each cup with colliders and its own goal; dispose() it when sunk. Remove the hoop nodes then.",
+    "Keep ball_rack and goal_zone tags; every surface balls should hit needs PhysicsBody state STATIC + PhysicsShape.",
+    "Verify: npx --no-install iwsdk-blocks verify (check + typecheck + build); with a managed browser also play a round via __iwsdkGame.start()."
+  ],
+  "features": [
+    "grab-one-hand",
+    "physics",
+    "ray",
+    "poke",
+    "spatial-ui",
+    "screen-space-ui",
+    "audio-positional"
+  ],
+  "useCase": "play"
+}

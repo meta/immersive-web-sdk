@@ -1,0 +1,173 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [
+        0.09,
+        0.08,
+        0.22,
+        1
+      ],
+      "equator": [
+        0.42,
+        0.24,
+        0.5,
+        1
+      ],
+      "ground": [
+        0.16,
+        0.13,
+        0.2,
+        1
+      ],
+      "elevationDeg": 24,
+      "azimuthDeg": -31,
+      "dither": true
+    },
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [
+        0.45,
+        0.4,
+        0.7,
+        1
+      ],
+      "equator": [
+        0.6,
+        0.45,
+        0.65,
+        1
+      ],
+      "ground": [
+        0.3,
+        0.28,
+        0.35,
+        1
+      ],
+      "intensity": 0.35
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.2,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "studio-floor",
+      "name": "Studio Floor",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "studio-floor",
+        "receiveShadow": true
+      },
+      "components": {
+        "LocomotionEnvironment": {},
+        "DomeFade": {
+          "start": 5,
+          "end": 14
+        }
+      }
+    },
+    {
+      "id": "stage",
+      "name": "Stage",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "stage",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          0.1
+        ]
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          -2.3541,
+          11.2763,
+          1.762
+        ],
+        "rotationDeg": [
+          -73.3982,
+          -11.3134,
+          0
+        ]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            1,
+            0.945,
+            0.87,
+            1
+          ],
+          "intensity": 2.3,
+          "castShadow": true,
+          "shadowMapSize": "2048",
+          "shadowCameraSize": 8,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 7,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [
+            0.78,
+            0.83,
+            0.96,
+            1
+          ],
+          "groundColor": [
+            0.592,
+            0.608,
+            0.651,
+            1
+          ],
+          "intensity": 1.15
+        }
+      }
+    },
+    {
+      "id": "spawn-area",
+      "name": "Target Spawn Area",
+      "transform": {
+        "position": [
+          0,
+          1.65,
+          -4.0
+        ]
+      },
+      "components": {
+        "SceneTag": {
+          "tags": "spawn_area"
+        },
+        "SpawnArea": {
+          "size": [
+            4.4,
+            1.6,
+            1.4
+          ]
+        }
+      }
+    }
+  ]
+}

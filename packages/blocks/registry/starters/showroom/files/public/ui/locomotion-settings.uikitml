@@ -1,0 +1,75 @@
+<!--
+  Locomotion comfort settings. Element ids are the contract with src/settings.ts:
+  each option button id names its value (see OPTIONS there); row ids turning-speed and
+  turning-angle are shown for smooth and snap turning; settings-close hides the panel.
+  Button labels and icons have class lbl (pointer-events: none) so a fingertip poke always
+  lands on the button itself: a poke that presses on the text and lifts off the button
+  background would otherwise never produce a click.
+-->
+<style>
+  .root { flex-direction: column; width: 540px; }
+  .head { flex-direction: row; align-items: center; justify-content: space-between; padding-left: 22px; padding-right: 14px; padding-top: 14px; }
+  .title { color: #fafaf7; font-size: 28px; font-weight: 800; }
+  .rows { flex-direction: column; padding-left: 22px; padding-right: 22px; padding-bottom: 18px; }
+  .row { flex-direction: column; margin-top: 10px; }
+  .label { color: #c9ccd2; font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .group { flex-direction: row; gap: 8px; }
+  .opt { flex-grow: 1; height: 52px; justify-content: center; }
+  .lbl { pointer-events: none; }
+</style>
+<Panel class="root">
+  <div class="head">
+    <div class="title">Comfort settings</div>
+    <Button id="settings-close" variant="tertiary"><ButtonIcon class="lbl"><X></X></ButtonIcon></Button>
+  </div>
+  <div class="rows">
+    <div class="row">
+      <div class="label">Comfort assist (vignette)</div>
+      <div class="group">
+        <Button id="no-assist" class="opt" variant="secondary"><ButtonLabel class="lbl">Off</ButtonLabel></Button>
+        <Button id="standard-assist" class="opt" variant="secondary"><ButtonLabel class="lbl">Standard</ButtonLabel></Button>
+        <Button id="high-assist" class="opt" variant="secondary"><ButtonLabel class="lbl">High</ButtonLabel></Button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">Sliding speed</div>
+      <div class="group">
+        <Button id="slow-speed" class="opt" variant="secondary"><ButtonLabel class="lbl">Slow</ButtonLabel></Button>
+        <Button id="normal-speed" class="opt" variant="secondary"><ButtonLabel class="lbl">Normal</ButtonLabel></Button>
+        <Button id="fast-speed" class="opt" variant="secondary"><ButtonLabel class="lbl">Fast</ButtonLabel></Button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">Teleport range</div>
+      <div class="group">
+        <Button id="near-range" class="opt" variant="secondary"><ButtonLabel class="lbl">Near</ButtonLabel></Button>
+        <Button id="normal-range" class="opt" variant="secondary"><ButtonLabel class="lbl">Normal</ButtonLabel></Button>
+        <Button id="far-range" class="opt" variant="secondary"><ButtonLabel class="lbl">Far</ButtonLabel></Button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="label">Turning</div>
+      <div class="group">
+        <Button id="snap-turn" class="opt" variant="secondary"><ButtonLabel class="lbl">Snap</ButtonLabel></Button>
+        <Button id="smooth-turn" class="opt" variant="secondary"><ButtonLabel class="lbl">Smooth</ButtonLabel></Button>
+      </div>
+    </div>
+    <div id="turning-angle" class="row">
+      <div class="label">Snap angle</div>
+      <div class="group">
+        <Button id="angle-30" class="opt" variant="secondary"><ButtonLabel class="lbl">30 deg</ButtonLabel></Button>
+        <Button id="angle-45" class="opt" variant="secondary"><ButtonLabel class="lbl">45 deg</ButtonLabel></Button>
+        <Button id="angle-90" class="opt" variant="secondary"><ButtonLabel class="lbl">90 deg</ButtonLabel></Button>
+      </div>
+    </div>
+    <div id="turning-speed" class="row">
+      <div class="label">Smooth turn speed</div>
+      <div class="group">
+        <Button id="speed-90" class="opt" variant="secondary"><ButtonLabel class="lbl">90/s</ButtonLabel></Button>
+        <Button id="speed-120" class="opt" variant="secondary"><ButtonLabel class="lbl">120/s</ButtonLabel></Button>
+        <Button id="speed-180" class="opt" variant="secondary"><ButtonLabel class="lbl">180/s</ButtonLabel></Button>
+        <Button id="speed-360" class="opt" variant="secondary"><ButtonLabel class="lbl">360/s</ButtonLabel></Button>
+      </div>
+    </div>
+  </div>
+</Panel>

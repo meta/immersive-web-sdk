@@ -1,0 +1,321 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [
+        0.843,
+        0.796,
+        0.882,
+        1
+      ],
+      "equator": [
+        0.808,
+        0.855,
+        0.91,
+        1
+      ],
+      "ground": [
+        0.902,
+        0.855,
+        0.82,
+        1
+      ],
+      "elevationDeg": 24,
+      "azimuthDeg": -31,
+      "dither": true
+    },
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [
+        0.72,
+        0.7,
+        0.8,
+        1
+      ],
+      "equator": [
+        0.78,
+        0.78,
+        0.84,
+        1
+      ],
+      "ground": [
+        0.5,
+        0.52,
+        0.58,
+        1
+      ],
+      "intensity": 0.2025
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.2,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "studio-floor",
+      "name": "Studio Floor",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "studio-floor",
+        "receiveShadow": true
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        },
+        "DomeFade": {
+          "start": 4,
+          "end": 10
+        },
+        "PhysicsShape": {
+          "shape": "TriMesh"
+        },
+        "PhysicsBody": {
+          "state": "STATIC"
+        }
+      }
+    },
+    {
+      "id": "product-plinth",
+      "name": "Product Plinth",
+      "content": {
+        "type": "asset",
+        "asset": "plinth",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0,
+          0,
+          -2.3
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "product-plinth-collider",
+      "name": "Product Plinth Collider",
+      "transform": {
+        "position": [
+          0,
+          0.46,
+          -2.3
+        ]
+      },
+      "components": {
+        "PhysicsShape": {
+          "shape": "Box",
+          "dimensions": [
+            0.8,
+            0.92,
+            0.58
+          ]
+        },
+        "PhysicsBody": {
+          "state": "STATIC"
+        }
+      }
+    },
+    {
+      "id": "product-spot",
+      "name": "Product Spot",
+      "transform": {
+        "position": [
+          0,
+          0.921,
+          -2.3
+        ]
+      }
+    },
+    {
+      "id": "configurator-panel",
+      "name": "Configurator Panel",
+      "content": {
+        "type": "asset",
+        "asset": "configurator-panel"
+      },
+      "transform": {
+        "position": [
+          0.95,
+          1.5,
+          -1.9
+        ],
+        "rotationDeg": [
+          -4,
+          -26,
+          0
+        ],
+        "scale": 0.14
+      },
+      "components": {
+        "RayInteractable": {},
+        "PokeInteractable": {},
+        "ScreenSpace": {
+          "top": "20px",
+          "right": "20px",
+          "width": "max(260px, 24vw)",
+          "height": "60vh"
+        }
+      }
+    },
+    {
+      "id": "swatch-board",
+      "name": "Swatch Board",
+      "content": {
+        "type": "asset",
+        "asset": "swatch-board",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          -0.75,
+          0,
+          -2.35
+        ],
+        "rotationDeg": [
+          0,
+          15,
+          0
+        ]
+      },
+      "components": {
+        "LocomotionEnvironment": {
+          "type": "static"
+        }
+      }
+    },
+    {
+      "id": "material-sample",
+      "name": "Material Sample",
+      "content": {
+        "type": "asset",
+        "asset": "material-sample",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [
+          0.27,
+          0.981,
+          -2.17
+        ],
+        "rotationDeg": [
+          0,
+          20,
+          0
+        ]
+      },
+      "components": {
+        "RayInteractable": {},
+        "PhysicsShape": {
+          "shape": "Box",
+          "dimensions": [
+            0.12,
+            0.12,
+            0.12
+          ]
+        },
+        "PhysicsBody": {
+          "state": "DYNAMIC"
+        },
+        "OneHandGrabbable": {
+          "translate": true,
+          "rotate": true
+        }
+      },
+      "metadata": {
+        "configurator.resetPose": {
+          "position": [
+            0.27,
+            0.981,
+            -2.17
+          ],
+          "quaternion": [
+            0,
+            0.173648,
+            0,
+            0.984808
+          ]
+        }
+      }
+    },
+    {
+      "id": "click-sound",
+      "name": "Click Sound",
+      "components": {
+        "AudioSource": {
+          "src": "data:audio/wav;base64,UklGRuQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YcADAACAv+3/78KERRYCEDt4t+j98ciMTRsFDjZwr+L6882TVSEHDTFpqNv39NKaXCgKDCxioNX09NahZC4ODChbmM/w9NqobDUSDCRVkcjs9N2uczwWDCFPicHo8+C0e0IbDR5Jgrrj8uO6gkkgDxxEe7Pe8OW/iVAlERs/dKzZ7ubEkFcqFBk6baXT6+fIll4wFhk2Z57N6OfMnGU2GhgyYZfH5ejPomw8HRkvW5DB4efSqHNCIRktVoq73ebVrXpIJRoqUYO12eXXsoBOKhwoTH2v1OPYtoZVLh4nR3eoz+Hau4xbMyAmRHGiyt/avpJhOCMlQGucxdzbwpdnPiYlPWaWwNnbxZ1tQykmOmGQutbax6JzSCwmOFyKtdLZyaZ5TjAnNliEr87Yy6p/UzQpNFR/qsrWzK6EWTgqM1B5pMbVzbKJXj0tMk10n8HSzrWOZEEvMkpvmb3QzriTaUYyMkdrlLjNzrqXb0o1MkVmj7PKzbycdE84M0Niiq7HzL6geVQ7NEFfhanDy7+jflk/NkBbgKXAysCmgl5CNz9Ye6C8yMGph2NGOT9Vd5u4xsGsi2dKOz9Tc5a0w8Guj2xOPj9Rb5KwwcGwk3BSQD9PbI2svsCylnVXQ0BOaImnu8CzmXlbRkFMZYWjuL60nH1fSUJMYoGftb21n4FjTURLYH2bsru1oYVnUEZLXnqXrrm1o4hrVEhLXHaTq7e1pYtvV0pLWnOPp7W0po5zW0xMWXCMpLK0p5F2Xk9NWG6IoLCzqJN6YlJOV2uFna2xqZZ9ZVRPV2mCmaqwqZiAaFdRV2d/lqeuqZmDbFpTV2Z8k6StqZuGb11UV2V5j6GrqZyIcmBWWGR3jJ6pqJ2KdWNZWWNzh5mkpp6Oe2ldW2JxhJaipZ6QfWxgXGJwgpOfo56Rf25iXmJvf5Cdop6SgnFkX2NufY6aoJ2Tg3NnYWNtfIuYnpyThXZpY2RteomVnJuUh3hsZWVseYeTmpqUiHpuZ2ZseIWRmJmUiXxwaWhtd4OPlpiTin5za2ltdoGMlJaTin91bWpudYCKkpWSi4F3b2xudX+JkJORi4J4cW5vdX6HjpGQi4N6c29wdX2FjJCPi4N7dXFydnyEio6OioR9d3NzdnyDiYyMioR+eHV0d3yCh4qLiYR/enZ2eHyBhomKiISAe3h3eXyAhIeIh4SAfHp5enyAg4WGhoOAfnt6e31/goSFhIOBfn18fH5/gYODg4KBf35+fn+AgYGCgYGAgH9/f4CAgIA=",
+          "positional": false,
+          "volume": 0.35
+        }
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          -2.3541,
+          11.2763,
+          1.762
+        ],
+        "rotationDeg": [
+          -73.3982,
+          -11.3134,
+          0
+        ]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [
+            1,
+            0.945,
+            0.87,
+            1
+          ],
+          "intensity": 2.3,
+          "castShadow": true,
+          "shadowMapSize": "2048",
+          "shadowCameraSize": 8,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 7,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [
+            0.78,
+            0.83,
+            0.96,
+            1
+          ],
+          "groundColor": [
+            0.592,
+            0.608,
+            0.651,
+            1
+          ],
+          "intensity": 1.15
+        }
+      }
+    }
+  ]
+}

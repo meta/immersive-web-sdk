@@ -1,0 +1,30 @@
+{
+  "id": "spawner",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Prefab registry and wave spawner with a difficulty ramp; spawns inside spawn_area-tagged regions",
+  "dependsOn": [
+    "kit",
+    "game-state"
+  ],
+  "modules": [
+    {
+      "file": "spawner/spawner.ts",
+      "systems": [
+        "SpawnerSystem"
+      ],
+      "components": [
+        "SpawnArea",
+        "Spawned"
+      ]
+    }
+  ],
+  "requiresTags": [
+    {
+      "tag": "spawn_area",
+      "min": 1,
+      "description": "Node(s) where things appear. Add SpawnArea { size } for a box region; without it the node is a point. Can be satisfied at runtime by a spawn point provider (room-spawns).",
+      "level": "warn"
+    }
+  ]
+}

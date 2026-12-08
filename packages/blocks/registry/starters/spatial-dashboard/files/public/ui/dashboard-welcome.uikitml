@@ -1,0 +1,57 @@
+<!--
+  Welcome panel (ScreenSpace in the browser, world space in XR). Element ids
+  are the contract with src/panels.ts and src/app.ts: interaction-status,
+  counter-button, xr-button, exit-button.
+-->
+<style>
+  .nopoint {
+    pointer-events: none;
+  }
+  .panel-root {
+    background-color: #0b0f18;
+    border-color: #303849;
+    border-radius: 20px;
+    border-width: 1px;
+    flex-direction: column;
+    padding: 20px;
+    width: 400px;
+  }
+  .eyebrow { color: #74d8f1; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; line-height: 14px; }
+  .heading { color: #f7f8fb; font-size: 28px; font-weight: 700; line-height: 32px; margin-top: 10px; }
+  .copy { color: #a7b0c0; font-size: 13px; font-weight: 500; line-height: 18px; margin-top: 8px; }
+  .steps { flex-direction: row; gap: 8px; margin-top: 14px; width: 100%; }
+  .step { background-color: #151b28; border-color: #2b3445; border-radius: 12px; border-width: 1px; flex-direction: column; flex-grow: 1; padding: 8px; }
+  .step-index { color: #5bc0eb; font-size: 10px; font-weight: 700; line-height: 12px; }
+  .step-label { color: #f7f8fb; font-size: 13px; font-weight: 700; line-height: 16px; margin-top: 2px; }
+  .monitor { background-color: #101621; border-color: #293347; border-radius: 12px; border-width: 1px; flex-direction: column; margin-top: 12px; padding: 10px; width: 100%; }
+  .section-label { color: #8f9caf; font-size: 10px; font-weight: 700; letter-spacing: 0.8px; line-height: 12px; }
+  .status { color: #a7b0c0; font-size: 14px; font-weight: 600; line-height: 18px; margin-top: 4px; }
+  .counter { margin-top: 14px; height: 52px; }
+  .action { margin-top: 10px; height: 52px; }
+</style>
+<div class="panel-root">
+  <span class="eyebrow">SPATIAL DASHBOARD</span>
+  <div class="heading">Your desk, in space</div>
+  <div class="copy">Look at a card and pinch to pin it. Pinch the focus cube to slide it. Tap buttons and the assistant with a fingertip or a ray.</div>
+  <div class="steps">
+    <div class="step"><span class="step-index">01</span><span class="step-label">Look</span></div>
+    <div class="step"><span class="step-index">02</span><span class="step-label">Pinch</span></div>
+    <div class="step"><span class="step-index">03</span><span class="step-label">Poke</span></div>
+  </div>
+  <div class="monitor">
+    <span class="section-label">NOW</span>
+    <span id="interaction-status" class="status">Ready. Look at a card or the focus cube.</span>
+  </div>
+  <Button id="counter-button" class="counter">
+    <ButtonIcon class="nopoint"><Check></Check></ButtonIcon>
+    Done today: 0
+  </Button>
+  <Button id="xr-button" class="action">
+    <ButtonIcon class="nopoint"><RectangleGoggles></RectangleGoggles></ButtonIcon>
+    Enter XR
+  </Button>
+  <Button id="exit-button" class="action" variant="secondary" style="display: none">
+    <ButtonIcon class="nopoint"><LogIn></LogIn></ButtonIcon>
+    Exit to browser
+  </Button>
+</div>

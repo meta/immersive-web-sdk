@@ -1,0 +1,14 @@
+{
+  "id": "score",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Score, combo multiplier, hit/miss counts, floating +points popups and a saved best score",
+  "dependsOn": ["kit", "game-state"],
+  "modules": [
+    {
+      "file": "score/score.ts",
+      "systems": ["ScoreSystem"],
+      "components": ["Score"]
+    }
+  ]
+}

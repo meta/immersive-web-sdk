@@ -1,0 +1,59 @@
+<!--
+  In-round scoreboard driven by the hud block. Element ids are the contract:
+  hud-score, hud-time, hud-combo, hud-best, hud-lives. Restyle freely.
+-->
+<style>
+  .hud {
+    flex-direction: row;
+    gap: 3;
+    padding-top: 2;
+    padding-bottom: 2;
+    padding-left: 3;
+    padding-right: 3;
+    border-radius: 3;
+    background-color: #0d1020;
+    border-color: #5ee7ff;
+    border-width: 0.4;
+    align-items: center;
+  }
+  .cell {
+    flex-direction: column;
+    align-items: center;
+    width: 19;
+  }
+  .label {
+    color: #c9d6f2;
+    font-size: 2.6;
+    font-weight: 700;
+  }
+  .value {
+    color: #ffffff;
+    font-size: 6.5;
+    font-weight: 800;
+  }
+  .accent {
+    color: #ffd23f;
+  }
+</style>
+<div class="hud">
+  <div class="cell">
+    <span id="hud-score-label" class="label">SCORE</span>
+    <span id="hud-score" class="value">0</span>
+  </div>
+  <div id="hud-time-cell" class="cell">
+    <span id="hud-time-label" class="label">TIME</span>
+    <span id="hud-time" class="value">60</span>
+  </div>
+  <div id="hud-combo-cell" class="cell">
+    <span id="hud-combo-label" class="label">COMBO</span>
+    <span id="hud-combo" class="value accent">0</span>
+  </div>
+  <div id="hud-lives-cell" class="cell">
+    <span id="hud-lives-label" class="label">LIVES</span>
+    <span id="hud-lives" class="value">-</span>
+  </div>
+  <div class="cell">
+    <span id="hud-best-label" class="label">BEST</span>
+    <span id="hud-best" class="value">0</span>
+  </div>
+</div>

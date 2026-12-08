@@ -1,0 +1,13 @@
+{
+  "id": "hit-feedback",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Juice: particle bursts in the target's color, synthesized hit/miss/spawn sounds and controller haptics",
+  "dependsOn": ["kit"],
+  "modules": [
+    {
+      "file": "hit-feedback/hit-feedback.ts",
+      "systems": ["HitFeedbackSystem"]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "toy-box",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Physics sandbox: toy registry, dispenser at a toy_spawn node, makeToy(entity), and reset-everything",
+  "dependsOn": ["kit"],
+  "world": {
+    "features": { "grabbing": true, "physics": true }
+  },
+  "modules": [
+    {
+      "file": "toy-box/toy-box.ts",
+      "systems": ["ToyBoxSystem"],
+      "components": ["Resettable", "Toy"]
+    }
+  ],
+  "requiresTags": [
+    {
+      "tag": "toy_spawn",
+      "min": 1,
+      "description": "Where dispensed toys appear, within reach above a static surface (about 1.2-1.4 m high, 0.5 m in front of the player)."
+    }
+  ]
+}

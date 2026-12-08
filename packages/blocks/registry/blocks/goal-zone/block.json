@@ -1,0 +1,30 @@
+{
+  "id": "goal-zone",
+  "kind": "mechanic",
+  "version": "0.1.0",
+  "summary": "Score thrown balls that land in a box: hoops, buckets, goals, cornhole holes",
+  "dependsOn": [
+    "kit",
+    "score",
+    "thrower"
+  ],
+  "modules": [
+    {
+      "file": "goal-zone/goal-zone.ts",
+      "systems": [
+        "GoalZoneSystem"
+      ],
+      "components": [
+        "GoalZone"
+      ]
+    }
+  ],
+  "requiresTags": [
+    {
+      "tag": "goal_zone",
+      "min": 1,
+      "description": "Node with GoalZone { size, points, requireDownward } marking the scoring volume (e.g. just below a hoop rim). Goals made in code with createCupGoal() are tagged at runtime, so this check cannot see them; ignore the warning then.",
+      "level": "warn"
+    }
+  ]
+}

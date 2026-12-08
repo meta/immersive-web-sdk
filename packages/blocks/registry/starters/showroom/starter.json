@@ -1,0 +1,91 @@
+{
+  "id": "showroom",
+  "version": "0.1.0",
+  "title": "Showroom (walkable virtual store)",
+  "mode": "vr",
+  "coreLoop": "Walk or teleport through a store, ride the lift to the loft, point at products for name and price, pick them up and turn them over to inspect",
+  "fits": [
+    "virtual store",
+    "showroom",
+    "virtual shop / boutique",
+    "product gallery I can walk around",
+    "furniture or electronics showroom",
+    "museum shop / gift shop"
+  ],
+  "blocks": [
+    "kit"
+  ],
+  "features": [
+    "locomotion",
+    "teleport",
+    "elevator",
+    "grab-one-hand",
+    "grab-two-hand",
+    "grab-distance",
+    "ray",
+    "poke",
+    "spatial-ui",
+    "audio-positional",
+    "hand-tracking",
+    "procedural-assets"
+  ],
+  "useCase": "commerce",
+  "world": {
+    "xr": {
+      "mode": "vr",
+      "features": {
+        "handTracking": true
+      }
+    },
+    "render": {
+      "far": 120,
+      "camera": {
+        "position": [
+          0,
+          1.75,
+          1.6
+        ],
+        "lookAt": [
+          0,
+          1.05,
+          -2.2
+        ]
+      }
+    },
+    "features": {
+      "locomotion": true,
+      "grabbing": {
+        "useHandPinchForGrab": true
+      },
+      "physics": false,
+      "spatialUI": true
+    }
+  },
+  "assets": [
+    {
+      "id": "store-guide",
+      "type": "UIKitML",
+      "file": "ui/store-guide.uikitml",
+      "name": "Store Guide"
+    },
+    {
+      "id": "locomotion-settings",
+      "type": "UIKitML",
+      "file": "ui/locomotion-settings.uikitml",
+      "name": "Locomotion Settings"
+    },
+    {
+      "id": "product-card",
+      "type": "UIKitML",
+      "file": "ui/product-card.uikitml",
+      "name": "Product Card"
+    }
+  ],
+  "requiresTags": [],
+  "next": [
+    "Edit public/scenes/main.iwsdk.scene.json: each product node has a Product { name, price, blurb } component (shown on the info card when pointed at) and one grab component; swap the asset for your own GLTF (add it in src/assets.ts).",
+    "Store shell, fixtures and products are built in src/scene-assets/*.scene-asset.ts (STORE holds the floor plan, loft height and lift position); src/showroom.ts holds CONFIG (store name, guide text) and the signage.",
+    "Keep LocomotionEnvironment on store-shell (static) and on lift (kinematic, Elevator component); never nest products under them or they become walkable geometry.",
+    "npx --no-install iwsdk-blocks verify. With a browser: __iwsdkBlocks.showroom.state(), .goTo(x, y, z), .toggleSettings(), .choose('smooth-turn'), .inspect('product-id')."
+  ]
+}
