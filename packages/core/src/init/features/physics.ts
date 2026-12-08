@@ -12,6 +12,7 @@ import {
   PhysicsShape,
   PhysicsSystem,
 } from '../../physics/index.js';
+import { workersAllowed } from '../../runtime/build-flags.js';
 import { definedEntries } from './types.js';
 
 export interface PhysicsFeatureOptions {
@@ -25,20 +26,23 @@ export function install(
   world: World,
   options: PhysicsFeatureOptions | undefined,
 ): void {
-  // Physics runs after Grab so it can respect Pressed overrides.
+  // Physics runs after Grab so it can respect Pressed overrides. Without
+  // workers (bundle.legacy), it runs on the main thread.
+  const workers = workersAllowed();
   world
     .registerComponent(PhysicsBody)
     .registerComponent(PhysicsShape)
     .registerComponent(PhysicsManipulation)
     .registerSystem(PhysicsSystem, {
       priority: -2,
-      configData: options
-        ? definedEntries({
-            useWorker: options.useWorker,
-            updateFrequency: options.updateFrequency,
-            interpolation: options.interpolation,
-            applyScale: options.applyScale,
-          })
-        : undefined,
+      configData:
+        options || !workers
+          ? definedEntries({
+              useWorker: workers ? options?.useWorker : false,
+              updateFrequency: options?.updateFrequency,
+              interpolation: options?.interpolation,
+              applyScale: options?.applyScale,
+            })
+          : undefined,
     });
 }

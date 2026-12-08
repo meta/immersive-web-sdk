@@ -416,6 +416,7 @@ export function usageLines(): string[] {
     '  dev down|logs|open|status',
     '  adapter sync|status|prune|prompt',
     '  agents sync|check [--tools <list>] [--force]',
+    '  bundle report [--workspace <path>]',
     '  upgrade [--to <version>] [--dry-run] [--no-install]',
     '  reference status|warmup|inspect|search|relationship|api|file|components|systems|dependents|examples',
     '  mcp stdio|inspect [--tool <mcpName>]',
@@ -425,5 +426,17 @@ export function usageLines(): string[] {
     '  scene <action>',
     '  ui <action>',
     '  ecs <action>',
+  ];
+}
+
+export function buildBundleCommandHelp(): string[] {
+  return [
+    'Usage: iwsdk bundle report [--workspace <path>]',
+    '',
+    'Build the app for production into a temporary directory and report, for',
+    'each optional IWSDK feature: whether it downloads at startup, its gzipped',
+    'chunk size, what in the project uses it (iwsdk.config.json, scenes, app',
+    'imports, .uikitml files), and whether iwsdkDev({ bundle: { exclude } })',
+    'can drop it. The output ends with the exclude setting to use.',
   ];
 }

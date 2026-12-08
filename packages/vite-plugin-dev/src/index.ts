@@ -70,6 +70,7 @@ import { loadEnv, searchForWorkspaceRoot } from 'vite';
 import type {
   ModuleNode,
   Plugin,
+  Rollup,
   ResolvedConfig,
   ViteDevServer,
   WebSocketClient,
@@ -90,7 +91,10 @@ import {
   collectCoreImports,
   describeExcludedComponentImports,
   describeExcludedFeatureLeaks,
+  findSceneFeatureUsage,
   hasUIKitMLFiles,
+  IWSDK_FEATURES,
+  type SceneFeatureUsage,
   resolveExcludedFeatures,
   rewriteFeatureLoaders,
   type IwsdkFeatureName,
@@ -103,6 +107,25 @@ import {
   rewriteThreeDecoderDefaults,
   rewriteUIKitMLLucideKit,
 } from './bundle-feature-gates.js';
+import {
+  LEGACY_LOADER_FILE,
+  LEGACY_POLYFILLS,
+  LEGACY_POLYFILLS_FILE,
+  LEGACY_WASM_FEATURES,
+  assertLegacyCompatibleManifest,
+  legacySyntaxEdition,
+  legacySyntaxError,
+  readSystemJsLoader,
+  resolveLegacyBundle,
+  rewriteLegacyHtml,
+  scopeSystemChunk,
+  type ResolvedLegacyBundle,
+} from './bundle-legacy.js';
+import {
+  BUNDLE_REPORT_ENV,
+  buildBundleReport,
+  unusedStartupFeatureHint,
+} from './bundle-report.js';
 import {
   createEditorRuntimeModuleSource,
   createEditorShellHtml,
@@ -253,6 +276,48 @@ function createDisabledHavokModule(): string {
   return `export default async function disabledHavok() {
   throw new Error('[IWSDK] Physics was excluded from this production build because world.features.physics is false.');
 }`;
+}
+
+/**
+ * Finish a `bundle.legacy` build: scope each SystemJS chunk, verify that the
+ * lowered code parses as the target's syntax, and load the entry through
+ * SystemJS from index.html.
+ */
+function finishLegacyBundle(
+  context: { error(message: string): never },
+  bundle: Rollup.OutputBundle,
+  legacy: ResolvedLegacyBundle,
+  base: string,
+): void {
+  const edition = legacySyntaxEdition(legacy.target);
+  for (const output of Object.values(bundle)) {
+    if (output.type !== 'chunk') {
+      continue;
+    }
+    output.code = scopeSystemChunk(output.code);
+    const map = bundle[`${output.fileName}.map`];
+    if (output.map) {
+      // The wrapper is one line; keep the source map aligned.
+      output.map.mappings = `;${output.map.mappings}`;
+      if (map?.type === 'asset') {
+        map.source = output.map.toString();
+      }
+    }
+    if (edition != null) {
+      const problem = legacySyntaxError(output.code, edition);
+      if (problem) {
+        context.error(
+          `[IWSDK] bundle.legacy: ${output.fileName} still uses syntax ` +
+            `that ${legacy.target.join(', ')} cannot run (${problem}).`,
+        );
+      }
+    }
+  }
+  for (const output of Object.values(bundle)) {
+    if (output.type === 'asset' && output.fileName.endsWith('.html')) {
+      output.source = rewriteLegacyHtml(String(output.source), base);
+    }
+  }
 }
 
 function createProductionPayloadWorkerPlugin(): Plugin {
@@ -803,6 +868,10 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
   let loadedProject: LoadedIwsdkProject | null = null;
   let bundlePhysics = true;
   let excludedFeatures: ReadonlySet<IwsdkFeatureName> = new Set();
+  let legacyBundle: ResolvedLegacyBundle | null = null;
+  // Production builds: what scenes and public/ use, for the bundle report.
+  let sceneFeatureUsage: SceneFeatureUsage[] = [];
+  let publicHasUIKitML = false;
   // Production builds: app files and the names they import from @iwsdk/core.
   const appCoreImports = new Map<string, string[]>();
   let bundledFonts: ReadonlySet<string> | null = null;
@@ -827,8 +896,49 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
     async config(userConfig, environment) {
       assertNoRetiredMetadataOptions(options);
       excludedFeatures = resolveExcludedFeatures(options.bundle?.exclude);
+      legacyBundle = resolveLegacyBundle(options.bundle?.legacy);
       const projectRoot = path.resolve(userConfig.root ?? process.cwd());
       loadedProject = loadIwsdkProject(projectRoot);
+      if (legacyBundle) {
+        if (loadedProject != null) {
+          for (const warning of assertLegacyCompatibleManifest(
+            loadedProject.manifest,
+            legacyBundle,
+          )) {
+            console.warn(warning);
+          }
+        }
+        if (!legacyBundle.wasm) {
+          excludedFeatures = new Set([
+            ...excludedFeatures,
+            ...LEGACY_WASM_FEATURES.map(({ name }) => name),
+          ]);
+        }
+        if (!legacyBundle.workers) {
+          // Core runs locomotion and physics on the main thread.
+          userConfig.define ??= {};
+          userConfig.define.__IWSDK_WORKERS__ ??= 'false';
+        }
+        if (environment.command === 'build') {
+          userConfig.build ??= {};
+          userConfig.build.target = legacyBundle.target;
+          userConfig.build.modulePreload = false;
+          userConfig.build.rollupOptions ??= {};
+          const output = userConfig.build.rollupOptions.output;
+          if (Array.isArray(output)) {
+            throw new Error(
+              '[IWSDK] iwsdkDev().bundle.legacy supports a single ' +
+                'build.rollupOptions.output.',
+            );
+          }
+          // SystemJS keeps code splitting (and IWSDK's on-demand feature
+          // chunks) without dynamic import() or import.meta.
+          userConfig.build.rollupOptions.output = {
+            ...output,
+            format: 'system',
+          };
+        }
+      }
       if (loadedProject != null) {
         assertNoProjectOptionConflicts(options);
         assertExcludedFeaturesDisabled(
@@ -855,6 +965,13 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
           excludedFeatures,
         );
         if (environment.command === 'build') {
+          sceneFeatureUsage = await findSceneFeatureUsage(
+            [loadedProject.scenePath],
+            publicDirectory,
+            projectRoot,
+            IWSDK_FEATURES,
+          );
+          publicHasUIKitML = await hasUIKitMLFiles(publicDirectory);
           const physics = loadedProject.manifest.world.features?.physics;
           bundlePhysics =
             !excludedFeatures.has('physics') &&
@@ -864,7 +981,7 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
             // No UI runtime, so no fonts or icons to keep.
             bundledFonts = new Set();
             bundledIcons = new Set();
-            if (await hasUIKitMLFiles(publicDirectory)) {
+            if (publicHasUIKitML) {
               console.warn(
                 '[IWSDK] bundle.exclude removes "spatialUI", but public/ ' +
                   'still has .uikitml files. They are copied into the build ' +
@@ -3664,36 +3781,69 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
       }
     },
 
-    generateBundle(_outputOptions, bundle) {
-      if (excludedFeatures.size === 0) {
-        return;
-      }
-      const componentImports = describeExcludedComponentImports(
-        appCoreImports,
-        excludedFeatures,
-        config.root,
-      );
-      if (componentImports) {
-        this.error(componentImports);
-      }
-      const modules: Array<[string, number]> = [];
-      for (const output of Object.values(bundle)) {
-        if (output.type === 'chunk') {
-          for (const [id, info] of Object.entries(output.modules)) {
-            modules.push([id, info.renderedLength]);
+    generateBundle: {
+      // After Vite's HTML plugin has emitted index.html.
+      order: 'post',
+      handler(_outputOptions, bundle) {
+        if (legacyBundle) {
+          finishLegacyBundle(this, bundle, legacyBundle, config.base);
+        }
+        const chunks = Object.values(bundle).filter(
+          (output) => output.type === 'chunk',
+        );
+        if (excludedFeatures.size > 0) {
+          const legacyNote =
+            legacyBundle && !legacyBundle.wasm
+              ? '\n(bundle.legacy without WebAssembly also excludes ' +
+                LEGACY_WASM_FEATURES.map(({ name }) => name).join(' and ') +
+                '.)'
+              : '';
+          const componentImports = describeExcludedComponentImports(
+            appCoreImports,
+            excludedFeatures,
+            config.root,
+          );
+          if (componentImports) {
+            this.error(componentImports + legacyNote);
+          }
+          const leaks = describeExcludedFeatureLeaks(
+            chunks.flatMap((chunk) =>
+              Object.entries(chunk.modules).map(
+                ([id, info]) => [id, info.renderedLength] as [string, number],
+              ),
+            ),
+            this,
+            excludedFeatures,
+            config.root,
+            appCoreImports,
+          );
+          if (leaks) {
+            this.error(leaks + legacyNote);
           }
         }
-      }
-      const leaks = describeExcludedFeatureLeaks(
-        modules,
-        this,
-        excludedFeatures,
-        config.root,
-        appCoreImports,
-      );
-      if (leaks) {
-        this.error(leaks);
-      }
+        if (loadedProject == null) {
+          return;
+        }
+        const report = buildBundleReport({
+          chunks,
+          graph: this,
+          root: config.root,
+          manifest: loadedProject.manifest,
+          excluded: excludedFeatures,
+          sceneUsage: sceneFeatureUsage,
+          coreImports: appCoreImports,
+          hasUIKitMLFiles: publicHasUIKitML,
+        });
+        const reportPath = process.env[BUNDLE_REPORT_ENV];
+        if (reportPath) {
+          writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+        } else {
+          const hint = unusedStartupFeatureHint(report);
+          if (hint) {
+            this.warn(hint);
+          }
+        }
+      },
     },
 
     transform(code, id) {
@@ -3901,6 +4051,18 @@ if (import.meta.hot) {
     async buildStart() {
       if (loadedProject != null) {
         this.addWatchFile(loadedProject.configPath);
+      }
+      if (config.command === 'build' && legacyBundle) {
+        this.emitFile({
+          type: 'asset',
+          fileName: LEGACY_POLYFILLS_FILE,
+          source: LEGACY_POLYFILLS,
+        });
+        this.emitFile({
+          type: 'asset',
+          fileName: LEGACY_LOADER_FILE,
+          source: readSystemJsLoader(),
+        });
       }
       if (config.command === 'build') {
         const validation = await validateUIKitMLDirectory(

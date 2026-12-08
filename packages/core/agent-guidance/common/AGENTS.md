@@ -292,6 +292,27 @@ belongs in ECS. If it does, move it into a component as part of the work and
 drive it with `ecs set-component`. Use browser automation only for what ECS and
 the built-in tools cannot express, and say why.
 
+## Before you ship: trim the bundle
+
+Optional features (spatial UI, audio, locomotion, grabbing, physics and the
+rest) load from their own chunks, and only when they are on. To also remove
+what the app never uses, run `npx @iwsdk/cli bundle report` before a release
+build. It builds the app, lists each feature with its size and what uses it
+(`iwsdk.config.json`, scenes, imports, `.uikitml` files), and ends with the
+`iwsdkDev({ bundle: { exclude: [...] } })` setting to put in `vite.config.ts`.
+A production build also warns when a default-on feature (`spatialUI`,
+`audio`) downloads at startup unused. Exclusions are checked: the build fails,
+naming the file, if anything still uses an excluded feature, so fix that file
+or keep the feature. Never stub IWSDK, Three.js or a dependency by hand to
+shrink or port a build.
+
+For an old or restricted browser (an embedded Chromium 61, or a runtime
+without Web Workers or WebAssembly), set `bundle: { legacy: true }` (or
+`legacy: { target, workers, wasm }`) instead of writing shims. It lowers
+syntax, loads chunks through SystemJS with polyfills, runs locomotion and
+physics on the main thread, and without WebAssembly excludes physics and
+spatial UI. See the Build & Deploy guide.
+
 ## Deep reference
 
 Look up IWSDK APIs with `npx @iwsdk/cli reference <op> --input-json '{...}'`

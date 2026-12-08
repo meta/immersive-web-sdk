@@ -7,6 +7,7 @@
 
 import type { ProjectEmulatorEnvironment } from '@iwsdk/core/project';
 import type { IwsdkFeatureName } from './bundle-exclude.js';
+import type { LegacyBundleOptions } from './bundle-legacy.js';
 
 /**
  * Synthetic Environment Module configuration
@@ -222,6 +223,16 @@ export interface ProductionBundleOptions {
    * `layers`, `locomotion`, `physics`, `sceneUnderstanding`, `spatialUI`.
    */
   exclude?: IwsdkFeatureName[];
+
+  /**
+   * Build for an older or restricted browser, such as an embedded Chromium
+   * 61: syntax is lowered to `target`, chunks load through SystemJS instead
+   * of ES modules (no dynamic `import()` or `import.meta`), a small polyfill
+   * prelude runs first, and with `workers: false` locomotion and physics run
+   * on the main thread. `true` means `{ target: 'chrome61', workers: false,
+   * wasm: false }`. Without WebAssembly, physics and spatial UI are excluded.
+   */
+  legacy?: boolean | LegacyBundleOptions;
 }
 
 /**

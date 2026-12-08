@@ -106,6 +106,52 @@ to change, when:
 The same exclusions apply in `npm run dev`, so the dev server behaves like the
 production build.
 
+### Finding What You Can Drop
+
+`npx @iwsdk/cli bundle report` builds the app into a temporary directory and
+prints, for each feature: whether it downloads at startup, the gzipped size of
+its chunk, what uses it (a setting in `iwsdk.config.json`, a scene component,
+an import in app code, `.uikitml` files) and whether `bundle.exclude` can drop
+it. The report ends with the `bundle.exclude` setting to use. Features that are
+off cost only build output, not download time; default-on `spatialUI` and
+`audio` download at startup, so a production build also warns when either is
+unused.
+
+The report cannot see UI or components that only arrive at runtime, for
+example UIKitML fetched from a remote URL. Keep those features.
+
+### Building for Older or Restricted Browsers
+
+Some targets run an older browser engine, for example an embedded Chromium 61
+that has ES modules but no dynamic `import()`, and sometimes no Web Workers or
+WebAssembly. Build for them with `bundle.legacy` instead of writing shims:
+
+```typescript
+iwsdkDev({
+  bundle: {
+    legacy: true, // { target: 'chrome61', workers: false, wasm: false }
+    exclude: ['spatialUI', 'audio', 'locomotion', 'grabbing'],
+  },
+});
+```
+
+A legacy build:
+
+- lowers syntax to `target` and checks the output against it,
+- loads the chunks through the SystemJS loader (`System.register` format)
+  instead of ES modules, keeping each feature in its own chunk,
+- runs a small polyfill prelude first (`globalThis`, `Object.fromEntries`,
+  `Array.prototype.flat`/`at`, `Promise.prototype.finally`, `structuredClone`,
+  `AbortController` and a few more),
+- with `workers: false`, runs locomotion and physics on the main thread,
+- with `wasm: false`, excludes physics (Havok) and spatial UI (UIKit lays out
+  with yoga-layout, which is WebAssembly), and fails the build if
+  `iwsdk.config.json` turns either on.
+
+`npm run dev` still serves modern modules; check a legacy build on the target
+device with `npm run build` and `npm run preview`. Custom TTF fonts in UIKitML
+also need workers and WebAssembly; the bundled fonts do not.
+
 ## Asset Optimization
 
 Vite copies files from `public/` without rewriting them. Optimize large models and

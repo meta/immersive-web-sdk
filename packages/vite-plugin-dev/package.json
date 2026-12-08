@@ -59,11 +59,13 @@
     "@iwsdk/scene-composition": "workspace:*",
     "@preact/signals-core": "^1.12.1",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "acorn": "^8.15.0",
     "lucide": "^0.468.0",
     "open": "^10.2.0",
     "playwright": "1.65.1",
     "preact": "^10.29.7",
     "sharp": "^0.35.5",
+    "systemjs": "^6.15.1",
     "three": "npm:super-three@0.185.0",
     "three-viewport-gizmo": "^2.2.0",
     "ws": "^8.21.1"

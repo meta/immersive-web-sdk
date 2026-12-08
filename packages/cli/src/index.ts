@@ -22,6 +22,7 @@ import {
 } from './commands/adapter.js';
 import { handleAgentsCheck, handleAgentsSync } from './commands/agents.js';
 import { handleBrowserRun } from './commands/browser.js';
+import { handleBundleReport } from './commands/bundle.js';
 import {
   handleDevDown,
   handleDevLogs,
@@ -42,6 +43,7 @@ import { handleStatus } from './commands/status.js';
 import { UpgradeError, handleUpgrade } from './commands/upgrade.js';
 import {
   buildAgentsCommandHelp,
+  buildBundleCommandHelp,
   buildUpgradeCommandHelp,
   buildBrowserRunHelp,
   buildDevCommandHelp,
@@ -94,6 +96,11 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
 
       if (command === 'agents') {
         stdout.write(`${buildAgentsCommandHelp().join('\n')}\n`);
+        return 0;
+      }
+
+      if (command === 'bundle') {
+        stdout.write(`${buildBundleCommandHelp().join('\n')}\n`);
         return 0;
       }
 
@@ -164,6 +171,13 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
         break;
       case 'upgrade':
         result = await handleUpgrade(parsed.options, context);
+        break;
+      case 'bundle':
+        if (subcommand === 'report') {
+          result = await handleBundleReport(parsed.options, context);
+        } else {
+          throw new Error(buildBundleCommandHelp().join('\n'));
+        }
         break;
       case 'agents':
         if (subcommand === 'sync') {

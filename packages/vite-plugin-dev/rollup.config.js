@@ -51,6 +51,7 @@ const pluginConfig = {
     'os',
     'crypto',
     '@iwsdk/core/project',
+    'acorn',
   ],
   plugins: [
     nodeResolve({

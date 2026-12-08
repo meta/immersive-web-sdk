@@ -217,6 +217,25 @@ describe('Locomotor environment geometry', () => {
     expect(locomotor.isGrounded).toBe(true);
   });
 
+  it('keeps an inline player on the floor through a stalled frame', async () => {
+    const locomotor = new Locomotor({
+      initialPlayerPosition: new Vector3(0, 0, 0),
+      useWorker: false,
+    });
+    await locomotor.initialize();
+    locomotor.addEnvironment(new Mesh(floorGeometry(20).toNonIndexed()));
+    // A long task at startup (377 ms on a Quest 3S) right after the floor
+    // registers, then normal frames. One 377 ms step threw the player ~3 m.
+    locomotor.update(0.377);
+    expect(Math.abs(locomotor.position.y)).toBeLessThan(0.05);
+    for (let i = 0; i < 120; i++) {
+      locomotor.update(1 / 72);
+    }
+
+    expect(locomotor.isGrounded).toBe(true);
+    expect(locomotor.position.y).toBeGreaterThan(-0.05);
+  });
+
   it('indexes non-indexed geometry without moving its triangles', async () => {
     const box = new Mesh(new BoxGeometry().toNonIndexed());
     box.position.set(0.5, 0.5, -1);

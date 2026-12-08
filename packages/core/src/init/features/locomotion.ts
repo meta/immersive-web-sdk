@@ -11,6 +11,7 @@ import {
   LocomotionSystem,
   type TurningMethod,
 } from '../../locomotion/index.js';
+import { workersAllowed } from '../../runtime/build-flags.js';
 import { definedEntries } from './types.js';
 
 export interface LocomotionFeatureOptions {
@@ -26,17 +27,20 @@ export function install(
   world: World,
   options: LocomotionFeatureOptions | undefined,
 ): void {
+  // Without workers (bundle.legacy), locomotion runs on the main thread.
+  const workers = workersAllowed();
   world.registerSystem(LocomotionSystem, {
     priority: -5,
-    configData: options
-      ? definedEntries({
-          useWorker: options.useWorker,
-          initialPlayerPosition: options.initialPlayerPosition,
-          comfortAssist: options.comfortAssistLevel,
-          turningMethod: options.turningMethod,
-          enableJumping: options.enableJumping,
-          browserControls: options.browserControls,
-        })
-      : undefined,
+    configData:
+      options || !workers
+        ? definedEntries({
+            useWorker: workers ? options?.useWorker : false,
+            initialPlayerPosition: options?.initialPlayerPosition,
+            comfortAssist: options?.comfortAssistLevel,
+            turningMethod: options?.turningMethod,
+            enableJumping: options?.enableJumping,
+            browserControls: options?.browserControls,
+          })
+        : undefined,
   });
 }

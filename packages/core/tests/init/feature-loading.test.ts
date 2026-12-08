@@ -155,3 +155,47 @@ describe('loadFeatureModules', () => {
     }
   });
 });
+
+describe('workers flag', () => {
+  function configFor(
+    loader: () => Promise<{ install?: (world: any, options: any) => void }>,
+    options: unknown,
+  ) {
+    return loader().then((module) => {
+      const calls: Array<{ configData?: Record<string, unknown> }> = [];
+      const world = {
+        registerComponent: () => world,
+        registerSystem: (_system: unknown, init: (typeof calls)[number]) => {
+          calls.push(init);
+          return world;
+        },
+      };
+      module.install!(world, options);
+      return calls[0].configData;
+    });
+  }
+
+  it('keeps useWorker as configured when workers are allowed', async () => {
+    expect(
+      await configFor(FEATURE_LOADERS.locomotion, { useWorker: true }),
+    ).toEqual({ useWorker: true });
+    expect(await configFor(FEATURE_LOADERS.physics, undefined)).toBeUndefined();
+  });
+
+  it('runs locomotion and physics on the main thread without workers', async () => {
+    (globalThis as any).__IWSDK_WORKERS__ = false;
+    try {
+      expect(
+        await configFor(FEATURE_LOADERS.locomotion, {
+          useWorker: true,
+          enableJumping: false,
+        }),
+      ).toEqual({ useWorker: false, enableJumping: false });
+      expect(await configFor(FEATURE_LOADERS.physics, undefined)).toEqual({
+        useWorker: false,
+      });
+    } finally {
+      delete (globalThis as any).__IWSDK_WORKERS__;
+    }
+  });
+});

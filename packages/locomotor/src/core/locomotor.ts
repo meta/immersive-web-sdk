@@ -45,6 +45,9 @@ export interface RaycastResult {
   distance?: number;
 }
 
+/** Inline mode: most fixed steps per frame (100 ms at 60 Hz). */
+const MAX_INLINE_STEPS = 6;
+
 /**
  * Main thread interface for locomotion physics engine
  * Supports both web worker mode (default) and inline mode
@@ -64,6 +67,8 @@ export class Locomotor {
   // Private inline engine (used when useWorker is false)
   private engine?: LocomotionEngine;
   private useWorker: boolean;
+  // Inline mode: time not yet simulated, in seconds.
+  private inlineAccumulator = 0;
   private initialized = false;
   private config: LocomotorConfig;
 
@@ -203,7 +208,22 @@ export class Locomotor {
       // when a stalled frame produces a large delta.
       this.position.lerp(this.targetPosition, Math.min(delta * 10, 1));
     } else if (!this.useWorker && this.engine) {
-      this.engine.update(delta);
+      // Step at the same fixed rate as the worker. One raw frame delta after a
+      // main-thread stall (hundreds of ms at startup) moves the player so far
+      // in a single step that it ends up below the floor's ground ray and
+      // falls forever. Like the worker, drop the backlog instead of catching
+      // up on it.
+      const step = 1 / this.config.updateFrequency!;
+      this.inlineAccumulator += delta;
+      let steps = 0;
+      while (this.inlineAccumulator >= step && steps < MAX_INLINE_STEPS) {
+        this.engine.update(step);
+        this.inlineAccumulator -= step;
+        steps++;
+      }
+      if (steps === MAX_INLINE_STEPS) {
+        this.inlineAccumulator = 0;
+      }
       this.position.copy(this.engine.playerPosition);
       this.isGrounded = this.engine.isGrounded;
     }

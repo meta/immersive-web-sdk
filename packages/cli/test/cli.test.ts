@@ -807,6 +807,22 @@ describe('runtime commands and project resolution', () => {
     expect(parsed.error.message).toContain('No IWSDK app found at or above');
   });
 
+  test('bundle report needs an IWSDK app with Vite installed', async () => {
+    const outside = await runCli(['bundle', 'report'], tempDir);
+    expect(outside.exitCode).toBe(1);
+    expect(JSON.parse(outside.stderr).error.message).toContain(
+      'No IWSDK app found at or above',
+    );
+    const noVite = await runCli(['bundle', 'report'], appA);
+    expect(noVite.exitCode).toBe(1);
+    expect(JSON.parse(noVite.stderr).error.message).toContain(
+      'Vite is not installed',
+    );
+    const help = await runCli(['bundle', '--help'], tempDir);
+    expect(help.exitCode).toBe(0);
+    expect(help.stdout).toContain('Usage: iwsdk bundle report');
+  });
+
   test('suggests starting the runtime when no session is active', async () => {
     const result = await runCli(['xr', 'status'], appA);
     expect(result.exitCode).toBe(1);

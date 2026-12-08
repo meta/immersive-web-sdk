@@ -14,6 +14,10 @@ step depends on files actually being served from it.
 
 User request is in `$ARGUMENTS`.
 
+Before the first deploy, run `npx @iwsdk/cli bundle report` and apply the
+`bundle.exclude` it suggests (see "Before you ship" in `AGENTS.md`). A smaller
+build is faster to load on a headset; do it before the origin is in use.
+
 ## 1. Ask about hosting before doing anything else
 
 **Never assume.** Ask the developer, up front, whether the app is already

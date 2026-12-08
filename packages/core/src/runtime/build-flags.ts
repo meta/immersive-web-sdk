@@ -24,3 +24,19 @@ export function devToolsEnabled(): boolean {
     ? __IWSDK_DEV_TOOLS__
     : !(import.meta as any).env || (import.meta as any).env.DEV !== false;
 }
+
+/**
+ * Set to `false` by `@iwsdk/vite-plugin-dev` for `bundle.legacy` builds whose
+ * runtime cannot start Web Workers.
+ */
+declare const __IWSDK_WORKERS__: boolean | undefined;
+
+/**
+ * Whether IWSDK may start Web Workers (locomotion and physics). When `false`,
+ * both run on the main thread regardless of their `useWorker` option.
+ *
+ * @internal
+ */
+export function workersAllowed(): boolean {
+  return typeof __IWSDK_WORKERS__ === 'undefined' || __IWSDK_WORKERS__;
+}
