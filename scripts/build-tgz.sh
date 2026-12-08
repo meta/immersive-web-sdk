@@ -74,7 +74,7 @@ if [ ! -x "$BASE_DIR/node_modules/.bin/rollup" ]; then
 fi
 
 # Package build order (dependencies first)
-LEAF_PACKAGES=("scene-composition" "xr-input" "locomotor" "example-assets" "cli" "create" "reference-assets" "reference")
+LEAF_PACKAGES=("blocks" "scene-composition" "xr-input" "locomotor" "example-assets" "cli" "create" "reference-assets" "reference")
 ROOT_PACKAGES=("core" "vite-plugin-dev")
 
 # Function to backup package.json

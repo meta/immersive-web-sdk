@@ -48,6 +48,7 @@ type JsonObject = Record<string, unknown>;
 const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies'] as const;
 /** Packages published together (the fixed group in .changeset/config.json, minus private @iwsdk/reference-assets). */
 export const RELEASED_PACKAGES = [
+  '@iwsdk/blocks',
   '@iwsdk/cli',
   '@iwsdk/core',
   '@iwsdk/create',

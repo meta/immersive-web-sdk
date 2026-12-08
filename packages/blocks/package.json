@@ -1,9 +1,8 @@
 {
   "name": "@iwsdk/blocks",
-  "version": "0.10.0-prototype.0",
+  "version": "1.2.0",
   "description": "Composable gameplay blocks and starter archetypes for Immersive Web SDK apps",
   "type": "module",
-  "private": true,
   "main": "src/index.mjs",
   "types": "src/index.d.ts",
   "exports": {
@@ -24,6 +23,7 @@
     "smoke"
   ],
   "scripts": {
+    "build": "node tools/props-index.mjs --check",
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node tests/e2e/input.e2e.mjs",
     "build:tgz": "npm pack --pack-destination . && mv iwsdk-blocks-*.tgz iwsdk-blocks.tgz",

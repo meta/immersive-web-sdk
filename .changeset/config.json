@@ -4,6 +4,7 @@
   "commit": false,
   "fixed": [
     [
+      "@iwsdk/blocks",
       "@iwsdk/cli",
       "@iwsdk/core",
       "@iwsdk/create",
