@@ -216,6 +216,7 @@ case "${1:-}" in
       --exclude='test/**/*.e2e.test.ts' \
       --exclude='test/editor-e2e.test.ts' \
       --exclude='test/editor-routing-e2e.test.ts' || unit_status=$?
+    node --test scripts/build-hosted-agent-docs.test.mjs || unit_status=$?
     exit "$unit_status"
     ;;
   *)
