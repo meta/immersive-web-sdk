@@ -59,9 +59,11 @@ await emitBlock(
   await readFile(path.join(sourceRoot, 'common', 'AGENTS.md'), 'utf8'),
   ALL_TOOLS,
 );
+// The source is not named CLAUDE.md: the export to the public GitHub repo
+// drops files with that name, which broke clean-checkout builds there.
 await writeOutput(
   'CLAUDE.md',
-  await readFile(path.join(sourceRoot, 'claude', 'CLAUDE.md'), 'utf8'),
+  await readFile(path.join(sourceRoot, 'claude', 'claude-import.md'), 'utf8'),
 );
 units.push({ kind: 'claude-import', path: 'CLAUDE.md', tools: CLAUDE });
 

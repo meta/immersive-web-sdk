@@ -19,7 +19,11 @@ function loadTypedocSidebar() {
   return [];
 }
 
-function loadVersion() {
+// The nav shows the release people get from `npm install`. main carries the
+// next prerelease between releases (for example 1.3.0-rc.0 after 1.2.0), so a
+// prerelease asks the npm registry for the `latest` tag, and falls back to
+// package.json when the registry can't be reached (offline local builds).
+async function loadVersion() {
   const p = path.resolve(__dirname, '../../packages/core/package.json');
   if (!fs.existsSync(p)) {
     throw new Error(`Failed to load version: ${p} does not exist`);
@@ -28,8 +32,22 @@ function loadVersion() {
   if (!pkg.version) {
     throw new Error(`Failed to load version: no version field in ${p}`);
   }
+  if (pkg.version.includes('-')) {
+    try {
+      const response = await fetch(
+        `https://registry.npmjs.org/${pkg.name}/latest`,
+        { signal: AbortSignal.timeout(10000) },
+      );
+      const { version } = await response.json();
+      if (/^\d+\.\d+\.\d+$/.test(version)) {
+        return `v${version}`;
+      }
+    } catch (_) {}
+  }
   return `v${pkg.version}`;
 }
+
+const version = await loadVersion();
 
 export default defineConfig({
   // Build static site even if some cross-package API links are unresolved in early builds
@@ -72,7 +90,7 @@ gtag('config', 'G-V03QDNGKY3');`,
       { text: 'API', link: '/api/' },
       { text: 'Examples', link: '/examples/' },
       {
-        text: loadVersion(),
+        text: version,
         items: [
           { text: 'NPM', link: 'https://www.npmjs.com/package/@iwsdk/core' },
           {
