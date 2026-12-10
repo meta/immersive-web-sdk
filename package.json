@@ -5,10 +5,10 @@
   "type": "module",
   "packageManager": "pnpm@10.18.3",
   "scripts": {
-    "bootstrap": "corepack pnpm@10.18.3 install --frozen-lockfile && corepack pnpm@10.18.3 --filter @iwsdk/reference-assets run build && corepack pnpm@10.18.3 -r --filter '!@iwsdk/reference-assets' run build",
-    "bootstrap:offline": "corepack pnpm@10.18.3 install --offline --frozen-lockfile && corepack pnpm@10.18.3 --filter @iwsdk/reference-assets run build && corepack pnpm@10.18.3 -r --filter '!@iwsdk/reference-assets' run build",
+    "bootstrap": "corepack pnpm@10.18.3 install --frozen-lockfile && corepack pnpm@10.18.3 --filter @iwsdk/reference-assets run build && corepack pnpm@10.18.3 -r --filter !@iwsdk/reference-assets run build",
+    "bootstrap:offline": "corepack pnpm@10.18.3 install --offline --frozen-lockfile && corepack pnpm@10.18.3 --filter @iwsdk/reference-assets run build && corepack pnpm@10.18.3 -r --filter !@iwsdk/reference-assets run build",
     "build": "corepack pnpm@10.18.3 --filter '@iwsdk/core' run build",
-    "build:all": "corepack pnpm@10.18.3 --filter @iwsdk/reference-assets run build && corepack pnpm@10.18.3 -r --filter '!@iwsdk/reference-assets' run build",
+    "build:all": "corepack pnpm@10.18.3 --filter @iwsdk/reference-assets run build && corepack pnpm@10.18.3 -r --filter !@iwsdk/reference-assets run build",
     "build:tgz": "bash ./scripts/build-tgz.sh",
     "build:tgz:dev": "npm_config_confirmModulesPurge=false bash ./scripts/build-tgz.sh",
     "bundle:sdk": "bash ./scripts/build-sdk-bundle.sh",

@@ -68,9 +68,12 @@ For guides, concepts, and API reference, visit: **[https://iwsdk.dev](https://iw
 
 ## Development
 
+Development requires a Node.js version allowed by the root `engines` field
+(`.nvmrc` selects 24), Corepack, and Bash for the shell-based build helpers.
+On Windows, make sure Bash is on `PATH` (for example, from Git for Windows).
+
 ```bash
-# Use the pinned Node major, install dependencies, and build runtime/tooling packages
-nvm use
+# Install dependencies and build runtime/tooling packages with a supported Node.js version
 corepack pnpm@10.18.3 run bootstrap
 
 # Build every workspace package, including the generated reference corpus
@@ -116,6 +119,9 @@ The examples use `file:` dependencies pointing to `.tgz` files built from local 
 2. **`npm run fresh:dev`** (in example) - Cleans `node_modules`, reinstalls from tgz files, and starts dev server
 
 This ensures examples always test against the latest local build.
+Run `npm run build:tgz` from the repository root before an example's
+`npm run fresh:dev`; the example installs the locally generated package
+archives, which are not present in a clean checkout.
 `typecheck:examples` applies the same boundary to every TypeScript example: it
 rebuilds development tarballs, removes each example's ignored install state,
 installs from those tarballs, and invokes that example's local TypeScript binary.

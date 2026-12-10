@@ -48,8 +48,10 @@ fi
 
 BASE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 UNAME=$(uname)
-if [[ "$UNAME" == CYGWIN* || "$UNAME" == MINGW* ]]; then
-    # In windows, change base directory from '/c/Users/...' to 'C:/Users/...'
+if command -v cygpath >/dev/null 2>&1; then
+    BASE_DIR="$(cygpath -m "$BASE_DIR")"
+elif [[ "$UNAME" == CYGWIN* || "$UNAME" == MINGW* || "$UNAME" == MSYS* ]]; then
+    # Fallback for environments without cygpath.
     BASE_DIR="${BASE_DIR:1:1}:${BASE_DIR:2}"
     BASE_DIR="${BASE_DIR^}"
     echo "Detected running on Windows, using $BASE_DIR as base directory"
