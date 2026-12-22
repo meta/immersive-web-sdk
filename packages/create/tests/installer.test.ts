@@ -16,6 +16,7 @@ import {
   installDependenciesFromBundle,
   printNextSteps,
 } from '../src/installer.js';
+import { mergePnpmWorkspaceYaml } from '../src/pnpm-workspace.js';
 import type { ResolvedSource } from '../src/source.js';
 
 // Mock cross-spawn before importing installer
@@ -200,6 +201,13 @@ describe('installDependenciesFromBundle', () => {
     expect(
       await fsp.readFile(path.join(tmpDir, 'pnpm-workspace.yaml'), 'utf-8'),
     ).toBe(firstBytes);
+  });
+
+  it('keeps the pnpm linker a project already chose', () => {
+    expect(parse(mergePnpmWorkspaceYaml('', {})).nodeLinker).toBe('hoisted');
+    expect(
+      parse(mergePnpmWorkspaceYaml('nodeLinker: isolated\n', {})).nodeLinker,
+    ).toBe('isolated');
   });
 
   it('leaves non-@iwsdk/* deps untouched', async () => {

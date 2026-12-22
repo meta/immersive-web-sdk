@@ -211,6 +211,8 @@ describe('common starter project files', () => {
     });
     expect(pnpmWorkspace).toEqual({
       packages: ['.'],
+      // pnpm's default layout hides packages the dev server's pages import.
+      nodeLinker: 'hoisted',
       overrides: {
         sharp: '0.35.5',
         three: 'npm:super-three@0.185.0',

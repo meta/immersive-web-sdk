@@ -60,6 +60,19 @@ compare after: older apps often have errors that predate the upgrade. A clean
 build does not show that the app renders, so also look at the running app and
 enter XR when it is an XR app.
 
+## Projects that use pnpm
+
+If the scene editor does not load, or `iwsdk ecs` and `iwsdk xr` commands
+answer `target_unavailable`, check `pnpm-workspace.yaml`. Projects created
+before 1.3.0 need this line:
+
+```yaml
+nodeLinker: hoisted
+```
+
+Add it, delete `node_modules` and run `pnpm install`. New projects already have
+it.
+
 ## Coding-agent guidance
 
 The skills, rules, and `AGENTS.md` block that coding agents read ship inside

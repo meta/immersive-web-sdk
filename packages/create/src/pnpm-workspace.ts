@@ -83,6 +83,11 @@ export function mergePnpmWorkspaceYaml(
   return stringify(
     {
       packages: ['.'],
+      // The dev server's pages import packages that only IWSDK's own packages
+      // depend on (three-viewport-gizmo, @zappar/msdf-generator). pnpm's
+      // default layout hides those from the app, and the editor fails to load.
+      // A linker the project already chose wins (otherConfiguration below).
+      nodeLinker: 'hoisted',
       overrides,
       // pnpm 10 reads these two lists.
       onlyBuiltDependencies: [...ONLY_BUILT_DEPENDENCIES],

@@ -1,5 +1,34 @@
 # @iwsdk/create
 
+## 1.3.0
+
+### Minor Changes
+
+- ba90c3d: New projects can start as an `@iwsdk/blocks` starter.
+  `npx @iwsdk/create@latest <dir> --yes --plan "<request>"` picks the starter that
+  fits the request, and `--starter <id>` names one. Create writes the base, applies
+  the starter and then installs once, so nothing is scaffolded and then replaced.
+  The starter sets the target: a `--target` that disagrees is ignored, with a
+  warning. When `--plan` finds no starter, Create scaffolds the usual starting
+  point from `--target` and the feature flags.
+
+  Both flags also add `@iwsdk/blocks` (the same version as Create) and its
+  `iwsdk-blocks` agent skill. `npm run build` runs `iwsdk-blocks check` first.
+  `--plan` records the request in `iwsdk.plan.json`. Both flags are refused when
+  adding IWSDK to an existing project; Create prints the
+  `npm install -D @iwsdk/blocks` and `npx iwsdk-blocks use <starter>` steps instead.
+
+### Patch Changes
+
+- a22878d: New projects installed with pnpm load the scene editor and the app in the dev
+  server. Create now writes `nodeLinker: hoisted` to `pnpm-workspace.yaml`:
+  pnpm's default layout hid packages the dev server's pages import, so the editor
+  failed to load and every `iwsdk ecs` and `iwsdk xr` command answered
+  `target_unavailable`. For an existing pnpm project, add that line yourself,
+  delete `node_modules` and run `pnpm install`.
+- Updated dependencies [78ea412]
+  - @iwsdk/blocks@1.3.0
+
 ## 1.3.0-rc.0
 
 ### Minor Changes
