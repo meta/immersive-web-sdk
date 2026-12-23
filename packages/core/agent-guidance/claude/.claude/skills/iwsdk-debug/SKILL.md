@@ -1,6 +1,6 @@
 ---
 name: iwsdk-debug
-description: Diagnose and verify real-time IWSDK behavior with bounded ECS pause, query, snapshot, step, and diff loops. Use for physics, animation, collision, interaction, or state bugs that cannot be proven from a screenshot.
+description: Diagnose and verify IWSDK runtime behavior with bounded ECS pause, query, snapshot, step, and diff loops, or with clock advance on agent time. Use for physics, animation, collision, interaction, or state bugs that cannot be proven from a screenshot.
 argument-hint: '(use the current request)'
 ---
 
@@ -8,6 +8,25 @@ argument-hint: '(use the current request)'
 
 Use the current request. The goal is a reproducible observation, the smallest
 supported fix, and one matching replay—not an open-ended trace session.
+
+## On agent time
+
+If the session runs on agent time (`--clock agent`), or the Node runtime is
+available and the bug is about behaviour over time, use agent time instead of
+the pause/step loop below: `ecs pause|step|resume` answer `clock_owns_time`
+there. The same three steps apply, with these tools (details in the
+`iwsdk-agent-time` skill):
+
+- **Failing observation:** send the input, then
+  `npx @iwsdk/cli clock advance 5s --until "<expected state>" --until error --trace "<field> on <entity>" --raw`.
+  Exit 2 with `stop.unmet` shows the expectation never held; exit 5 gives the
+  first error and its frame. For an error, `browser reload`, the same inputs,
+  then `clock advance @<N-1>f` freezes the frame before it for `ecs query`.
+- **Hypothesis:** read state while frozen; `ecs snapshot`/`ecs diff` work
+  between two advances.
+- **Repeat after the fix:** the run keeps its old code until
+  `npx @iwsdk/cli browser reload`; then send the same inputs and the same
+  advance, and compare the exit and the trace.
 
 ## 1. Establish one failing observation
 

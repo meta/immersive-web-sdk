@@ -802,6 +802,7 @@ and Codex:
 | `iwsdk-debug` | Debugging workflows |
 | `iwsdk-physics` | Physics system implementation |
 | `iwsdk-depth-occlusion` | Depth sensing and occlusion for AR |
+| `iwsdk-agent-time` | Agent-controlled time: advance until a condition, per-frame traces, the run's journal |
 
 ---
 

@@ -517,6 +517,9 @@ Note: `_playRequested` is consumed within one frame.
 
 **Test 10.4: Verify Playback State**
 
+On agent time no frame runs between commands: run `npx @iwsdk/cli clock advance 1f` first (also before checking
+10.5), so the AudioSystem consumes the request flag.
+
 ```bash
 npx @iwsdk/cli ecs query --input-json '{"entityIndex":<audio>,"components":["AudioSource"]}' 2>/dev/null
 ```

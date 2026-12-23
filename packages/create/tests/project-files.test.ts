@@ -641,8 +641,9 @@ describe('common starter project files', () => {
     ]) {
       const uiSkill = textFile(files, skillPath);
       expect(uiSkill).toContain(
-        `npx @iwsdk/cli ecs find --input-json '{"namePattern":"^Welcome Panel$"}'`,
+        `npx @iwsdk/cli ui inspect --input-json '{"panel":"hud-panel","selector":"#Btn_Action"}'`,
       );
+      expect(uiSkill).toContain('npx @iwsdk/cli ui placement');
       expect(uiSkill).toContain('npx @iwsdk/cli ui inspect');
       expect(uiSkill).not.toContain(`"withComponents":["PanelDocument"]`);
     }
@@ -740,6 +741,46 @@ describe('common starter project files', () => {
     expect(
       textFile(files, '.claude/skills/iwsdk-pwa-packaging/SKILL.md'),
     ).toContain('iwsdk-metavr-native');
+  });
+
+  it('teaches agent time and routes agent-time sessions to it', async () => {
+    const files = await buildStarterProjectFiles({
+      appName: 'agent-time-app',
+      configuration: getRecommendedConfiguration('vr'),
+      language: 'ts',
+      packageSource: npmSource,
+      templateRoot: TEMPLATE_ROOT,
+    });
+    const skill = textFile(files, '.claude/skills/iwsdk-agent-time/SKILL.md');
+    expect(textFile(files, '.agents/skills/iwsdk-agent-time/SKILL.md')).toBe(
+      skill,
+    );
+    const prose = skill.replace(/\s+/gu, ' ');
+    for (const guidance of [
+      'dev up --ai-mode agent --runtime node --clock agent --raw',
+      '--until "quiet for 500ms"',
+      '--until error',
+      'browser reload',
+      'clock_runtime_lost',
+      'npx @iwsdk/cli clock --help',
+      '`--help-all` is the reference',
+      'clock_owns_time',
+      '`runtime_unavailable`',
+    ]) {
+      expect(prose).toContain(guidance);
+    }
+    const agents = textFile(files, 'AGENTS.md');
+    expect(agents).toContain('`iwsdk-agent-time`');
+    expect(agents).toContain('--clock agent');
+    expect(
+      textFile(files, '.claude/skills/iwsdk-dev/references/iterate.md'),
+    ).toContain('`iwsdk-agent-time`');
+    expect(textFile(files, '.claude/skills/iwsdk-debug/SKILL.md')).toContain(
+      'clock_owns_time',
+    );
+    expect(textFile(files, '.claude/settings.json')).toContain(
+      'Skill(iwsdk-agent-time)',
+    );
   });
 
   it('teaches Meta VR Glasses testing and routes agents to it', async () => {

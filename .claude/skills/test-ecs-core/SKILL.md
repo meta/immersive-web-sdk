@@ -190,7 +190,7 @@ From the ecs_list_components output, verify Transform field defaults:
 **Test 4.1: Pause**
 
 ```bash
-npx @iwsdk/cli ecs pause 2>/dev/null
+npx @iwsdk/cli ecs pause
 ```
 
 Assert: `paused === true`, `systemCount >= 12`
@@ -198,7 +198,7 @@ Assert: `paused === true`, `systemCount >= 12`
 **Test 4.2: Step**
 
 ```bash
-npx @iwsdk/cli ecs step --input-json '{"count":5}' 2>/dev/null
+npx @iwsdk/cli ecs step --input-json '{"count":5}'
 ```
 
 Assert: `framesAdvanced === 5`
@@ -206,7 +206,7 @@ Assert: `framesAdvanced === 5`
 **Test 4.3: Resume**
 
 ```bash
-npx @iwsdk/cli ecs resume 2>/dev/null
+npx @iwsdk/cli ecs resume
 ```
 
 Assert: `paused === false`

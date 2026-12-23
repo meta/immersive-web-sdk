@@ -69,6 +69,8 @@ npx @iwsdk/cli dev up --ai-mode agent \
 ```
 
 Use this mode for unattended automation or deterministic screenshot dimensions.
+Add `--runtime node` to run the app without a browser ([Node Runtime](./node-runtime)); its clock is under the
+agent's control ([Agent Time](./agent-time)).
 
 ## Rendering in Headless Sessions
 
@@ -129,6 +131,8 @@ Playwright at startup; browser commands can launch it lazily.
 - `--headed` / `--headless`
 - `--open` / `--no-open`
 - `--screenshot-width <pixels>` / `--screenshot-height <pixels>`
+- `--runtime chromium|node|auto`: the managed runtime ([Node Runtime](./node-runtime))
+- `--clock agent|realtime`: `--clock agent` is the Node runtime on agent time (the same as `--runtime node`; [Agent Time](./agent-time)); `realtime` is Chromium's
 - `IWSDK_DEV_RENDER_MODE=continuous` (environment): draw every frame in a
   headless session
 

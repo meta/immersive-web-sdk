@@ -215,7 +215,12 @@ behavior from code. Confirm `npx @iwsdk/cli xr status` is active before making p
 controller/hand alignment, or immersive-interaction claims; a flat screenshot
 outside XR cannot prove them. Headless sessions draw only when a tool needs
 pixels; read references/headless-rendering.md before relying on frame rate,
-frame timing, or which frame a screenshot shows.
+frame timing, or which frame a screenshot shows. When the Node runtime is
+available, verify interactions, physics and timed transitions headless on agent
+time (`--runtime node --clock agent`): every input is followed by one
+`clock advance … --until <expected> --until error`, which stops on the exact
+frame and returns the state, a trace and the image. Invoke `iwsdk-agent-time`
+for that loop.
 
 Verify:
 
@@ -261,6 +266,17 @@ Before finishing, inspect the same hero/runtime view a reviewer will see:
   feedback;
 - no unintended starter content, severe clipping, empty space, or back-facing UI
   remains.
+
+Then walk the states the request names, once each:
+
+- press each control once and look: a toggle changes its own state and label
+  (Pause becomes Resume and back), not only the app;
+- a selection lands on the intended kind of object (a planet, not the Sun or a
+  backdrop that is also selectable) and shows what the request asks for;
+- a hit or selected state is visible in a capture taken right after it (see
+  the hit feedback recipe in references/api-reference.md);
+- `ui placement` reports no warnings: text readable, the main score or timer
+  near straight ahead, no clipped labels or content spilling out of a panel.
 
 If the app is correct but the panel is tiny or the scene is too distant, fix
 camera/framing before adding decorative complexity.

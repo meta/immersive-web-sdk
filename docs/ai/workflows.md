@@ -238,6 +238,21 @@ Scene hierarchy is authored in files. For live behavioral state use ECS tools:
 Use `ecs_list_components` before reading or writing component fields, and
 `ecs_list_systems` before toggling a system.
 
+On agent time (`--clock agent`), `ecs_pause`/`ecs_step` answer `clock_owns_time`; use the loop below instead.
+
+## Agent Time
+
+In a Node session started with `--clock agent`, the app is frozen between frames. Each step is one loop:
+
+```text
+1. Read the state: ecs_find_entities, ecs_query_entity, xr_list_targets, clock_status
+2. Send an input (xr_run_sequence, xr_set_gamepad_state, ...): it is queued for the next frame
+3. clock_advance(length="3s", until=["input last done", "error"], trace=["Score.value on 'game'"])
+4. Read exit, stop.fired / stop.unmet, trace start/end, errors and the image, then decide the next input
+```
+
+See [Agent Time](./agent-time) for worked examples and the report.
+
 ## XR Interaction
 
 ```text

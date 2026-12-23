@@ -25,7 +25,13 @@ const DEV_FILES = [
   'references/iterate.md',
   'references/planner.md',
 ] as const;
+/** Starter skills the repository's own .claude/skills keeps an identical copy of, for contributors. */
+const REPOSITORY_SKILL_COPIES = [
+  ...DEV_FILES.map((file) => `iwsdk-dev/${file}`),
+  'iwsdk-agent-time/SKILL.md',
+] as const;
 const PORTABLE_SKILL_NAMES = [
+  'iwsdk-agent-time',
   'iwsdk-build-model',
   'iwsdk-compose-scene',
   'iwsdk-debug',
@@ -112,6 +118,7 @@ describe('@iwsdk/create packed contract', () => {
       'dist/template/scenes/immersive.iwsdk.scene.json',
       'dist/guidance/manifest.json',
       'dist/guidance/files/AGENTS.md',
+      'dist/guidance/files/.agents/skills/iwsdk-agent-time/SKILL.md',
       'dist/guidance/files/.agents/skills/iwsdk-debug/SKILL.md',
       'dist/guidance/files/.agents/skills/iwsdk-dev/SKILL.md',
       'dist/guidance/files/.agents/skills/iwsdk-dev/references/iterate.md',
@@ -123,6 +130,7 @@ describe('@iwsdk/create packed contract', () => {
       'dist/guidance/files/CLAUDE.md',
       'dist/guidance/files/.claude/skills/iwsdk-native-xr-test/SKILL.md',
       'dist/guidance/files/.claude/skills/iwsdk-glasses-test/SKILL.md',
+      'dist/guidance/files/.claude/skills/iwsdk-agent-time/SKILL.md',
       'dist/guidance/files/.claude/rules/scene-json.md',
       'dist/guidance/files/.cursor/rules/scene-json.mdc',
       'dist/guidance/files/.github/instructions/scene-json.instructions.md',
@@ -259,12 +267,12 @@ describe('@iwsdk/create packed contract', () => {
     expect(copilotRule).toContain('applyTo: "public/scenes/**"');
   });
 
-  it.each(DEV_FILES)(
-    'keeps repository and starter development guidance synchronized: %s',
+  it.each(REPOSITORY_SKILL_COPIES)(
+    'keeps repository and starter skill copies synchronized: %s',
     async (relativePath) => {
       const [repositoryCopy, starterCopy] = await Promise.all([
         readFile(
-          path.join(REPO_ROOT, '.claude', 'skills', 'iwsdk-dev', relativePath),
+          path.join(REPO_ROOT, '.claude', 'skills', relativePath),
           'utf8',
         ),
         readFile(
@@ -276,7 +284,6 @@ describe('@iwsdk/create packed contract', () => {
             'claude',
             '.claude',
             'skills',
-            'iwsdk-dev',
             relativePath,
           ),
           'utf8',

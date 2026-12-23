@@ -328,6 +328,53 @@ InputComponent.Thumbrest; // 'thumbrest'
 InputComponent.Menu; // 'menu'
 ```
 
+**Visible hit feedback.** Every hit (a pad struck, a mole whacked, a target popped) needs feedback a person
+sees in a single frame: light the object's own material (emissive) and pop its scale, hold both at full strength
+for at least 150 ms, then let them decay over about 0.25 s. A flash that starts decaying at once, or only shifts
+the colour a little, is gone or invisible in a capture. Clone the material once per object so only the one hit
+lights up.
+
+```typescript
+import {
+  createComponent,
+  Types,
+  type Mesh,
+  type MeshStandardMaterial,
+} from '@iwsdk/core';
+
+// Seconds since the last hit; -1 = idle.
+export const HitFlash = createComponent('HitFlash', {
+  age: { type: Types.Float32, default: -1 },
+});
+const HOLD = 0.15; // full strength this long (≥ 150 ms)
+const DECAY = 0.25; // then fade out over this long
+
+// init(), once per object (entity has HitFlash):
+const mesh = entity.object3D as Mesh;
+mesh.material = (mesh.material as MeshStandardMaterial).clone();
+
+// On a hit:
+entity.setValue(HitFlash, 'age', 0);
+
+// update(delta), query { required: [HitFlash] }:
+for (const e of this.queries.flashing.entities) {
+  const age = e.getValue(HitFlash, 'age')!;
+  if (age < 0) continue;
+  const next = age + delta;
+  const k = next < HOLD ? 1 : Math.max(0, 1 - (next - HOLD) / DECAY);
+  const material = (e.object3D as Mesh).material as MeshStandardMaterial;
+  material.emissive.setHex(0xffd27a);
+  material.emissiveIntensity = 3 * k; // strong enough to read against the lit base colour
+  e.object3D!.scale.setScalar(1 + 0.15 * k); // base scale 1; otherwise multiply the object's own scale
+  e.setValue(HitFlash, 'age', k > 0 ? next : -1);
+}
+```
+
+Verify it with a capture right after the hit, not a value alone: on agent time, send the hit input, run
+`npx @iwsdk/cli clock advance 2f`, then `npx @iwsdk/cli browser screenshot --output-file artifacts/hit.png`. The hit
+object must be visibly brighter and larger than its neighbours in that image (2 frames are well inside the 150 ms
+hold).
+
 ### 9. Player/XROrigin Access (Critical)
 
 ```typescript
@@ -408,6 +455,84 @@ DistanceModel.Linear; // Linear falloff
 DistanceModel.Inverse; // Inverse falloff
 DistanceModel.Exponential; // Exponential falloff
 ```
+
+**Synthesized sound: a one-shot pad and a loop with a tempo.** For drums, beeps and hit sounds without audio
+files, fill an `AudioBuffer` once and start a new `AudioBufferSourceNode` for every hit (sources are one-use, so
+repeated hits overlap). Build the sound from samples you write, not an `OscillatorNode`: the Node runtime's Web Audio
+covers buffer sources and gain, not oscillators. Make the context on the first user input (browsers start audio only after a gesture).
+
+```typescript
+let ctx: AudioContext | undefined; // new AudioContext() on the first select/press, then ctx.resume()
+
+/** A struck pad: a tone plus a short noise burst, with a fast decay. Build each pad's buffer once. */
+function padSound(
+  ctx: AudioContext,
+  frequency: number,
+  seconds = 0.4,
+): AudioBuffer {
+  const rate = ctx.sampleRate;
+  const buffer = ctx.createBuffer(1, Math.floor(rate * seconds), rate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate;
+    const tone = Math.sin(2 * Math.PI * frequency * t) * Math.exp(-t * 10);
+    const noise = (Math.random() * 2 - 1) * Math.exp(-t * 40);
+    data[i] = 0.7 * tone + 0.3 * noise;
+  }
+  return buffer;
+}
+
+/** One hit: a fresh source each time, started now or at an audio-clock time. */
+function playOneShot(
+  ctx: AudioContext,
+  buffer: AudioBuffer,
+  when = ctx.currentTime,
+  volume = 0.8,
+): void {
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  const gain = ctx.createGain();
+  gain.gain.value = volume;
+  source.connect(gain).connect(ctx.destination);
+  source.start(when);
+}
+
+// A loop with a tempo: in update(), schedule each step slightly ahead on the audio clock. ctx.currentTime
+// follows the app's clock (on agent time too), so the beat stays in time; no setInterval.
+const bpm = 100;
+const stepsPerBeat = 2; // eighth notes
+const pattern: Array<AudioBuffer | null> = [
+  kick,
+  null,
+  snare,
+  null,
+  kick,
+  kick,
+  snare,
+  null,
+];
+let nextStepTime = 0;
+let step = 0;
+// update():
+if (ctx && looping) {
+  const stepSeconds = 60 / bpm / stepsPerBeat;
+  // The first step, or the first after a pause: start from now, not from the steps that were missed.
+  if (nextStepTime < ctx.currentTime) nextStepTime = ctx.currentTime + 0.05;
+  while (nextStepTime < ctx.currentTime + 0.1) {
+    const buffer = pattern[step % pattern.length];
+    if (buffer) playOneShot(ctx, buffer, nextStepTime);
+    nextStepTime += stepSeconds;
+    step += 1;
+  }
+}
+```
+
+A sound file instead: `AudioSource` with `playbackMode: PlaybackMode.Overlap` and `AudioUtils.play(entity)` per hit.
+
+Verify on agent time in the Node runtime: after the input that should sound, run
+`npx @iwsdk/cli clock advance 1s --until "audio started" --until error`; it stops at the frame the source starts,
+and the report's `data.audio` lists each start (`frame`, `node`, `contextTime`). For the loop, advance 2 s and count
+the `data.audio` entries against the tempo (here 100 bpm × 2 steps a beat, 5 of 8 steps filled: about 2 a second).
 
 ### 11. Physics System
 

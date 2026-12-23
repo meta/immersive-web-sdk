@@ -68,6 +68,36 @@ managed editor are host-only. Rediscover after reload to get the new generation.
   a GPU) for everything else: autonomous or background work, CI, a remote host
   or no display.
 
+Agent sessions can run the app without a browser: `--ai-mode agent --runtime
+node` (or `--runtime auto`, which picks it on GPU-less Linux hosts when
+`@iwer/native-node` is installed). Every runtime command (`xr`, `ecs`,
+`scene runtime-hierarchy`/`transform`/`render-stats`, `browser
+screenshot`/`filmstrip`/`snapshot`/`interact`/`profile`/`logs`/`reload`) works
+the same; `dev status` shows `browser.runtime`. There is no HTML layout, so
+snapshot elements have no bounds and input goes to canvas points, and scene
+editor commands answer `editor_unavailable` (`ui assets` still works): restart
+with `--runtime chromium` for editor work. The Node runtime loads only from
+the dev server; for a file or API on another website, see "Other websites" in
+the `iwsdk-agent-time` skill.
+
+**Agent time.** Add `--clock agent` to a Node session
+(`npx @iwsdk/cli dev up --ai-mode agent --runtime node --clock agent --raw`)
+and the app freezes between frames: only
+`npx @iwsdk/cli clock advance <length> --until <condition>` moves time, and it
+stops on the exact frame the condition holds, faster than real time. Runs
+repeat exactly on the same commands. Use it to verify interactions, throws,
+animations and timed flows headless, and to find the frame where something
+breaks. Stay on real
+time for frame times and profiling, load-timing races, listening to sound, the
+editor, or a watching user. The loop is: read state,
+send one input, `clock advance 3s --until "<expected>" --until error --raw`,
+then read the exit code (0 as asked, 1 didn't run, 2 nothing held in time, 3
+stopped early, 4 stalled or crashed, 5 app error), the report and the image.
+Invoke the `iwsdk-agent-time` skill before the first advance; recipes are in
+`npx @iwsdk/cli clock --help-all`. Run the CLI from the app's root
+(`cd <app> && npx @iwsdk/cli …`): elsewhere npx fetches the published CLI and
+finds no app.
+
 If the request does not say and the user is there, ask once whether they want to
 watch in a browser window or let you work headless; if nobody can answer, use
 agent. That one question is allowed even where a playbook avoids pausing; put it
@@ -227,6 +257,8 @@ UI authoring, physics, depth occlusion, grab and ray interaction testing, and
 debugging (including ECS frame-stepping, in `iwsdk-debug`) have their own
 project skills. Use them only when the selected `iwsdk-dev` playbook calls for
 the matching specialty.
+Invoke `iwsdk-agent-time` whenever the session runs on agent time
+(`--clock agent`), or you are about to start one.
 Invoke `iwsdk-upgrade` whenever the user asks to upgrade or bump IWSDK.
 Two device-testing skills are invoked directly: `iwsdk-native-xr-test` whenever
 you will drive the app on a connected Quest yourself (automate, script-test, or

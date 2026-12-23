@@ -24,7 +24,14 @@ const SKILLS_DIR = path.join(ROOT, '.claude', 'skills');
 const INSPECT_CWD = path.join(ROOT, 'examples', 'poke');
 const CLI_ENTRYPOINT = path.join(ROOT, 'packages', 'cli', 'bin', 'iwsdk.js');
 
-const RUNTIME_DOMAINS = new Set(['xr', 'browser', 'scene', 'ecs', 'ui']);
+const RUNTIME_DOMAINS = new Set([
+  'xr',
+  'browser',
+  'scene',
+  'ecs',
+  'ui',
+  'clock',
+]);
 const NON_TOOL_SUBCOMMANDS = new Set([
   'mcp inspect',
   'mcp stdio',
@@ -79,6 +86,7 @@ function listSkillFiles() {
       .map((entry) => path.join(SKILLS_DIR, entry.name, 'SKILL.md')),
     // Agent guidance that teaches runtime CLI invocations.
     path.join(SKILLS_DIR, 'iwsdk-dev', 'references', 'headless-rendering.md'),
+    path.join(SKILLS_DIR, 'iwsdk-agent-time', 'SKILL.md'),
   ];
 }
 
@@ -132,6 +140,9 @@ function main() {
         }
         continue;
       }
+
+      // A bare domain (`npx @iwsdk/cli clock --help`) lists that domain's actions.
+      if (subcommand === domain) continue;
 
       if (!cliPaths.has(subcommand)) {
         failures.push({

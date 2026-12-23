@@ -5,6 +5,7 @@
       "mcp__iwsdk-runtime__*",
       "mcp__iwsdk-reference__*",
       "mcp__metavr__*",
+      "Skill(iwsdk-agent-time)",
       "Skill(iwsdk-build-model)",
       "Skill(iwsdk-compose-scene)",
       "Skill(iwsdk-debug)",

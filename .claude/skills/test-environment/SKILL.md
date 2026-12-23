@@ -159,7 +159,7 @@ npx @iwsdk/cli ecs components 2>/dev/null
 ```
 
 Assert these components exist with correct schemas. `ecs components` reports
-each field's `type` and `default` only:
+each field's `type` and `default`, plus `min`/`max`/`enum` where the field has them:
 
 | Component      | Key Fields                                                                                                                                                                                                      |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -168,14 +168,12 @@ each field's `type` and `default` only:
 | `IBLGradient`  | `sky` (Color), `equator` (Color), `ground` (Color), `intensity` (Float32), `_needsUpdate` (Boolean)                                                                                                             |
 | `IBLTexture`   | `src` (FilePath, default: "room"), `intensity` (Float32), `rotation` (Vec3), `_needsUpdate` (Boolean)                                                                                                           |
 
-**Test 3.2: Field Limits in the Scene Capabilities**
+**Test 3.2: Field Limits**
 
-```bash
-npx @iwsdk/cli scene capabilities --input-json '{"full":true}' 2>/dev/null
-```
-
-Find each component in `result.componentSchemas` by `id` and read its
-`fields`. Assert:
+Read the limits from the `ecs components` answer of Test 3.1 (each field's
+`min`/`max`). With the scene editor available, `npx @iwsdk/cli scene capabilities
+--input-json '{"full":true}'` lists the same limits under `result.componentSchemas`
+(the Node-only preview CLI has no `scene capabilities`). Assert:
 
 - `DomeGradient.intensity.min` is `0`
 - `DomeGradient.elevationDeg` has `min: -90`, `max: 90`

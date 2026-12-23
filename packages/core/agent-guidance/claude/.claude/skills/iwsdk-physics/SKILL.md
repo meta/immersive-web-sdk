@@ -71,6 +71,12 @@ npx @iwsdk/cli ecs diff --input-json '{"from":"before","to":"after"}'
 npx @iwsdk/cli ecs resume --input-json '{}'
 ```
 
+On agent time (`--clock agent`) the `ecs pause|step|resume` calls answer
+`clock_owns_time`. Advance instead, with the body's height traced:
+`npx @iwsdk/cli clock advance 10s --until "speed 'ball' < 0.01 for 300ms" --until error --trace "Object3D.worldPosition[1] on 'ball'" --raw`,
+then read `trace[0]` (`start`, `min`, `end`). The `iwsdk-agent-time` skill has
+the loop, and `npx @iwsdk/cli clock --help-all` a grab-and-throw recipe.
+
 If a gravity body has already settled by the time the bridge is ready, its
 resting transform plus a zero-motion stepped diff is valid collision evidence.
 Do not teleport the body solely to recreate the fall.
@@ -103,3 +109,91 @@ authored render cover deliberate framing.
 Make at most one focused correction, then replay the same observation. Stop
 when the requested bodies, collisions, and final state are evidenced. Resume
 ECS time and leave the app in a stable state.
+
+## Throw or roll (controller)
+
+A dynamic physics body with a grabbable is held kinematically and released with
+the hand's velocity, so a throw is a real grab, a swing, and a release in the
+last frame of the swing. Do not fake it with `ecs set-component` (there is no
+persistent `PhysicsManipulation`; it is a one-shot the app adds itself).
+
+```bash
+npx @iwsdk/cli xr enter && npx @iwsdk/cli clock advance 2s --until "xr presenting"
+npx @iwsdk/cli xr set-transform --input-json '{"device":"controller-right","position":"ball"}'
+npx @iwsdk/cli clock advance 1f
+npx @iwsdk/cli xr set-gamepad-state --input-json '{"device":"controller-right","buttons":[{"index":1,"value":1}]}'
+npx @iwsdk/cli clock advance 1s --until "enters Grabbed on 'ball'" --until error
+npx @iwsdk/cli xr get-transform --input-json '{"device":"controller-right"}'   # the grab pose P (rig metres)
+# swing from P toward where it should go and release (button 1 = squeeze) in the last frame:
+# target = P + (0, 0.1, -0.5) throws forward and slightly up; P + (0, -0.2, -0.6) rolls low (bowling).
+npx @iwsdk/cli xr animate-to --input-json '{"device":"controller-right","position":{"x":<Px>,"y":<Py+0.1>,"z":<Pz-0.5>},"duration":0.2,"buttons":[{"index":1,"value":0}]}'
+npx @iwsdk/cli clock advance 6s --until "speed 'ball' < 0.05 for 500ms" --until error --trace "Object3D.worldPosition[2] on 'ball'"
+```
+
+Always compute the swing from the pose `get-transform` returned: a fixed position can lie behind the grab
+point and throw backwards. -Z is forward for an unturned player. Read the trace
+(`start`, `end`, `min`) for the distance travelled; then check what it hit
+(`ecs query` on the pins, or `--trace` a pin). DistanceGrabbable uses the
+trigger (button 0) instead of the squeeze. If the app respawns the ball, stop
+on the landing (`--until "Object3D.worldPosition[1] < 0.3 on 'ball'"`).
+
+## Score a frame (bowling, knock-downs)
+
+Score a roll once, after the physics has settled, not on a phase change: count when the ball has stopped (or a few
+seconds after release), from each pin's own pose. A pin is down when it is tilted (its up vector more than 30° from
+vertical) or has left its spot (moved more than its radius from home). Never test its origin height: a pin's origin
+is at its base, so a standing pin is already "low". Mark each pin you count, so a second roll does not count it again.
+
+```ts
+import { createSystem, Grabbed, Quaternion, Vector3 } from '@iwsdk/core';
+
+export class FrameSystem extends createSystem({
+  held: { required: [Ball, Grabbed] },
+  balls: { required: [Ball] },
+  pins: { required: [Pin] },
+  game: { required: [Game] },
+}) {
+  // Pin: { home: Types.Vec3, counted: Types.Boolean }. Racking a pin sets `home` and clears `counted`.
+  private q = new Quaternion();
+  private up = new Vector3();
+  private p = new Vector3();
+  private last = new Vector3();
+  private since = -1; // seconds since release, -1 while not rolling
+  private still = 0;
+
+  init(): void {
+    this.queries.held.subscribe('disqualify', () => (this.since = 0)); // released: the roll starts
+  }
+
+  update(delta: number): void {
+    if (this.since < 0) return;
+    this.since += delta;
+    const ball = this.queries.balls.entities.values().next().value!;
+    ball.object3D!.getWorldPosition(this.p);
+    this.still = this.p.distanceTo(this.last) / delta < 0.05 ? this.still + delta : 0;
+    this.last.copy(this.p);
+    if (this.still < 0.5 && this.since < 6) return; // still rolling
+    let down = 0;
+    for (const pin of this.queries.pins.entities) {
+      if (pin.getValue(Pin, 'counted')) continue; // fell in an earlier roll
+      pin.object3D!.getWorldQuaternion(this.q);
+      this.up.set(0, 1, 0).applyQuaternion(this.q);
+      pin.object3D!.getWorldPosition(this.p);
+      const home = pin.getVectorView(Pin, 'home'); // its spot when racked
+      const moved = Math.hypot(this.p.x - home[0], this.p.z - home[2]);
+      if (this.up.y < Math.cos(Math.PI / 6) || moved > 0.06) {
+        pin.setValue(Pin, 'counted', true); // tipped > 30°, or knocked off its spot
+        down++;
+      }
+    }
+    const game = this.queries.game.entities.values().next().value!;
+    game.setValue(Game, 'score', game.getValue(Game, 'score')! + down);
+    game.setValue(Game, 'scored', true);
+    this.since = -1;
+  }
+}
+```
+
+Put the pins within reach of an ordinary roll (4-6 m down the lane): the scripted throw above releases at about
+3 m/s. Verify with the throw, then
+`clock advance 10s --until "becomes Game.scored == true on 'Game'" --until error --trace "Game.score on 'Game'"`.

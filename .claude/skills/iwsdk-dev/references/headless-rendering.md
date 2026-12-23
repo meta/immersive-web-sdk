@@ -4,6 +4,12 @@ Read this when the managed session is headless (`--ai-mode agent` or
 `--headless`), the host has no GPU, or a result depends on frame rate, frame
 timing, or which frame a screenshot shows.
 
+On agent time (`--clock agent`, Node runtime) the app is frozen between
+frames and only `clock advance` moves time: `ecs pause|resume|step`,
+`browser filmstrip` and `browser profile` answer `clock_owns_time`, and
+`clock advance --capture every:<N>` replaces the filmstrip. Use the
+`iwsdk-agent-time` skill there; this file covers real-time headless sessions.
+
 ## What headless sessions do
 
 A headless managed session renders **on demand**. Every ECS system, input,

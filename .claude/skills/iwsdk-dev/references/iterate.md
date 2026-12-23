@@ -92,6 +92,9 @@ the output bounded. The existing scaffold rules are already in context:
    `--ai-mode collaborate` when the user is watching. Headless sessions draw
    only when a tool needs pixels; read references/headless-rendering.md before
    relying on frame rate, frame timing, or which frame a screenshot shows.
+   When the Node runtime is available, a headless check of an interaction,
+   throw, animation or timed flow is best done on agent time
+   (`--runtime node --clock agent`); invoke `iwsdk-agent-time` for that loop.
 6. Exercise the changed path with real user input and query only the named state
    needed to prove it. Direct ECS mutation may prepare/reset a scenario but is
    not interaction proof. If the state you need to prepare lives in a plain
@@ -115,6 +118,13 @@ npx @iwsdk/cli ecs query --input-json '{"entityIndex":1,"components":["Requested
 npx @iwsdk/cli browser screenshot --input-json '{}' --output-file artifacts/final.png
 npx @iwsdk/cli scene render-file --input-json '{"path":"public/scenes/main.iwsdk.scene.json","viewId":"hero","width":800,"height":800}' --output-file artifacts/hero.png
 ```
+
+On agent time (`--clock agent`) the app is frozen: these inputs are queued and
+take effect only when time moves. After each input, run one
+`npx @iwsdk/cli clock advance 3s --until "<expected state>" --until error --raw`
+and read its exit code, report and image, as `iwsdk-agent-time` describes. Its
+`--trace` replaces sampling a value twice, and its image replaces a separate
+screenshot.
 
 After `dev up`, target at most 32 Bash calls for all interaction and visual
 verification. Batch each look-at, input, and state query into one shell call.
@@ -233,6 +243,12 @@ inside the frame; a visible gap separates it from existing primary UI and
 objects; important copy and controls remain readable at preview size; and text
 has strong contrast against its actual rendered surface. Batch one correction
 for all failures, then take the second and final preview.
+
+When the change adds or alters controls or interactions, also press each
+control once and look: a toggle changes its own state and label (Pause becomes
+Resume and back), a selection lands on the intended kind of object, and a hit
+or selected state is visible in a capture taken right after it. Fold any miss
+into the same single correction.
 
 Keep primary added UI away from fragile frame edges unless the established
 composition reserves a stable edge region. XR captures may use a square or

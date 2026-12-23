@@ -49,6 +49,11 @@ JSON representation.
 
 ## Author the complete first pass
 
+`references/panel-recipe.md` is a complete panel (UIKitML, asset entry, scene
+node, system wiring), the placement rule below, and the supported UIKitML style
+properties (no `flex` shorthand: use `flex-grow`). Start from it instead of
+reading starter files or package sources.
+
 - UIKit numeric dimensions are centimeters (`100` is one meter).
 - Use stable `id` attributes for every element code must address.
 - Prefer supported explicit properties over CSS shorthand.
@@ -81,6 +86,25 @@ The default XR player and an authored non-XR `hero` camera can be on opposite
 sides of a single-sided panel. Preserve the transform required by the requested
 player viewpoint; if an authored evidence camera sees the back face, move or aim
 that camera instead of rotating the product UI away from the player.
+
+Place panels people can read and that stay out of the way:
+
+- **Size:** a UIKit px is 1 cm at scale 1, so use scale ≈ 0.1 × distance (m)
+  with body text ≥ 28 px and headings ≥ 36 px (text at least 1.4° tall).
+- **Distance and position:** 0.8-2 m away, off the interaction axis on the side
+  of the hand that does not act, 25-35° off centre, angled to face the player.
+  Never over the play area or between the player and what they aim at.
+- **Main readout:** a score or timer the player checks while playing is at
+  least 1.5° tall (≥ 32 px at scale 0.1 × distance) and within 20° of straight
+  ahead: 15-20° off centre, just above or beside the play area.
+- **Fit:** every label and row fits its box and the panel; give containers room
+  (or no fixed width/height), shorten labels, or let rows wrap (`flex-wrap: wrap`).
+- **Front view:** inside about ±45° left/right and ±40° up/down of straight
+  ahead from the XR start pose (head at `[0, 1.6, 0]` looking down -Z).
+
+`npx @iwsdk/cli ui placement` measures every panel against these rules (text
+angle, main readout angle, content that overflows or is clipped, front view,
+facing, what it hides) and prints warnings with the fix.
 
 When adding UI to an established composition, preserve existing primary UI and
 objects. Start from the app's scale and spacing. In the stock scaffold, use
@@ -219,12 +243,12 @@ session, start a second browser, or build a custom UIKit renderer.
    exercising each required control through real pointer or XR input:
 
    ```bash
-   npx @iwsdk/cli ecs find --input-json '{"namePattern":"^Welcome Panel$"}'
-   npx @iwsdk/cli ui inspect --input-json '{"entityIndex":12,"selector":"#Btn_Action"}'
+   npx @iwsdk/cli ui inspect --input-json '{"panel":"hud-panel","selector":"#Btn_Action"}'
+   npx @iwsdk/cli ui placement
    ```
 
-   Replace the example pattern with the panel's authored scene/entity name, and
-   reuse the returned entity index rather than hard-coding the example value.
+   `panel` takes the scene node id or the entity name (`xr press-ui` too); an
+   unknown name lists the panels. `ui placement` must print no warnings.
 
 5. Capture one final runtime preview from the intended viewpoint. Reuse a
    required completion-state capture when it already provides that evidence.
@@ -238,7 +262,7 @@ npx @iwsdk/cli xr look-at --input-json '{"device":"controller-right","target":{"
 npx @iwsdk/cli xr select --input-json '{"device":"controller-right","duration":0.2}'
 npx @iwsdk/cli ecs find --input-json '{"withComponents":["ComponentName"]}'
 npx @iwsdk/cli ecs query --input-json '{"entityIndex":12}'
-npx @iwsdk/cli ui inspect --input-json '{"entityIndex":12,"selector":"#Btn_Action"}'
+npx @iwsdk/cli ui inspect --input-json '{"panel":"hud-panel","selector":"#Btn_Action"}'
 npx @iwsdk/cli browser logs --input-json '{"count":30}'
 npx @iwsdk/cli browser reload --input-json '{}'
 ```

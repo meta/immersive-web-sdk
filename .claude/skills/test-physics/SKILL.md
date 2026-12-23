@@ -129,44 +129,46 @@ Assert:
 
 **Test 1.2: Deterministic Gravity Test**
 
-Reset the sphere position, then use pause/step to observe fall:
+Observe the sphere fall from its spawn height after a fresh page load. Do not write its `Transform` to lift it:
+a dynamic body's pose belongs to Havok, so the next physics step copies the engine pose back and the "fall" you
+would measure is that snap, not gravity.
 
 ```bash
-npx @iwsdk/cli ecs pause 2>/dev/null
+npx @iwsdk/cli browser reload 2>/dev/null
 ```
 
-```bash
-npx @iwsdk/cli ecs set-component --input-json '{"entityIndex":<sphere>,"componentId":"Transform","field":"position","value":"[0, 3, -1.5]"}' 2>/dev/null
-```
+Then measure the first 50 frames, in one of two ways depending on the clock.
+
+**Agent time** (the Node runtime; `ecs pause` answers `clock_owns_time`): one advance with the height traced.
 
 ```bash
+npx @iwsdk/cli clock advance 50f --trace "Object3D.worldPosition[1] on 'Dynamic Sphere'" --raw
+```
+
+Read `trace[0].start.value`, `trace[0].min.value` and `trace[0].firstChange`.
+
+**Real time** (a browser): pause, snapshot, step, snapshot, diff.
+
+```bash
+npx @iwsdk/cli ecs pause
 npx @iwsdk/cli ecs snapshot --input-json '{"label":"before-fall"}' 2>/dev/null
-```
-
-```bash
-npx @iwsdk/cli ecs step --input-json '{"count":50}' 2>/dev/null
-```
-
-If that command times out as a whole, run it as 10 calls with `{"count":5}` (or
-pass a larger `--timeout`); the result is the same. A per-step timeout instead
-means the app's loop is not running; check `browser logs`.
-
-```bash
+npx @iwsdk/cli ecs step --input-json '{"count":50}'
 npx @iwsdk/cli ecs snapshot --input-json '{"label":"after-fall"}' 2>/dev/null
+npx @iwsdk/cli ecs diff --input-json '{"from":"before-fall","to":"after-fall"}' 2>/dev/null
+npx @iwsdk/cli ecs resume
 ```
 
-```bash
-npx @iwsdk/cli ecs diff --input-json '{"from":"before-fall","to":"after-fall"}' 2>/dev/null
-```
+If `ecs step` times out as a whole, run it as 10 calls with `{"count":5}` (or pass a larger `--timeout`); the
+result is the same. A per-step timeout instead means the app's loop is not running; check `browser logs`.
 
 Assert:
 
-- Sphere's `Transform.position[1]` (Y) decreased from `3.0`
-- Only the dynamic sphere entity changed significantly
-
-```bash
-npx @iwsdk/cli ecs resume 2>/dev/null
-```
+- The sphere's height decreased by more than 0.3 m from its spawn height (the trace's `start` vs `min`, or diff
+  `Transform.position[1]`), and it moved within the first frames (`firstChange.frame` is early): gravity acted.
+  Don't compare the rate with free fall (9.81 m/s²): the scene gives the sphere linear damping 2 (which caps its
+  speed near 5 m/s and keeps lowering its acceleration) and a small downward spawn force, so any steady downward
+  motion of more than 0.3 m passes.
+- Only the dynamic bodies changed significantly (real time: the diff).
 
 ---
 

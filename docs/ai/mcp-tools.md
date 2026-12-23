@@ -286,7 +286,7 @@ snapshot after a reload or when an interaction reports a stale ref.
 
 ### `browser_interact`
 
-Run a bounded batch of one to ten Playwright actions against the current application.
+Run a bounded batch of one to ten trusted input actions against the current application.
 Prefer snapshot refs. Semantic locators can identify an element by `testId`, `role`
 and optional `name`, or exact `text`. Page coordinates are available for 2D input;
 add `canvasRef` to make coordinates relative to a canvas.
@@ -357,7 +357,8 @@ diagnostics, not measurements for a target headset: results report
 
 `interaction` mode includes event-timing observations alongside frame timing;
 `rendering` mode omits event timing and concentrates on frame/long-task behavior;
-`trace` mode adds a bounded Playwright trace artifact to the interaction-oriented
+`trace` mode adds a bounded trace artifact (a Playwright trace on Chromium, a V8 CPU
+profile on the Node runtime) to the interaction-oriented
 measurements. The result's `summary.collection` fields state which collectors ran.
 Long tasks and event timings count only work that starts after the profile does.
 
@@ -416,7 +417,8 @@ media element that autoplays a `srcObject` stream. The result is
 `{ "muted": <boolean> }`. The equivalent CLI command is
 `iwsdk browser set-muted --muted <true|false>`.
 
-These eight host-browser tools operate through IWSDK's Playwright owner. All but
+These eight host-browser tools operate through IWSDK's managed runtime owner (Playwright on
+Chromium, the runtime host on the Node runtime). All but
 `browser_filmstrip`, which steps the ECS, remain available for browser-first
 applications without an IWER runtime bridge. XR, ECS, and
 other runtime-dispatched tools still require their corresponding in-page bridge.
@@ -568,6 +570,18 @@ set to `true`, so include it in the same call.
 `ecs_snapshot` retains two labels by default. Pass `capacity` from 2 through 20
 to configure a larger rolling window for the current runtime. Its result lists
 the active capacity, stored labels, and any label evicted by that capture.
+
+## Agent Time
+
+- `clock_status`, `clock_advance`, `clock_cancel`
+
+These work only in Node sessions started with `--clock agent` (`iwsdk dev up --ai-mode agent --runtime node --clock
+agent`); every other session answers `clock_needs_agent_time`. The app is frozen between frames, and
+`clock_advance` runs it for some app time or until a condition holds, then returns a report with an `exit` code
+(0-5) and the last frame as an image file. While an advance runs, other tools answer `clock_busy` (except
+`clock_status` and `clock_cancel`), and tools that would wait for time (`ecs_pause`, `ecs_resume`, `ecs_step`,
+`browser_filmstrip`, `browser_profile`) answer `clock_owns_time`. See [Agent Time](./agent-time) for the workflow and
+`iwsdk clock --help-all` for the grammar and every report field.
 
 ## Review Evidence
 

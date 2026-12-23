@@ -55,6 +55,26 @@ requested object destination as `target` and `moveToDistance: d`; this preserves
 the ray distance while moving its endpoint to the destination. Query the object
 before release to confirm the move, then release and query again.
 
+## Draw with one hand while the other points at UI
+
+`Hovered` on a panel says a ray is on it, not which one: an app that stops drawing whenever any panel is hovered
+blocks the right hand while the left points at the palette. Gate each hand on its own ray:
+
+```ts
+update(): void {
+  const right = this.input.xr.gamepads.right;
+  // What the drawing hand's ray is on (undefined: nothing interactable). Only this hand blocks its own strokes.
+  const rightOnUi = this.input.xr.multiPointers.right.getRayIntersection() !== undefined;
+  if (right?.getButtonDown(InputComponent.Trigger) && !rightOnUi) this.startStroke();
+  if (right?.getButtonPressed(InputComponent.Trigger) && this.drawing) this.addPoint();
+  if (right?.getButtonUp(InputComponent.Trigger)) this.endStroke();
+}
+```
+
+Put the palette on the left (off the drawing axis, ~30° left, 0.6-0.9 m), never where the right ray draws.
+Verify: aim the left controller at a swatch (`xr press-ui` with `"device":"controller-left"`) while the right
+trigger is held, then advance and check a stroke grew (`ecs find` / a traced point count).
+
 ## Evidence and stopping
 
 For a task with both a click and a distance grab, locate/aim/click/query the first

@@ -73,6 +73,11 @@ it renders on demand (see [Modes](./modes#rendering-in-headless-sessions)).
 
 See [Modes](./modes) for the full deep dive.
 
+Headless agent sessions can also run the app without a browser, on the [Node runtime](./node-runtime). Started with
+`--clock agent`, the app runs on [agent time](./agent-time): it stops between frames, and the agent moves time with
+`iwsdk clock advance <length> --until <condition>`. That makes every run repeatable, so an agent can stop on the exact
+frame something happens and read values per frame.
+
 ## What Can the Agent Do?
 
 The `iwsdk-runtime` MCP server exposes tools across several categories:
@@ -83,6 +88,7 @@ The `iwsdk-runtime` MCP server exposes tools across several categories:
 - **Browser** — Snapshot and interact with the current app, take screenshots, profile host-browser behavior, read structured diagnostics, and reload the app
 - **Scene** — Inspect the Three.js scene hierarchy and object transforms
 - **ECS** — Pause/step the simulation, query entities, diff state snapshots
+- **Clock** — On agent time, advance until a condition holds, trace values per frame ([Agent Time](./agent-time))
 
 See [MCP Tools Reference](./mcp-tools) for the complete list.
 
@@ -92,3 +98,5 @@ See [MCP Tools Reference](./mcp-tools) for the complete list.
 - [Modes](./modes) — Understand collaborate and agent modes
 - [MCP Tools Reference](./mcp-tools) — The canonical runtime tool surface
 - [Workflows](./workflows) — Practical agent workflow patterns
+- [Node Runtime](./node-runtime) — Run headless sessions without a browser
+- [Agent Time](./agent-time) — Let the agent control the app's clock

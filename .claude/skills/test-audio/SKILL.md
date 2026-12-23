@@ -137,7 +137,19 @@ npx @iwsdk/cli ecs query --input-json '{"entityIndex":<audio>,"components":["Aud
 
 **Test 2.2: Play with Loop for Observable State**
 
-Set `loop: true` first, then request play:
+2.1 leaves the sound playing, so stop it first; otherwise `_isPlaying` is already
+`true` and this test cannot fail:
+
+```bash
+npx @iwsdk/cli ecs set-component --input-json '{"entityIndex":<audio>,"componentId":"AudioSource","field":"_stopRequested","value":true}' 2>/dev/null
+```
+
+```bash
+sleep 1
+```
+
+Query and assert `_isPlaying` = `false` before going on. Then set `loop: true`
+and request play:
 
 ```bash
 npx @iwsdk/cli ecs set-component --input-json '{"entityIndex":<audio>,"componentId":"AudioSource","field":"loop","value":true}' 2>/dev/null
@@ -147,13 +159,20 @@ npx @iwsdk/cli ecs set-component --input-json '{"entityIndex":<audio>,"component
 npx @iwsdk/cli ecs set-component --input-json '{"entityIndex":<audio>,"componentId":"AudioSource","field":"_playRequested","value":true}' 2>/dev/null
 ```
 
+Wait longer than the clip (a non-looping play has ended by then):
+
+```bash
+sleep 5
+```
+
 Then query:
 
 ```bash
 npx @iwsdk/cli ecs query --input-json '{"entityIndex":<audio>,"components":["AudioSource"]}' 2>/dev/null
 ```
 
-Assert: `_isPlaying` = `true` (looping sound keeps playing).
+Assert: `_isPlaying` = `true` (it went from `false` to `true`, and the looping
+sound is still playing after the clip's length).
 
 ---
 
@@ -251,7 +270,7 @@ Only give up after one retry attempt per suite. If the same suite fails twice, m
 
 ### Request flags are one-shot
 
-`_playRequested`, `_pauseRequested`, and `_stopRequested` are consumed by the AudioSystem within one frame. The `npx @iwsdk/cli ecs set-component` response may already show `newValue: false`.
+`_playRequested`, `_pauseRequested`, and `_stopRequested` are consumed by the AudioSystem within one frame. In real time the `npx @iwsdk/cli ecs set-component` response may already show `newValue: false`. On agent time no frame runs between commands: the flag stays `true` until you run `npx @iwsdk/cli clock advance 1f`; query after that advance.
 
 ### Short sounds finish before query
 

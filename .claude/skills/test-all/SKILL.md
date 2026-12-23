@@ -88,6 +88,39 @@ The output is JSON with the current port map: `{"poke": 8084, "poke-ecs": 8082, 
 
 If any server fails to start within 60 seconds, the script reports which ones are missing and exits with code 1. Check `/tmp/iwsdk-dev-<name>.log` for errors.
 
+### Running the suites on the Node runtime (agent time)
+
+To run the same 9 suites on the Node runtime (`@iwsdk/runtime-node`) instead of Chromium, start the servers with
+`--runtime node` (Node 24, and `@iwer/native-node` installed in the examples or a local build exported as
+`IWSDK_NATIVE_NODE_PATH`). `@iwsdk/runtime-node` isn't on npm yet: `test-prep.mjs install` adds
+`packages/runtime-node/iwsdk-runtime-node.tgz` (from `scripts/build-tgz.sh`) to every example when it exists, and
+`install --runtime node` fails if it doesn't, so prepare with that:
+
+```bash
+node scripts/test-prep.mjs install --runtime node
+IWSDK_NATIVE_NODE_PATH=<IWER checkout>/packages/native-node node scripts/test-servers.mjs start --runtime node
+```
+
+The script passes `IWSDK_RUNTIME=node` to every server and exits 1 if any session selected another runtime (it prints
+the selection reason). The Node runtime always runs on agent time: the app is frozen between commands and only
+`npx @iwsdk/cli clock advance` moves its time (see the `iwsdk-agent-time` skill). The suites are written for a running
+clock, so each sub-agent translates their time steps, and changes nothing else:
+
+| suite step                                                                                | on agent time                                                                             |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `sleep N` / "wait N seconds" (to let the app react)                                       | `npx @iwsdk/cli clock advance Ns` (an `--until` condition where the suite checks for one) |
+| `ecs step --count N`                                                                      | `clock advance Nf`                                                                        |
+| `ecs pause` / `ecs resume`                                                                | skip: time only moves in advances (they answer `clock_owns_time`)                         |
+| `browser filmstrip`                                                                       | `clock advance <count*every>f --capture every:<every>` (the report's sheet)               |
+| `xr animate-to` / `run-sequence` durations                                                | send the input, then `clock advance` for its duration (`--until "input last done"`)       |
+| `browser screenshot` after a change                                                       | `clock advance 1f` first: a screenshot is the last frame an advance drew                  |
+| `xr enter`                                                                                | then `clock advance 2s --until "xr presenting"`                                           |
+| a query right after an `ecs set-component` whose effect a system applies (a request flag) | `clock advance 1f` first: no frame runs between commands                                  |
+
+Scene editor checks answer `editor_unavailable` on Node by design: report them as N/A, not FAIL
+(test-environment reads its field limits from `ecs components`, which works on Node). Report the runtime (`node, agent time`) next to the results table.
+`--runtime chromium` (or no flag) is the default run, on real time.
+
 To re-check ports later without restarting:
 
 ```bash
