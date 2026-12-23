@@ -25,6 +25,7 @@ export async function registerRuntimeSession(input: {
   localUrl: string;
   networkUrls?: string[];
   aiMode?: string;
+  startedBy?: string;
   aiTools?: unknown[];
   browser?: RuntimeBrowserState;
   browserAutomation?: RuntimeSession['browserAutomation'];
@@ -40,6 +41,7 @@ export async function registerRuntimeSession(input: {
     localUrl: input.localUrl,
     networkUrls: input.networkUrls ?? [],
     aiMode: input.aiMode,
+    ...(input.startedBy ? { startedBy: input.startedBy } : {}),
     browser: input.browser,
     browserAutomation: input.browserAutomation,
     registeredAt: now,

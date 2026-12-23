@@ -225,6 +225,34 @@ async function runCli(
   });
 }
 
+/** runCli from the built library as a Node-only front end (`@iwsdk/dev`) calls it. */
+async function runAgentCli(
+  args: string[],
+  cwd: string,
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const library = new URL('../dist/index.js', import.meta.url).href;
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      'node',
+      [
+        '--input-type=module',
+        '-e',
+        `const { runCli } = await import(${JSON.stringify(library)}); process.exitCode = await runCli(process.argv.slice(1), { bin: 'npx @iwsdk/dev', profile: 'node-agent' });`,
+        ...args,
+      ],
+      { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => (stdout += chunk.toString()));
+    child.stderr.on('data', (chunk) => (stderr += chunk.toString()));
+    child.on('error', reject);
+    child.on('close', (exitCode) =>
+      resolve({ exitCode: exitCode ?? 1, stdout, stderr }),
+    );
+  });
+}
+
 async function waitForSessionFile(
   sessionFile: string,
   timeoutMs = 5000,
@@ -262,6 +290,8 @@ async function startRuntimeFixture(
     aiTools?: AiTool[];
     relaunchFirstScreenshot?: boolean;
     runtimeErrorMethod?: string;
+    /** A Node session on agent time, ready (what the node-agent profile attaches to). */
+    agentClock?: boolean;
   } = {},
 ) {
   const aiTools = options.aiTools ?? ['claude', 'cursor'];
@@ -368,6 +398,9 @@ async function startRuntimeFixture(
       lastTransitionAt: new Date().toISOString(),
       lastBridgeConnectedAt: new Date().toISOString(),
       lastCommandReadyAt: new Date().toISOString(),
+      ...(options.agentClock
+        ? { clock: { mode: 'agent' as const, state: 'ready' as const } }
+        : {}),
     },
   });
 
@@ -681,7 +714,7 @@ describe('runtime commands and project resolution', () => {
       );
       expect(sceneScreenshot.exitCode).toBe(0);
       const parsedSceneScreenshot = JSON.parse(sceneScreenshot.stdout);
-      expect(parsedSceneScreenshot.data.screenshotPath).toBe(
+      expect(parsedSceneScreenshot.screenshotPath).toBe(
         requestedSceneScreenshot,
       );
       expect(existsSync(requestedSceneScreenshot)).toBe(true);
@@ -1151,10 +1184,48 @@ describe('runtime introspection and raw output', () => {
       );
       expect(screenshot.exitCode).toBe(0);
       const parsedScreenshot = JSON.parse(screenshot.stdout);
+      // Like every --raw payload: the result itself, the image written to a file, never base64.
       expect(parsedScreenshot.mimeType).toBe('image/png');
-      expect(typeof parsedScreenshot.imageData).toBe('string');
-      expect(parsedScreenshot.imageData.length).toBeGreaterThan(0);
+      expect(parsedScreenshot.imageData).toBeUndefined();
+      expect(existsSync(parsedScreenshot.screenshotPath)).toBe(true);
       expect(parsedScreenshot.ok).toBeUndefined();
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  test('the node-agent profile prints one shape: {ok,summary,data,session} with the payload, failures on stdout too', async () => {
+    const runtime = await startRuntimeFixture(appA, { agentClock: true });
+    await writeFile(path.join(appA, 'iwsdk.config.json'), '{}\n');
+    try {
+      const cwd = path.join(appA, 'src');
+      const plain = await runAgentCli(['xr', 'status'], cwd);
+      const raw = await runAgentCli(['xr', 'status', '--raw'], cwd);
+      for (const answer of [plain, raw]) {
+        expect(answer.exitCode).toBe(0);
+        const parsed = JSON.parse(answer.stdout);
+        expect(parsed.ok).toBe(true);
+        // The payload itself, not {workspaceRoot, operation, result}.
+        expect(parsed.data.running).toBe(true);
+        expect(parsed.data.result).toBeUndefined();
+        expect(parsed.summary).toMatch(/^xr status: /);
+        expect(parsed.session).toMatchObject({ run: null, page: null });
+      }
+      const screenshot = JSON.parse(
+        (await runAgentCli(['browser', 'screenshot'], cwd)).stdout,
+      );
+      expect(screenshot.ok).toBe(true);
+      expect(existsSync(screenshot.data.screenshotPath)).toBe(true);
+      const failure = await runAgentCli(
+        ['xr', 'status', '--bogus-flag', '1'],
+        cwd,
+      );
+      expect(failure.exitCode).toBe(1);
+      expect(failure.stderr).toBe('');
+      const parsedFailure = JSON.parse(failure.stdout);
+      expect(parsedFailure.ok).toBe(false);
+      expect(typeof parsedFailure.error.code).toBe('string');
+      expect(typeof parsedFailure.error.message).toBe('string');
     } finally {
       await runtime.close();
     }

@@ -59,3 +59,25 @@ test('animate-to help shows entity positions, head and a valid example', () => {
     ),
   ).not.toThrow();
 });
+
+test('clock help by profile: the node-agent text has v2 start/edits/end, the v2 exit table and audio started', async () => {
+  const { buildClockHelp } = await import('../src/clock-help.js');
+  const { setCliIdentity } = await import('../src/cli-profile.js');
+  const full = buildClockHelp().join('\n');
+  expect(full).toContain('exit 2 is the pass');
+  expect(full).not.toContain('audio started');
+  setCliIdentity({ bin: 'npx @iwsdk/dev', profile: 'node-agent' });
+  try {
+    const agent = buildClockHelp().join('\n');
+    expect(agent).toContain('Start:  nothing to start.');
+    expect(agent).toContain('Edits:  the next command after a code edit');
+    expect(agent).toContain('End:    nothing to end.');
+    expect(agent).toMatch(/^4 +the app stalled or crashed/m);
+    expect(agent).not.toMatch(/^2 +duration/m);
+    expect(agent).toContain('audio started');
+    expect(agent).not.toContain('exit 2 is the pass');
+    expect(agent).not.toContain('iwsdk dev up');
+  } finally {
+    setCliIdentity({});
+  }
+});

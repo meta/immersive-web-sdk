@@ -15,6 +15,12 @@ import {
   parseOptionalPositiveIntegerOption,
   safeJsonParse,
 } from '../argv.js';
+import { spawnBackgroundServer } from '../background-server.js';
+import {
+  CLI_PROFILE_ENV,
+  cliProfile,
+  isNodeAgentProfile,
+} from '../cli-profile.js';
 import {
   createFailure,
   createRawOutput,
@@ -384,7 +390,9 @@ export function resolveDevSessionOptions(
   const headlessRequested = readBooleanFlag(options.headless, '--headless');
   const headedRequested = readBooleanFlag(options.headed, '--headed');
   const openRequested = readBooleanFlag(options.open, '--open');
-  const noOpenRequested = readBooleanFlag(options.noOpen, '--no-open');
+  // `--no-open` parses as `open: false` (argv.ts).
+  const noOpenRequested =
+    options.open === false || readBooleanFlag(options.noOpen, '--no-open');
   const allowBrowserAutomation = readBooleanFlag(
     options.allowBrowserAutomation,
     '--allow-browser-automation',
@@ -630,13 +638,32 @@ function runtimeUnavailableFailure(
   logPath?: string,
 ): CliFailure {
   return createFailure(
-    `${waitResult.browserIssue?.message ?? 'The requested runtime cannot run on this host.'} The dev server is running without a managed runtime; fix the cause and run "iwsdk dev restart", restart with --runtime chromium, or stop it with "iwsdk dev down".`,
+    `${waitResult.browserIssue?.message ?? 'The requested runtime cannot run on this host.'} The dev server is running without a managed runtime; fix the cause and run "iwsdk dev restart",${isNodeAgentProfile() ? '' : ' restart with --runtime chromium,'} or stop it with "iwsdk dev down".`,
     'runtime_unavailable',
     {
       workspaceRoot,
       session: waitResult.session,
       ...(logPath ? { logPath } : {}),
+      // Why, as a stable code with its fields (`vc_runtime_missing`: missingDlls, install), when the host check gave one.
+      ...(waitResult.browserIssue?.reason
+        ? {
+            reason: waitResult.browserIssue.reason,
+            ...waitResult.browserIssue.details,
+          }
+        : {}),
     },
+  );
+}
+
+/**
+ * The launch this command waits for is gone: no launch record and no live owner (the winner of the launch claim
+ * died before registering). Both launchers' attach waits answer then instead of at their timeout (F6).
+ */
+export async function launchGone(workspaceRoot: string): Promise<boolean> {
+  return (
+    !(await getLaunchMetadata(workspaceRoot)) &&
+    (await inspectRuntimeOwner(runtimeOwnerEndpoint(workspaceRoot))).state ===
+      'absent'
   );
 }
 
@@ -665,6 +692,9 @@ async function waitForRuntimeSession(
       throw new Error(
         'The runtime stopped while this command was attaching. Retry iwsdk dev up to start a new runtime.',
       );
+    }
+    if (!session && !getChildExit && (await launchGone(workspaceRoot))) {
+      break; // F6: the launch this command waited for died
     }
     if (session) {
       lastSession = session;
@@ -1025,7 +1055,9 @@ async function attachToRuntime(
   return createSuccess(data);
 }
 
-function waitForChildExit(child: ChildProcess): Promise<ProcessExitResult> {
+export function waitForChildExit(
+  child: ChildProcess,
+): Promise<ProcessExitResult> {
   return new Promise((resolve) => {
     child.once('error', () => {
       resolve({ exitCode: 1, signal: null });
@@ -1130,7 +1162,7 @@ async function waitForSpawnedDevProcessExit(
       : child.exitCode != null || child.signalCode != null;
 }
 
-async function terminateSpawnedDevProcess(
+export async function terminateSpawnedDevProcess(
   child: ChildProcess,
   childExitPromise: Promise<ProcessExitResult>,
   processGroupId: number | undefined,
@@ -1210,7 +1242,7 @@ async function requestRuntimeShutdown(
   }
 }
 
-async function terminateRuntimeWorkspace(
+export async function terminateRuntimeWorkspace(
   workspaceRoot: string,
 ): Promise<unknown> {
   let state = await getWorkspaceRuntimeState(workspaceRoot);
@@ -1431,6 +1463,10 @@ async function startOrAttachDevRuntime(
     configuredRuntime,
   );
   childEnvironment[INTERNAL_RUNTIME_LAUNCH_CLAIM_ENV] = claimId;
+  // The dev server's own hints (runtime errors it answers) say only what this front end offers.
+  childEnvironment[CLI_PROFILE_ENV] = cliProfile();
+  // session.json `startedBy`: a server the CLI starts is never taken for plain `vite`.
+  childEnvironment.IWSDK_DEV_STARTED_BY = foreground ? 'foreground' : 'agent';
   let child: ChildProcess;
   try {
     // npm/pnpm/yarn are .cmd shims on Windows. Started detached through the shim (cmd.exe without a console), npm
@@ -1442,28 +1478,36 @@ async function startOrAttachDevRuntime(
         ? windowsPackageManagerEntry(packageManager)
         : null;
     const windowsShell = process.platform === 'win32' && !windowsEntry;
-    child = spawn(
-      windowsEntry
-        ? process.execPath
-        : windowsShell
-          ? [packageManager, ...spawnArgs].join(' ')
-          : packageManager,
-      windowsEntry
-        ? [windowsEntry, ...spawnArgs]
-        : windowsShell
-          ? []
-          : spawnArgs,
-      {
-        windowsHide: true,
-        cwd: workspaceRoot,
-        // A separate POSIX process group lets the CLI forward Ctrl-C to the
-        // package manager and every descendant without signaling itself.
-        detached: process.platform !== 'win32' || !foreground,
-        stdio: foreground ? 'inherit' : ['ignore', stdoutFd, stdoutFd],
-        env: childEnvironment,
-        shell: windowsShell,
-      },
-    );
+    const command = windowsEntry
+      ? process.execPath
+      : windowsShell
+        ? [packageManager, ...spawnArgs].join(' ')
+        : packageManager;
+    const args = windowsEntry
+      ? [windowsEntry, ...spawnArgs]
+      : windowsShell
+        ? []
+        : spawnArgs;
+    child =
+      logPath && process.platform === 'win32'
+        ? await spawnBackgroundServer({
+            command,
+            args,
+            cwd: workspaceRoot,
+            env: childEnvironment,
+            logPath,
+            shell: windowsShell,
+          })
+        : spawn(command, args, {
+            windowsHide: true,
+            cwd: workspaceRoot,
+            // A separate POSIX process group lets the CLI forward Ctrl-C to the
+            // package manager and every descendant without signaling itself.
+            detached: process.platform !== 'win32' || !foreground,
+            stdio: foreground ? 'inherit' : ['ignore', stdoutFd, stdoutFd],
+            env: childEnvironment,
+            shell: windowsShell,
+          });
   } catch (error) {
     if (stdoutFd >= 0) {
       closeSync(stdoutFd);

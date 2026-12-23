@@ -17,21 +17,65 @@ type ArgvToken =
   | { kind: 'positional'; value: string }
   | { kind: 'option'; key: string; value: CliOptionValue };
 
+/** Flags that never take a value other than `true`/`false` (camelCase). Runtime schemas add theirs (runCli). */
+export const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
+  'raw',
+  'help',
+  'helpAll',
+  'version',
+  'force',
+  'foreground',
+  'allowUnloaded',
+  'headless',
+  'headed',
+  'open',
+  'reload',
+]);
+
 /**
  * `--name value` takes the next word as its value unless that starts with `--` (so `--upto -1` has the value
- * `-1`); `--name` alone is `true`. Words are used as given: the shell already removed its quoting.
+ * `-1`); `--name` alone is `true`; `--name=value` is the value; `--no-name` is `false`. A boolean flag (`booleans`)
+ * takes the next word only if it is `true` or `false`, so it never swallows a positional. Words are used as given:
+ * the shell already removed its quoting.
  */
-function tokenizeArgv(argv: string[]): ArgvToken[] {
+function tokenizeArgv(
+  argv: string[],
+  booleans: ReadonlySet<string> = BOOLEAN_FLAGS,
+): ArgvToken[] {
   const tokens: ArgvToken[] = [];
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index];
-    if (!token.startsWith('--')) {
+    if (!token.startsWith('--') || token === '--') {
       tokens.push({ kind: 'positional', value: token });
+      continue;
+    }
+    const equals = token.indexOf('=');
+    if (equals > 2) {
+      const key = toCamelCase(token.slice(2, equals));
+      tokens.push({ kind: 'option', key, value: token.slice(equals + 1) });
+      continue;
+    }
+    if (/^--no-[a-z]/.test(token)) {
+      tokens.push({
+        kind: 'option',
+        key: toCamelCase(token.slice(5)),
+        value: false,
+      });
       continue;
     }
 
     const key = toCamelCase(token.slice(2));
     const next = argv[index + 1];
+    if (booleans.has(key)) {
+      const isBool = next === 'true' || next === 'false';
+      tokens.push({
+        kind: 'option',
+        key,
+        value: isBool ? next === 'true' : true,
+      });
+      index += isBool ? 1 : 0;
+      continue;
+    }
 
     if (next && !next.startsWith('--')) {
       tokens.push({ kind: 'option', key, value: next });
@@ -44,11 +88,14 @@ function tokenizeArgv(argv: string[]): ArgvToken[] {
   return tokens;
 }
 
-export function parseArgv(argv: string[]): ParsedArgv {
+export function parseArgv(
+  argv: string[],
+  booleans?: ReadonlySet<string>,
+): ParsedArgv {
   const positionals: string[] = [];
   const options: CliOptions = {};
 
-  for (const token of tokenizeArgv(argv)) {
+  for (const token of tokenizeArgv(argv, booleans)) {
     if (token.kind === 'positional') {
       positionals.push(token.value);
     } else {
@@ -67,8 +114,9 @@ export function parseArgv(argv: string[]): ParsedArgv {
 export function collectOptionValues(
   argv: string[],
   key: string,
+  booleans?: ReadonlySet<string>,
 ): CliOptionValue[] {
-  return tokenizeArgv(argv).flatMap((token) =>
+  return tokenizeArgv(argv, booleans).flatMap((token) =>
     token.kind === 'option' && token.key === key ? [token.value] : [],
   );
 }

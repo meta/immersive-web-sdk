@@ -11,6 +11,7 @@
  * here: this module only cuts it into sections and renders the markdown as plain terminal text (code blocks
  * verbatim, `**` and backtick markers stripped from prose, tables aligned).
  */
+import { isNodeAgentProfile } from './cli-profile.js';
 import clockHelpText from './clock-help.txt?raw';
 
 export const CLOCK_HELP_MARKDOWN: string = clockHelpText;
@@ -24,8 +25,128 @@ interface Section {
   lines: string[];
 }
 
+/** Replaces each `from` line (exact, at line start) with `to`; a `from` that matches nothing throws (tested). */
+function edit(lines: string[], from: string[], to: string[]): string[] {
+  const at = lines.findIndex((line) => line.startsWith(from[0]));
+  if (at < 0 || !from.every((f, i) => lines[at + i]?.startsWith(f))) {
+    throw new Error(`clock-help.txt no longer has: ${from[0]}`);
+  }
+  return [...lines.slice(0, at), ...to, ...lines.slice(at + from.length)];
+}
+
+/**
+ * The text for a Node-only front end (`runCli({ profile: 'node-agent' })`, CLI-HELP rev 3): nothing to start or
+ * end, edits applied by the next command, the v2 exit table, and none of the lines about Chromium sessions, MCP or
+ * `runtime recover`, which it does not offer. Every edit must match (tested).
+ */
+export function forNodeAgentProfile(lines: string[]): string[] {
+  const dropped = [
+    'Chromium sessions answer clock_needs_agent_time',
+    'MCP:    `iwsdk mcp stdio`',
+    '        xr_*, browser_* and ecs_* tools)',
+    '| `clock_needs_agent_time` |',
+  ];
+  let out = lines
+    .filter((line) => !dropped.some((prefix) => line.startsWith(prefix)))
+    .map((line) =>
+      line
+        .replace(' or `iwsdk runtime recover`', '')
+        .replace(' (or `runtime recover`)', ''),
+    );
+  out = edit(
+    out,
+    ['Usage: iwsdk clock <status|advance|cancel> [options]'],
+    [
+      'Usage: iwsdk clock <advance|cancel> [options]        (clock status: now part of iwsdk status)',
+    ],
+  );
+  out = edit(
+    out,
+    [
+      'Start:  iwsdk dev up',
+      '        exit 0: ready',
+      '        (scene setup',
+      '        exit 2: up',
+      '        `clock advance`',
+      'End:    iwsdk dev down',
+    ],
+    [
+      ANSWER_SHAPE_LINE,
+      "Start:  nothing to start. clock advance (and every app command) starts the session when it isn't running; its reply",
+      '        has "session":{"event":"started","readyFrame",…}. The app is frozen at its first ready frame.',
+      '        (scene setup can go on for a few frames after ready: clock advance 3s --until "quiet for 500ms")',
+      'Edits:  the next command after a code edit runs on a fresh page with the new code ("session":{"event":"reloaded"});',
+      '        XR is re-entered if the old page was in XR.',
+      'End:    nothing to end. An unused session stops itself 15 min after its last command (iwsdk stop stops it now).',
+    ],
+  );
+  out = edit(
+    out,
+    ['**Enter XR:**', 'takes effect at once', '(`trueAtStart`).'],
+    [
+      '**Enter XR:** `iwsdk xr enter` answers `presenting: true`. A following `clock advance --until "xr presenting"` runs',
+      'one frame and stops.',
+    ],
+  );
+  out = edit(
+    out,
+    [
+      '| exit | stop.reason | meaning |',
+      '| --- |',
+      '| 0 |',
+      '| 1 |',
+      '| 2 |',
+      '| 3 |',
+      '| 4 |',
+      '| 5 |',
+    ],
+    [
+      '| exit | meaning | data.stop.reason |',
+      '| --- | --- | --- |',
+      '| 0 | ran: a condition held, the length ran out, or it stopped early | `condition`, `duration`, `cancelled`, `wall_budget`, `navigation` |',
+      '| 1 | did not run, or a condition could not be evaluated (ok:false) | — (`condition_error`: error.code) |',
+      '| 4 | the app stalled or crashed; a fresh page loaded (`stop.stack`) | `stalled`, `crashed` |',
+      '| 5 | the app threw an uncaught error during the advance (summary names it) | `error` (or any reason, if an error fired) |',
+    ],
+  );
+  out = edit(
+    out,
+    ["- App errors don't change the exit code unless you use `--until error`."],
+    [
+      '- An uncaught app error during the advance exits 5, with or without `--until error` (which only stops at the first).',
+    ],
+  );
+  out = edit(
+    out,
+    ['- **Something must stay true:**', '  `iwsdk clock advance 2s'],
+    [
+      '- **Something must stay true:** `--until` its failure; `stop.reason` "duration" is the pass (the summary says the',
+      '  condition did NOT happen): `iwsdk clock advance 2s --until "distance \'hud\' headset > 0.3"`.',
+    ],
+  );
+  const conditionAt = out.findIndex((line) =>
+    line.startsWith('  inputs idle | input <id|last> done'),
+  );
+  if (conditionAt < 0) {
+    throw new Error(
+      'clock-help.txt no longer has the inputs idle condition line',
+    );
+  }
+  out.splice(
+    conditionAt + 1,
+    0,
+    '  audio started           any Web Audio source starts in this advance (data.audio lists them)',
+  );
+  return out;
+}
+
+/** The node-agent profile's one answer shape (runCli writes it), said once at the top of the clock help. */
+export const ANSWER_SHAPE_LINE =
+  'Answer: one JSON document on stdout: {"ok":true,"summary","data":<report>,"session"} or {"ok":false,"summary","error"}; the reports below are `.data`.';
+
 function splitParts(markdown: string): { part1: string[]; part2: string[] } {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const all = markdown.replace(/\r\n/g, '\n').split('\n');
+  const lines = isNodeAgentProfile() ? forNodeAgentProfile(all) : all;
   const part1Start = lines.findIndex((line) => line.startsWith('# Part 1'));
   const part2Start = lines.findIndex((line) => line.startsWith('# Part 2'));
   if (part1Start < 0 || part2Start < part1Start) {

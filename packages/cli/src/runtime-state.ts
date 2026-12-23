@@ -51,6 +51,7 @@ const IWSDK_PROJECT_CONFIG_NAME = 'iwsdk.config.json';
 const IWSDK_APP_PACKAGE_NAMES = [
   '@iwsdk/cli',
   '@iwsdk/core',
+  '@iwsdk/dev',
   '@iwsdk/vite-plugin-dev',
 ] as const;
 
@@ -73,6 +74,22 @@ export interface SetLaunchMetadataInput {
   scriptName?: string;
   port?: number | null;
   openBrowser?: boolean;
+  options?: Record<string, unknown>;
+  startedBy?: string;
+}
+
+/**
+ * Who owns the session can't be verified (DESIGN §4.2): an owner that doesn't answer, or a live process whose owner
+ * endpoint is gone. The message is today's; node-agent answers carry the code.
+ */
+export class RuntimeOwnerUnknownError extends Error {
+  readonly code = 'runtime_owner_unknown';
+  constructor(
+    message: string,
+    readonly pid: number,
+  ) {
+    super(message);
+  }
 }
 
 export interface ResolveWorkspaceRootOptions {
@@ -192,6 +209,12 @@ export function findNearestIwsdkAppRoot(
   startDir = process.cwd(),
 ): string | null {
   let current = normalizeWorkspaceRoot(startDir);
+  // A cwd inside a dependency never resolves to it: start above the first node_modules segment.
+  const segments = current.split(path.sep);
+  const nodeModules = segments.indexOf('node_modules');
+  if (nodeModules > 0) {
+    current = segments.slice(0, nodeModules).join(path.sep) || path.sep;
+  }
 
   while (true) {
     if (isIwsdkAppRoot(current)) {
@@ -222,8 +245,9 @@ export async function getRuntimeSession(
     // A busy owner (a large app booting on a loaded host) answers late: ask again before calling it unknown.
     const observation = await inspectRuntimeOwnerPatiently(endpoint);
     if (observation.state === 'unknown') {
-      throw new Error(
+      throw new RuntimeOwnerUnknownError(
         `Runtime ownership is unknown at ${endpoint}: ${observation.reason}. Inspect the runtime process before retrying; no PID-only action was taken.`,
+        session.pid,
       );
     }
     if (observation.state === 'live') {
@@ -237,8 +261,9 @@ export async function getRuntimeSession(
     } else if (session.processStart != null) {
       const birth = getRuntimeProcessStart(session.pid);
       if (birth == null || birth === session.processStart) {
-        throw new Error(
+        throw new RuntimeOwnerUnknownError(
           `Runtime ${session.sessionId} (pid ${session.pid}) has lost its owner endpoint at ${endpoint}, but its process may still be alive. Stop that dev process before retrying.`,
+          session.pid,
         );
       }
     }
@@ -282,6 +307,8 @@ function createLaunchMetadata(
     scriptName: input.scriptName ?? 'dev:runtime',
     port: input.port ?? null,
     openBrowser: input.openBrowser ?? false,
+    ...(input.options ? { options: input.options } : {}),
+    ...(input.startedBy ? { startedBy: input.startedBy } : {}),
     createdAt,
   };
 }

@@ -90,7 +90,7 @@ function parseDirectValue(
     if (value === true || value === 'true') {
       return true;
     }
-    if (value === 'false') {
+    if (value === false || value === 'false') {
       return false;
     }
     throw new Error(`--${option} must be true or false`);
@@ -270,7 +270,31 @@ async function runRuntimeOperation(
     throw new Error(formatMissingRuntimeMessage(workspaceRoot));
   }
   telemetry.attachSession(session);
+  return sendRuntimeOperation(
+    operation,
+    command,
+    options,
+    session,
+    workspaceRoot,
+    timeoutMs,
+    telemetry,
+  );
+}
 
+/**
+ * Sends one runtime operation to `session` and shapes its answer (screenshots to files, the browser status of
+ * `xr status`, the reload's not-ready exit). Shared by the full profile and the node-agent session model.
+ */
+export async function sendRuntimeOperation(
+  operation: RuntimeOperationDefinition,
+  command: ReturnType<typeof resolveRuntimeOperationRequest>,
+  options: CliOptions,
+  session: RuntimeSession,
+  workspaceRoot: string,
+  timeoutMs: number,
+  telemetry?: RuntimeOperationTelemetry,
+  send: typeof sendRuntimeCommand = sendRuntimeCommand,
+): Promise<CliSuccess<unknown> | CliRawOutput | CliExitOutput> {
   const sendOptions = {
     port: session.port,
     method: operation.wsMethod,
@@ -286,9 +310,9 @@ async function runRuntimeOperation(
   };
   let rawResult;
   try {
-    rawResult = await sendRuntimeCommand(sendOptions);
+    rawResult = await send(sendOptions);
   } catch (error) {
-    telemetry.fail(getRuntimeFailureReason(error));
+    telemetry?.fail(getRuntimeFailureReason(error));
     if (
       operation.mcpName === 'xr_accept_session' &&
       error instanceof RuntimeCommandExecutionError &&
@@ -299,11 +323,12 @@ async function runRuntimeOperation(
       // Nor for agent-time refusals (clock_busy during an advance).
       !String(error.details?.code ?? '').startsWith('clock_')
     ) {
-      error.message = `${error.message} Configure world.xr.offer as "once" or "always" before running iwsdk xr enter.`;
+      const message = error.message.trim();
+      error.message = `${message}${/[.!?]$/u.test(message) ? '' : '.'} If the app offered a session that has since ended (an Exit button), iwsdk browser reload loads the page again and it offers a new one. Otherwise configure world.xr.offer as "once" or "always" before running iwsdk xr enter.`;
     }
     throw error;
   }
-  telemetry.succeed();
+  telemetry?.succeed();
 
   // Managed browser status would misdescribe a headset's session.
   let result: unknown =
@@ -322,23 +347,21 @@ async function runRuntimeOperation(
     operation.mcpName === 'scene_render_file' ||
     operation.mcpName === 'asset_render_preview' ||
     operation.mcpName === 'ui_render_preview';
-  const hasExplicitScreenshotPath = typeof options.outputFile === 'string';
   if (options.outputFile === true) {
     throw new Error('--output-file requires a path');
   }
 
-  // An explicit output path is an instruction to persist the PNG. Honor it
-  // even when --raw is also present, instead of silently printing base64 and
-  if (
-    isScreenshotOperation &&
-    isScreenshotResult(result) &&
-    (hasExplicitScreenshotPath || !options.raw)
-  ) {
+  // Screenshots are always written to a file (an explicit --output-file, else a temporary one): --raw prints the
+  // metadata with screenshotPath, like every other command's payload, never base64.
+  if (isScreenshotOperation && isScreenshotResult(result)) {
     const screenshotPath = await saveScreenshot(
       result,
       typeof options.outputFile === 'string' ? options.outputFile : undefined,
     );
     const { imageData: _imageData, ...metadata } = result;
+    if (options.raw) {
+      return createRawOutput({ ...metadata, screenshotPath });
+    }
     return createSuccess({
       workspaceRoot,
       operation: operation.id,

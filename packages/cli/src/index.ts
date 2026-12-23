@@ -7,8 +7,10 @@
 
 import { GuidanceSourceError } from './agent-guidance.js';
 import { parseArgv } from './argv.js';
+import { isNodeAgentProfile, setCliIdentity } from './cli-profile.js';
 import {
   createFailure,
+  createSuccess,
   isCliExitOutput,
   isCliFailure,
   isCliRawOutput,
@@ -49,6 +51,8 @@ import {
 import { handleRuntimeOperation } from './commands/runtime.js';
 import { handleStatus } from './commands/status.js';
 import { UpgradeError, handleUpgrade } from './commands/upgrade.js';
+import { handleScreenshotViews } from './commands/views.js';
+import { booleanFlagSet } from './flags.js';
 import {
   buildAgentsCommandHelp,
   buildBundleCommandHelp,
@@ -61,6 +65,7 @@ import {
   buildRuntimeDomainHelp,
   usageLines,
 } from './help.js';
+import { runNodeAgent } from './node-agent.js';
 import { RuntimeOwnerError } from './runtime-owner.js';
 import {
   RuntimeCommandExecutionError,
@@ -68,7 +73,12 @@ import {
 } from './runtime-transport.js';
 
 export type { CliIo } from './cli-types.js';
+export type { CliProfile } from './cli-profile.js';
 export { RuntimeCommandExecutionError, sendRuntimeCommand };
+export { parseArgv, collectOptionValues } from './argv.js';
+export { findNearestIwsdkAppRoot } from './runtime-state.js';
+export { DEV_UP_OPTIONS } from './help.js';
+export { inProject, installWarningRule, progressAllowed } from './envelope.js';
 
 /**
  * Commands after which the CLI exits as soon as its result is written instead of waiting for the event loop to
@@ -85,9 +95,33 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
   const stdout = io.stdout ?? process.stdout;
   const stderr = io.stderr ?? process.stderr;
   const cwd = io.cwd ?? process.cwd();
-  const parsed = parseArgv(argv);
+  setCliIdentity({ bin: io.bin, profile: io.profile });
+  // Schema booleans (`--muted`) take only true/false in the node-agent profile; 1.x keeps its parsing.
+  const parsed = parseArgv(
+    argv,
+    io.profile === 'node-agent' ? booleanFlagSet() : undefined,
+  );
   const [command, subcommand, argument] = parsed.positionals;
-  const context: ResolvedCliIo = { stdout, stderr, cwd };
+  const context: ResolvedCliIo = { stdout, stderr, cwd, notes: io.notes };
+  // The node-agent profile has one answer shape (see writeAnswer): commands build their payload as for --raw.
+  const oneShape = isNodeAgentProfile();
+  if (oneShape) {
+    parsed.options.raw ??= true;
+  }
+  const writeAnswer = (output: unknown): void => {
+    if (oneShape) {
+      // Every answer, success or failure, is one JSON document on stdout: {ok:true,data:<payload>} or
+      // {ok:false,error}. --raw changes nothing.
+      writeJson(
+        stdout,
+        isCliRawOutput(output) ? createSuccess(output.value) : output,
+      );
+    } else if (isCliRawOutput(output)) {
+      writeJson(stdout, output.value);
+    } else {
+      writeJson(isCliFailure(output) ? stderr : stdout, output);
+    }
+  };
 
   try {
     let result: CliCommandResult;
@@ -95,6 +129,13 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
     if (!command || command === 'help') {
       stdout.write(`${usageLines().join('\n')}\n`);
       return 0;
+    }
+
+    if (oneShape) {
+      const handled = await runNodeAgent(argv, parsed, context);
+      if (handled !== null) {
+        return handled;
+      }
     }
 
     // `iwsdk clock help [<command>]` is the same as `iwsdk clock [<command>] --help`.
@@ -287,6 +328,15 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
           result = await handleBrowserRun(argument, parsed.options, context);
           break;
         }
+        if (
+          command === 'browser' &&
+          subcommand === 'screenshot' &&
+          parsed.options.views !== undefined &&
+          !parsed.options.help
+        ) {
+          result = await handleScreenshotViews(parsed.options, context);
+          break;
+        }
         if (!subcommand) {
           throw new Error(buildRuntimeDomainHelp(command).join('\n'));
         }
@@ -305,24 +355,12 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
       return result;
     }
     if (isCliExitOutput(result)) {
-      const { output } = result;
-      if (isCliRawOutput(output)) {
-        writeJson(stdout, output.value);
-      } else {
-        writeJson(isCliFailure(output) ? stderr : stdout, output);
-      }
+      writeAnswer(result.output);
       return result.__exitCode;
     }
     if (result) {
-      if (isCliRawOutput(result)) {
-        writeJson(stdout, result.value);
-        return 0;
-      }
-      if (isCliFailure(result)) {
-        writeJson(stderr, result);
-        return 1;
-      }
-      writeJson(stdout, result);
+      writeAnswer(result);
+      return isCliFailure(result) ? 1 : 0;
     }
     return 0;
   } catch (error) {
@@ -364,7 +402,7 @@ export async function runCli(argv: string[], io: CliIo = {}): Promise<number> {
         agentGuidance,
       };
     }
-    writeJson(stderr, failure);
+    writeAnswer(failure);
     return 1;
   }
 }
@@ -377,8 +415,14 @@ function withoutBrowserState(details: unknown): Record<string, unknown> {
   return rest;
 }
 
-/** The `clock_*` code of a runtime command's error details, if it has one (CLI-HELP Part 2 "Errors"). */
+/**
+ * The code of a runtime command's error that is the answer itself: `clock_*` (CLI-HELP Part 2 "Errors") and
+ * `press_ui_*` (xr press-ui: a miss, no XR session, …).
+ */
 function clockErrorCode(details: unknown): string | null {
   const code = (details as { code?: unknown } | null | undefined)?.code;
-  return typeof code === 'string' && code.startsWith('clock_') ? code : null;
+  return typeof code === 'string' &&
+    (code.startsWith('clock_') || code.startsWith('press_ui_'))
+    ? code
+    : null;
 }

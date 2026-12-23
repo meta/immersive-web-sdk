@@ -332,7 +332,10 @@ describe.skipIf(reason != null)('iwsdk dev up --runtime node (CLI e2e)', () => {
     ).toEqual([]);
 
     const reload = result(iwsdk(['browser', 'reload'], 180_000));
-    expect(reload).toMatchObject({ reloaded: true, commandReady: true });
+    expect(reload).toMatchObject({
+      reloaded: expect.any(Object),
+      commandReady: true,
+    });
     expect(reload.clock.page).toBe(2);
 
     const editor = iwsdk(['scene', 'state']);

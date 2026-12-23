@@ -32,7 +32,7 @@ describe('CLI argument parsing', () => {
       options: {
         aiMode: 'agent',
         headless: true,
-        noOpen: true,
+        open: false,
         screenshotHeight: '720',
         screenshotWidth: '1280',
       },
@@ -100,6 +100,33 @@ describe('CLI argument parsing', () => {
     });
     expect(collectOptionValues(['--wall-budget', '30s'], 'wallBudget')).toEqual(
       ['30s'],
+    );
+  });
+});
+
+describe('argv v2 (DESIGN §3.5)', () => {
+  test('--flag=value, --no-flag and booleans that never swallow a positional', () => {
+    expect(
+      parseArgv(['clock', 'advance', '--until=xr presenting', '2s']),
+    ).toEqual({
+      positionals: ['clock', 'advance', '2s'],
+      options: { until: 'xr presenting' },
+    });
+    expect(parseArgv(['xr', 'select', '--no-reload']).options).toEqual({
+      reload: false,
+    });
+    const booleans = new Set(['raw', 'muted']);
+    expect(parseArgv(['--raw', '2s'], booleans)).toEqual({
+      positionals: ['2s'],
+      options: { raw: true },
+    });
+    expect(parseArgv(['--muted', 'false', 'x'], booleans)).toEqual({
+      positionals: ['x'],
+      options: { muted: false },
+    });
+    expect(parseArgv(['--count', '-1']).options).toEqual({ count: '-1' });
+    expect(collectOptionValues(['--until=a', '--until', 'b'], 'until')).toEqual(
+      ['a', 'b'],
     );
   });
 });

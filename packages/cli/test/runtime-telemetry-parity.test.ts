@@ -370,7 +370,10 @@ describe('runtime operation telemetry from MCP and CLI', () => {
     try {
       const cli = await runCli(['xr', 'enter'], appRoot);
       expect(cli.exitCode).toBe(1);
-      expect(cli.stderr).toContain('Configure world.xr.offer');
+      expect(cli.stderr).toContain(
+        'Denied. If the app offered a session that has since ended (an Exit button), iwsdk browser reload',
+      );
+      expect(cli.stderr).toContain('configure world.xr.offer');
       await waitForTelemetryCalls(1);
 
       const mcp = await callMcpTool(appRoot, 'xr_accept_session');

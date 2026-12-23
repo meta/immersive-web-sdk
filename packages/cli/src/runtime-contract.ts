@@ -600,6 +600,8 @@ export interface LaunchMetadata {
   openBrowser: boolean;
   /** node-agent `start`: the options the session was started with (seed, size, boot, idle). */
   options?: Record<string, unknown>;
+  /** node-agent: who starts it (`agent`, `foreground`), for a stop before the session is registered. */
+  startedBy?: string;
   createdAt: string;
 }
 
