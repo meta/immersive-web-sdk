@@ -4118,6 +4118,20 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
       required: ['from', 'to'],
     },
   },
+  {
+    name: 'ecs_check_reload',
+    description:
+      'Check that systems can be rebuilt from components. Tears each replaceable system down, builds it again without advancing time, and compares component values, the rendered image and what cleanup left behind. Needs "dev": {"hotSystems": true} in iwsdk.config.json. A private field that only matters to later frames goes unnoticed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        system: {
+          type: 'string',
+          description: 'Check only this system class (default: all).',
+        },
+      },
+    },
+  },
 ];
 
 export const SCENE_MCP_TOOL_NAMES = [
@@ -4388,6 +4402,7 @@ const ALL_RUNTIME_CLI_PATHS: Record<string, string[]> = {
   ecs_set_component: ['ecs', 'set-component'],
   ecs_snapshot: ['ecs', 'snapshot'],
   ecs_diff: ['ecs', 'diff'],
+  ecs_check_reload: ['ecs', 'check-reload'],
   clock_status: ['clock', 'status'],
   clock_advance: ['clock', 'advance'],
   clock_cancel: ['clock', 'cancel'],

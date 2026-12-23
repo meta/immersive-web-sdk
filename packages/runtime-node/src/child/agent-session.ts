@@ -44,7 +44,11 @@ import {
   type StopReason,
   firstLocation,
 } from '../clock-protocol.js';
-import type { PageCommandReply } from '../protocol.js';
+import type {
+  HotUpdateRequest,
+  HotUpdateResult,
+  PageCommandReply,
+} from '../protocol.js';
 import { MessageCounters, type ThreadClock, inTask } from './agent-clock.js';
 import { ClockStalledError } from './clock.js';
 import { heldXrButtons } from './held-input.js';
@@ -237,6 +241,8 @@ export class AgentSession {
 
   private pendingNavigation: ClockNavigationEvent | null = null;
   codeChanged: Set<string> | null = null;
+  /** Modules once updated in place. The dev server compares their content at every sync, so its notices add nothing. */
+  private readonly hotModules = new Set<string>();
   private outdatedOptimizeSeen = false;
 
   private advancing:
@@ -652,6 +658,62 @@ export class AgentSession {
       }
       return value as T;
     });
+  }
+
+  /**
+   * Applies edited system files on the running page, between commands. Each file's footer hands its new classes to
+   * the page's `hotSystems`, which says what became of them.
+   */
+  async hotUpdate(request: HotUpdateRequest): Promise<HotUpdateResult> {
+    const realm = this.page.realm;
+    const hotSystems = this.page.mcpRuntime()?.hotSystems;
+    if (!realm || !hotSystems) {
+      return { kind: 'reload', reason: 'the page has no hot systems' };
+    }
+    const systems: string[] = [];
+    // The files before this one already run their new version: only a new page is all old or all new.
+    const partial = (file: string, message: string): HotUpdateResult => ({
+      kind: 'reload',
+      reason: `${file} failed after other edited files were updated: ${message}`,
+    });
+    const { loaded, undo } = realm.forgetModules(request.stale);
+    for (const [i, file] of request.files.entries()) {
+      const url = loaded.get(request.urls[i]!);
+      if (!url) {
+        return { kind: 'reload', reason: `${file} is not loaded on this page` };
+      }
+      hotSystems.takeOutcome(file);
+      try {
+        await this.commandTask(() => realm.importModule(url));
+      } catch (error) {
+        undo();
+        if (error instanceof ClockStalledError) {
+          throw error;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        return i > 0 ? partial(file, message) : { kind: 'error', message };
+      }
+      const outcome = hotSystems.takeOutcome(file) ?? {
+        kind: 'reload' as const,
+        reason: `${file} no longer exports systems`,
+      };
+      if (outcome.kind !== 'updated') {
+        undo();
+        return i > 0 && outcome.kind === 'error'
+          ? partial(file, outcome.message)
+          : outcome;
+      }
+      systems.push(...outcome.systems);
+    }
+    for (const url of request.stale) {
+      this.hotModules.add(url);
+      this.codeChanged?.delete(url);
+    }
+    if (this.codeChanged?.size === 0) {
+      this.codeChanged = null;
+    }
+    this.pushFacts();
+    return { kind: 'updated', systems };
   }
 
   /**
@@ -1743,11 +1805,10 @@ export class AgentSession {
         }
         const type = message?.type;
         if (type === 'update' || type === 'prune') {
-          // Code changes are held (D9): the run keeps the code it booted with until a reload.
-          this.codeChanged ??= new Set();
+          // Code changes are held (D9): the run keeps its code until the next command's sync.
           for (const update of message?.updates ?? []) {
-            if (update.path) {
-              this.codeChanged.add(update.path);
+            if (update.path && !this.hotModules.has(update.path)) {
+              (this.codeChanged ??= new Set()).add(update.path);
             }
           }
           // Said now (status shows it at once), not at the next advance's facts.

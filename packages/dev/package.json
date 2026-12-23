@@ -36,6 +36,7 @@
   },
   "dependencies": {
     "@iwsdk/cli": "workspace:*",
-    "@iwsdk/create": "workspace:*"
+    "@iwsdk/create": "workspace:*",
+    "typescript": "^5.8.3"
   }
 }

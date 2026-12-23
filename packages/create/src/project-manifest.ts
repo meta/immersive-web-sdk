@@ -78,6 +78,8 @@ export function createProjectManifest(
         device: 'metaQuest3',
         ...(target === 'ar' ? { environment: 'sunlit_living_room' } : {}),
       },
+      // Edited systems are replaced in the running app; other edits reload the page.
+      hotSystems: true,
     },
   };
 }

@@ -210,6 +210,9 @@ export function genericSummary(command: string, data: unknown): string {
   if (isRec(data) && typeof data.screenshotPath === 'string') {
     return `${command}: ${data.screenshotPath}`;
   }
+  if (isRec(data) && typeof data.verdict === 'string') {
+    return `${command}: ${data.verdict}`;
+  }
   // A list of records is counted (ecs find's entities); number tuples and empty lists are values, not lists.
   const entry = Array.isArray(data)
     ? (['items', data] as const)
@@ -267,6 +270,9 @@ function eventText(s: Rec | undefined): string | null {
     return `Restarted the server (${(s.because ?? []).join(', ') || s.restart} changed): a new run, XR, inputs and state are reset`;
   }
   const because: string[] = s.because ?? [];
+  if (s.event === 'updated') {
+    return `Applied your edit (${because.join(', ')}) in place on page ${s.page}: entities, components and XR are kept`;
+  }
   const bits = [
     because.length
       ? `Applied your edit (${because.join(', ')}) on a fresh page`

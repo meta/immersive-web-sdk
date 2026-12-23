@@ -324,57 +324,59 @@ async function startRuntimeFixture(
         result:
           request.method === 'get_session_status'
             ? { sessionMode: 'immersive-vr', running: true }
-            : request.method === 'screenshot' &&
-                options.relaunchFirstScreenshot &&
-                screenshotRequestCount === 1
-              ? {
-                  status: 'browser_relaunched',
-                  message: 'Browser was relaunched; retry the request.',
-                }
-              : request.method === 'browser_interact'
+            : request.method === 'ecs_check_reload'
+              ? { verdict: 'not clean', clean: false, systems: [] }
+              : request.method === 'screenshot' &&
+                  options.relaunchFirstScreenshot &&
+                  screenshotRequestCount === 1
                 ? {
-                    application: {
-                      generation: 1,
-                      id: 'tab-1',
-                      url: `http://localhost:${port}/`,
-                    },
-                    completed: [],
-                    failure: {
-                      action: 'click',
-                      index: 0,
-                      message: 'element detached',
-                      recovery: 'Capture a fresh browser_snapshot and retry.',
-                      retryable: true,
-                      screenshot: {
-                        imageData: ONE_BY_ONE_PNG_BASE64,
-                        mimeType: 'image/png',
-                      },
-                      snapshot: null,
-                    },
-                    success: false,
+                    status: 'browser_relaunched',
+                    message: 'Browser was relaunched; retry the request.',
                   }
-                : request.method === 'browser_filmstrip'
+                : request.method === 'browser_interact'
                   ? {
-                      // Echo the params next to the image so alias tests can
-                      // check them after the image is written to disk.
-                      imageData: ONE_BY_ONE_PNG_BASE64,
-                      mimeType: 'image/png',
-                      method: request.method,
-                      params: request.params ?? {},
+                      application: {
+                        generation: 1,
+                        id: 'tab-1',
+                        url: `http://localhost:${port}/`,
+                      },
+                      completed: [],
+                      failure: {
+                        action: 'click',
+                        index: 0,
+                        message: 'element detached',
+                        recovery: 'Capture a fresh browser_snapshot and retry.',
+                        retryable: true,
+                        screenshot: {
+                          imageData: ONE_BY_ONE_PNG_BASE64,
+                          mimeType: 'image/png',
+                        },
+                        snapshot: null,
+                      },
+                      success: false,
                     }
-                  : request.method === 'screenshot' ||
-                      request.method === 'scene_screenshot' ||
-                      request.method === 'asset_render_preview' ||
-                      request.method === 'ui_render_preview'
+                  : request.method === 'browser_filmstrip'
                     ? {
+                        // Echo the params next to the image so alias tests can
+                        // check them after the image is written to disk.
                         imageData: ONE_BY_ONE_PNG_BASE64,
                         mimeType: 'image/png',
-                      }
-                    : {
-                        ok: true,
                         method: request.method,
                         params: request.params ?? {},
-                      },
+                      }
+                    : request.method === 'screenshot' ||
+                        request.method === 'scene_screenshot' ||
+                        request.method === 'asset_render_preview' ||
+                        request.method === 'ui_render_preview'
+                      ? {
+                          imageData: ONE_BY_ONE_PNG_BASE64,
+                          mimeType: 'image/png',
+                        }
+                      : {
+                          ok: true,
+                          method: request.method,
+                          params: request.params ?? {},
+                        },
         _tabId: 'tab-1',
         _tabGeneration: 1,
       };
@@ -1189,6 +1191,22 @@ describe('runtime introspection and raw output', () => {
       expect(parsedScreenshot.imageData).toBeUndefined();
       expect(existsSync(parsedScreenshot.screenshotPath)).toBe(true);
       expect(parsedScreenshot.ok).toBeUndefined();
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  test('ecs check-reload exits with 1 when a system is not clean, and prints the report', async () => {
+    const runtime = await startRuntimeFixture(appA);
+    try {
+      for (const raw of [[], ['--raw']]) {
+        const check = await runCli(['ecs', 'check-reload', ...raw], appA);
+        expect(check.exitCode).toBe(1);
+        const answer = JSON.parse(check.stdout);
+        expect(raw.length ? answer : answer.data.result).toMatchObject({
+          clean: false,
+        });
+      }
     } finally {
       await runtime.close();
     }

@@ -25,8 +25,8 @@ First time (not in an app yet):  ${firstRunLine()}
 From the app directory:          npx @iwsdk/dev <command> [flags]    (or npx @iwsdk/dev -C <projectRoot> …)
 
 Nothing to start or stop. The first command that needs the app starts it (5-20 s, once). After you edit code, the
-next command first loads a fresh page with the new code (and re-enters XR if the old page was in XR). An unused app
-stops itself 15 min after its last command. The app is frozen between commands: clock advance moves time for what
+next command applies it first: systems are replaced in the running app, any other edit loads a fresh page (and re-enters
+XR if the old page was in XR). An unused app stops itself 15 min after its last command. The app is frozen between commands: clock advance moves time for what
 you test; only the start and a reload run on their own, to the first ready frame, and say so.
 
 Build
@@ -53,7 +53,7 @@ The loop
 Output: one JSON document on stdout, also with 2>&1 (progress goes to stderr only on a terminal or a separate stderr):
   {"ok":true,  "summary":"<one sentence>", "data":<the answer>, "session":{"run","page","frame",…}}
   {"ok":false, "summary":"…", "error":{"code","message","next","details"}}
-"session.event" says when this command started the app, applied your edits ("reloaded") or restarted it.
+"session.event" says when this command started the app, applied your edits ("updated" in place, or "reloaded" on a fresh page) or restarted it.
 Exit 0 the command ran (the answer is in the JSON, including "condition did not hold" and check findings)
      1 the command failed (error.next has runnable commands)
      4 clock advance: the app stalled or crashed      5 clock advance: the app threw an error (summary: message, file:line)
@@ -134,8 +134,13 @@ Starts by itself
 
 Your code edits
   Before each command, the session compares the files the app loaded (src/, linked packages, public/, index.html,
-  .env, tsconfig) with the disk. If any changed, it loads a fresh page on the new code first (boot to ready, same
-  run, storage kept), then runs your command, once per command.
+  .env, tsconfig) with the disk. If any changed, it applies the edits first, then runs your command, once per
+  command.
+    - Only files that export nothing but systems changed (and "dev": {"hotSystems": true} is in iwsdk.config.json, as
+      in new apps): those systems are replaced on the same page. Entities, components, physics, XR and queued inputs
+      are kept: "session": {"event":"updated"}. If the new version fails to start, the previous one keeps running and
+      the command does not run (app_update_failed): fix the file and run the same command again.
+    - Anything else changed: a fresh page on the new code (boot to ready, same run, storage kept).
     - The old page was in XR: the new one re-enters XR with the same input mode. If that fails, the command still
       runs outside XR: "xr":"re-enter failed" with the errors (or "not re-entered" with the reason), and the next XR
       input answers xr_not_presenting. Device poses, held buttons and queued inputs are not kept. The reply lists them:
@@ -334,6 +339,8 @@ export function domainHelp(domain, all = false) {
     lines.push(
       'ecs find --name-pattern <regex> gives the entityIndex that query, set-component and ui inspect take.',
       'pause, resume, step: refused on agent time; use clock advance.',
+      'ecs check-reload rebuilds each system and reports lost state and missing cleanup.',
+      'ecs check-reload --static reads src/ for private state and missing cleanup, without starting the app (hints only).',
     );
   }
   if (domain === 'page') {

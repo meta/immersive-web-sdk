@@ -24,6 +24,7 @@ import type {
 import type {
   CaptureResult,
   ConsoleLevel,
+  HotUpdateResult,
   InputEvent,
   InputResult,
   PageIdentity,
@@ -89,6 +90,8 @@ export interface PageMcpRuntime {
   requestRender?: (n: number) => unknown;
   handles?: (method: string) => boolean;
   clock?: unknown;
+  /** @iwsdk/dev-runtime's in-place updates (`dev.hotSystems`): what the last edit to a file did, once. */
+  hotSystems?: { takeOutcome(file: string): HotUpdateResult | undefined };
 }
 
 interface PageLog {

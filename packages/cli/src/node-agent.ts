@@ -765,6 +765,9 @@ export async function syncSession(
     ) {
       ctx.notes.push(result.restartNeeded.message);
     }
+    if (result.updated && !restarted) {
+      Object.assign(ctx.info, { event: 'updated', ...result.updated });
+    }
     if (result.reloaded && !restarted) {
       Object.assign(ctx.info, { event: 'reloaded', ...result.reloaded });
     }
@@ -1528,5 +1531,11 @@ async function runtimeCommand(
       );
     }
   }
-  return { ok: true, data, summary: genericSummary(label, data), notes };
+  return {
+    ok: true,
+    data,
+    summary: genericSummary(label, data),
+    notes,
+    ...(isCliExitOutput(output) ? { exit: output.__exitCode } : {}),
+  };
 }

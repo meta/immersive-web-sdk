@@ -754,6 +754,35 @@ describe('profiles (both ways)', () => {
   });
 });
 
+describe('ecs check-reload', () => {
+  test.each([
+    [false, 1],
+    [true, 0],
+    // No system could be checked.
+    [null, 0],
+  ])(
+    'clean %s exits with %i, and the report is the answer',
+    async (clean, exit) => {
+      await ready('s');
+      sessionDeps.send = (async (o: { method: string }) => ({
+        result:
+          o.method === 'ecs_check_reload'
+            ? { verdict: 'the verdict', clean, systems: [] }
+            : {},
+      })) as any;
+      const c = io();
+      expect(
+        await runCli(['ecs', 'check-reload'], {
+          ...c.io,
+          bin: 'npx @iwsdk/dev',
+          profile: 'node-agent',
+        }),
+      ).toBe(exit);
+      expect(JSON.parse(c.out())).toMatchObject({ ok: true, data: { clean } });
+    },
+  );
+});
+
 describe('notes', () => {
   test("a dependency change on a person's server: the command runs and a note says how to load it; the front end's notes are added", async () => {
     await ready('s', 'foreground');

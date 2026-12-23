@@ -709,3 +709,33 @@ test("create writes the set's lockfile with the set's own specs (relocatable, no
   );
   assert.equal(lock.packages['node_modules/@iwsdk/core'].integrity, undefined);
 });
+
+test('ecs check-reload --static never starts a session, even without runtime config', async () => {
+  const root = app({ config: false });
+  mkdirSync(path.join(root, 'src'));
+  writeFileSync(
+    path.join(root, 'src/index.js'),
+    `
+    import {createSystem} from '@iwsdk/core'
+    class Scene extends createSystem({}) { update() { this.hidden++ } }
+    throw new Error("must never execute")
+  `,
+  );
+  const args = ['ecs', 'check-reload', '--static'];
+  const { json, code, calls } = await run(args, root);
+  assert.equal(code, 0);
+  assert.equal(json.data.total, 1);
+  assert.equal(json.data.warnings[0].rule, 'state');
+  assert.deepEqual(calls, []);
+  for (const extra of [
+    ['--system', 'Scene'],
+    ['--unknown'],
+    ['--static=false'],
+    ['file'],
+  ]) {
+    const rejected = await run([...args, ...extra], root);
+    assert.equal(rejected.code, 1);
+    assert.equal(rejected.json.error.code, 'usage');
+    assert.deepEqual(rejected.calls, []);
+  }
+});

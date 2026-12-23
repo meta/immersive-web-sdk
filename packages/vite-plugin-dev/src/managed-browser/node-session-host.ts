@@ -21,6 +21,7 @@ import type {
   NodeSession,
   SessionIO,
 } from '@iwsdk/runtime-node';
+import type { HotUpdate } from '../hot-systems.js';
 import { ManagedBrowserConsole } from './console-capture.js';
 import type { FileTracker } from './file-tracker.js';
 import { composeContactSheet } from './filmstrip.js';
@@ -65,8 +66,11 @@ export interface SessionSyncHooks {
   tracker: FileTracker;
   /** This generation's session.json id. */
   sessionId: string;
-  /** Invalidates root-relative files in Vite's client module graph and clears the Node document cache. */
-  invalidate(files: string[]): void;
+  /**
+   * Invalidates root-relative files in Vite's client module graph and clears the Node document cache. Answers how to
+   * apply them in place (`dev.hotSystems`), or null when they need a fresh page.
+   */
+  invalidate(files: string[]): HotUpdate | null;
   /** Vite's deferred `server.restart()`; resolves true when this generation shut down (the restart worked). */
   restartServer(): Promise<boolean>;
   /** The last 20 server log lines. */
@@ -507,8 +511,9 @@ export class NodeSessionHost {
       : check.changed;
     if (changed.length > 0) {
       await hooks.tracker.waitForWatcher(changed);
-      hooks.invalidate(changed);
     }
+    const acceptChanged = hooks.tracker.prepare(changed);
+    const hotUpdate = changed.length > 0 ? hooks.invalidate(changed) : null;
     await this.session.handle(
       {
         id,
@@ -517,15 +522,19 @@ export class NodeSessionHost {
           ...(message.params ?? {}),
           changed,
           because: check.restart ? changed : check.because,
+          ...(hotUpdate && method === 'session_sync' ? { hotUpdate } : {}),
         },
       },
       {
         ...io,
         reply: (payload) => {
-          if (
-            (payload.result as { reloaded?: unknown } | undefined)?.reloaded
-          ) {
+          const applied = payload.result as
+            | { reloaded?: unknown; updated?: unknown }
+            | undefined;
+          if (applied?.reloaded) {
             hooks.tracker.accept(changed);
+          } else if (applied?.updated) {
+            acceptChanged();
           }
           if (method === 'session_sync' && payload.result && keepDependencies) {
             payload = {

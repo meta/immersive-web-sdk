@@ -19,6 +19,7 @@ const debugState = {
   stepDelta: 1 / 72,
   frameCount: 0,
   pausedAtFrame: 0,
+  lastTime: 0,
 };
 
 interface DebugFrameSynchronizer {
@@ -105,6 +106,7 @@ export function installDebugHook(world: World): void {
   // flush is still in flight, don't count, so snapshot frames, diff
   // frameDelta and ecs_step's totalFrame match what was simulated.
   world.update = (delta: number, time: number): void => {
+    debugState.lastTime = time;
     if (debugState.paused && !debugState.stepResolve) {
       // Skip ECS updates; renderer.render() still runs after this
       return;
@@ -145,6 +147,11 @@ export function installDebugHook(world: World): void {
     debugState.frameCount++;
     originalUpdate!(delta, time);
   };
+}
+
+/** The world time of the last update, in seconds. */
+export function lastUpdateTime(): number {
+  return debugState.lastTime;
 }
 
 /** Whether `ecs_pause` is in effect (systems skipped until resumed). */

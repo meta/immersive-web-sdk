@@ -160,6 +160,11 @@ export interface RuntimeMethods {
     params: { method: string; params: Record<string, unknown> };
     result: PageCommandReply;
   };
+  /**
+   * Agent time only, at a session sync: evaluates edited system files again on the running page (`dev.hotSystems`).
+   * `reload`: they need a fresh page after all. `error`: the new code failed and the old systems still run.
+   */
+  hotUpdate: { params: HotUpdateRequest; result: HotUpdateResult };
   /** Agent time only. */
   clockAdvance: { params: ClockAdvanceRequest; result: ClockSegmentResult };
   clockStatus: { params: undefined; result: ClockChildStatus };
@@ -169,6 +174,18 @@ export interface RuntimeMethods {
     result: { cancelled: boolean };
   };
 }
+
+/** What vite-plugin-dev found to evaluate again: root-relative files, their module URLs, and every changed module. */
+export interface HotUpdateRequest {
+  files: string[];
+  urls: string[];
+  stale: string[];
+}
+
+export type HotUpdateResult =
+  | { kind: 'updated'; systems: string[] }
+  | { kind: 'reload'; reason: string }
+  | { kind: 'error'; message: string };
 
 /** The reply of a page command, as the bridge sent it over its WebSocket. */
 export type PageCommandReply =

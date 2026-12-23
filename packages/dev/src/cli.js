@@ -28,6 +28,7 @@ import { runCheck } from './check.js';
 import { onceDone } from './child.js';
 import { handleCreate } from './create.js';
 import { PreviewError } from './errors.js';
+import { inspectReloadability } from './reloadability.js';
 import { guidancePredatesV2, syncPreviewGuidance } from './guidance.js';
 import {
   agentsHelp,
@@ -431,6 +432,29 @@ function help(text, io) {
   return 0;
 }
 
+/** `ecs check-reload --static`: reads src/ and never starts the app. */
+function staticReview({ positionals, options, rest }, io) {
+  if (
+    options.static !== true ||
+    positionals.length !== 2 ||
+    Object.keys(options).length !== 1
+  ) {
+    throw new PreviewError(
+      'Usage: npx @iwsdk/dev ecs check-reload --static (no other flags)',
+      'usage',
+    );
+  }
+  const data = inspectReloadability(
+    requireAppRoot(io, rest, { session: false }),
+  );
+  writeJson(io.stdout, {
+    ok: true,
+    summary: `Read ${data.systems} systems: ${data.total} to review. ${data.note ?? 'These are hints from the source; ecs check-reload tests the running app.'}`,
+    data,
+  });
+  return 0;
+}
+
 async function dispatch(parsed, io) {
   const [command, sub] = parsed.positionals;
   const { options } = parsed;
@@ -456,6 +480,9 @@ async function dispatch(parsed, io) {
   const retired = RETIRED[`${command} ${sub}`];
   if (retired && !options.help) {
     return handleSession(retired.run, parsed, io, [retired.note]);
+  }
+  if (command === 'ecs' && sub === 'check-reload' && 'static' in options) {
+    return staticReview(parsed, io);
   }
   switch (command) {
     case 'create': {

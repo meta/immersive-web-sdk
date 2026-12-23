@@ -6,6 +6,7 @@
  */
 
 import { MCPRuntime, type World } from '@iwsdk/core';
+import { ecsCheckReload } from './check-reload.js';
 import { ClockRuntime } from './clock/clock-runtime.js';
 import type { IwsdkClockRuntime } from './clock/types.js';
 import {
@@ -23,6 +24,7 @@ import {
   ecsSnapshot,
   ecsDiff,
 } from './ecs-debug-tools.js';
+import { installHotSystems, type HotSystems } from './hot-systems.js';
 import { playerTransform, pressUi, type XrDispatch } from './press-ui.js';
 import {
   getObjectTransform,
@@ -32,6 +34,9 @@ import {
 import { SceneTargetResolver } from './target-resolver.js';
 import { uiInspect } from './ui-debug-tools.js';
 import { uiPlacement } from './ui-placement.js';
+
+// Before the app's modules: they report their systems as they load.
+const hotSystems = installHotSystems(isAgentTime);
 
 const SUPPORTED_METHODS = [
   'get_scene_hierarchy',
@@ -48,6 +53,7 @@ const SUPPORTED_METHODS = [
   'ecs_set_component',
   'ecs_snapshot',
   'ecs_diff',
+  'ecs_check_reload',
   'ui_inspect',
   'ui_list_assets',
   'ui_placement',
@@ -71,6 +77,9 @@ export class DevMCPRuntime extends MCPRuntime {
    */
   readonly clock: IwsdkClockRuntime;
 
+  /** Replaces edited systems in place (`dev.hotSystems`). The Node runtime's host reads what an edit did here. */
+  readonly hotSystems: HotSystems = hotSystems;
+
   constructor(world: World) {
     super(world);
     installDebugHook(world);
@@ -79,6 +88,7 @@ export class DevMCPRuntime extends MCPRuntime {
     (this as { targetResolver: unknown }).targetResolver =
       new SceneTargetResolver(world);
     this.clock = new ClockRuntime(world);
+    this.hotSystems.attach(world);
   }
 
   /**
@@ -149,6 +159,8 @@ export class DevMCPRuntime extends MCPRuntime {
         return ecsSnapshot(this.world, params);
       case 'ecs_diff':
         return ecsDiff(this.world, params);
+      case 'ecs_check_reload':
+        return ecsCheckReload(this.world, this.hotSystems, params);
       case 'ui_inspect':
         return uiInspect(this.world, params);
       case 'ui_list_assets':

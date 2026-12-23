@@ -240,6 +240,12 @@ export interface ProjectDevOptions {
    * `iwsdk dev --runtime` flag and `IWSDK_RUNTIME` override it.
    */
   runtime?: 'chromium' | 'node' | 'auto';
+  /**
+   * Replace edited systems in the running app instead of reloading the page. Off by default; new projects turn it
+   * on. Only for systems that undo in `destroy` what `init` did, and build in `init` from component values: check
+   * yours with `ecs check-reload` before you turn it on. Development only.
+   */
+  hotSystems?: boolean;
 }
 
 export interface ProjectModuleDeclaration {

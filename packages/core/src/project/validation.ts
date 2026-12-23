@@ -776,7 +776,13 @@ function validateDev(
   const dev = objectValue(
     value,
     path,
-    ['emulator', 'targetDevicePreview', 'agentGuidance', 'runtime'],
+    [
+      'emulator',
+      'targetDevicePreview',
+      'agentGuidance',
+      'runtime',
+      'hotSystems',
+    ],
     [],
     issues,
   );
@@ -793,6 +799,9 @@ function validateDev(
   }
   if ('runtime' in dev) {
     enumValue(dev.runtime, `${path}.runtime`, DEV_RUNTIMES, issues);
+  }
+  if ('hotSystems' in dev) {
+    booleanValue(dev.hotSystems, `${path}.hotSystems`, issues);
   }
   if ('emulator' in dev) {
     const emulator = objectValue(

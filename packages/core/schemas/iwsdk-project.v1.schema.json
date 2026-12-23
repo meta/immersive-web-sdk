@@ -386,6 +386,10 @@
         "runtime": {
           "description": "The managed runtime for headless dev sessions: chromium (default), node (the app runs in a Node child process, no browser) or auto (Node on GPU-less Linux hosts when @iwer/native-node is installed, else Chromium). iwsdk dev --runtime and IWSDK_RUNTIME override it.",
           "enum": ["chromium", "node", "auto"]
+        },
+        "hotSystems": {
+          "description": "Replace edited systems in the running app instead of reloading the page. Off by default; new projects turn it on. Check your systems with iwsdk ecs check-reload first. Development only.",
+          "type": "boolean"
         }
       }
     }

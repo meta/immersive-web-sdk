@@ -446,6 +446,29 @@ export class Realm {
     });
   }
 
+  /**
+   * Forgets loaded modules, named as Vite's module graph names them, so that the next import loads their current
+   * source. Every other module keeps its instance. Answers their URLs on this page, and how to take it back.
+   */
+  forgetModules(urls: string[]): {
+    loaded: Map<string, string>;
+    undo: () => void;
+  } {
+    const wanted = new Set(urls);
+    const old = [...this.modules].filter(([url]) => wanted.has(sourceUrl(url)));
+    for (const [url] of old) {
+      this.modules.delete(url);
+    }
+    return {
+      loaded: new Map(old.map(([url]) => [sourceUrl(url), url])),
+      undo: () => {
+        for (const [url, module] of old) {
+          this.modules.set(url, module);
+        }
+      },
+    };
+  }
+
   /** Whether a module whose URL matches `pattern` has been loaded into this realm. */
   loadedModule(pattern: RegExp): boolean {
     for (const url of this.modules.keys()) {
@@ -974,4 +997,18 @@ function serverReason(bytes: Buffer): string {
     }
   }
   return reasonLine(text);
+}
+
+/** A module's URL as Vite's module graph has it: no origin, and no `t` (the time of an earlier edit). */
+function sourceUrl(url: string): string {
+  if (!/^https?:/.test(url)) {
+    return url;
+  }
+  const { pathname, search } = new URL(url);
+  const query = search
+    .slice(1)
+    .split('&')
+    .filter((part) => part && !part.startsWith('t='))
+    .join('&');
+  return decodeURI(pathname) + (query ? `?${query}` : '');
 }

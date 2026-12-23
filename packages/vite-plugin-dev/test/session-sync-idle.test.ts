@@ -83,7 +83,10 @@ function makeHost(extra: Partial<NodeSessionHostOptions> = {}) {
       sync: {
         tracker,
         sessionId: 'gen-1',
-        invalidate: (files: string[]) => invalidated.push(files),
+        invalidate: (files: string[]) => {
+          invalidated.push(files);
+          return null;
+        },
         restartServer: async () => {
           restarts.calls++;
           return restarts.works;

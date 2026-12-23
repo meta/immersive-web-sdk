@@ -47,6 +47,7 @@ import {
 import { Transform } from '../transform/transform.js';
 import { Visibility } from '../visibility/visibility-component.js';
 import { Entity } from './entity.js';
+import { ownSubscriptions } from './query-subscriptions.js';
 
 export enum VisibilityState {
   NonImmersive = 'non-immersive',
@@ -191,8 +192,36 @@ export class World extends ElicsWorld {
     indexTipSpaces: { left: Entity; right: Entity };
   };
 
+  /** Query subscriptions each system made in `init()`. */
+  private readonly systemSubscriptions = new WeakMap<object, (() => void)[]>();
+
   constructor() {
     super();
+    // End a system's query subscriptions with the system, whether or not its
+    // destroy() calls super. Otherwise they keep running after a hot reload.
+    const register = this.registerSystem.bind(this);
+    this.registerSystem = ((systemClass, options) => {
+      const isNew = !this.hasSystem(systemClass);
+      const subscriptions = ownSubscriptions(() =>
+        register(systemClass, options),
+      );
+      const system = this.getSystem(systemClass);
+      if (isNew && system) {
+        this.systemSubscriptions.set(system, subscriptions);
+      }
+      return this;
+    }) as typeof this.registerSystem;
+    const unregister = this.unregisterSystem.bind(this);
+    this.unregisterSystem = ((systemClass) => {
+      const system = this.getSystem(systemClass);
+      try {
+        unregister(systemClass);
+      } finally {
+        if (system) {
+          this.endQuerySubscriptions(system);
+        }
+      }
+    }) as typeof this.unregisterSystem;
     const originalReleaseFunc = this.entityManager.releaseEntityInstance.bind(
       this.entityManager,
     );
@@ -214,6 +243,15 @@ export class World extends ElicsWorld {
         delete entity.object3D;
       }
     };
+  }
+
+  /**
+   * End the query subscriptions a system made in `init()`. Hot reload calls it for the systems it replaces.
+   * @internal
+   */
+  endQuerySubscriptions(system: object): void {
+    this.systemSubscriptions.get(system)?.forEach((end) => end());
+    this.systemSubscriptions.delete(system);
   }
 
   /**

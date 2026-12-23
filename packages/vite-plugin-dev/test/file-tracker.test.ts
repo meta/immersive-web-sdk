@@ -95,6 +95,9 @@ describe('FileTracker', () => {
     expect(changed).toEqual(['src/game.ts', 'public/map.json']);
     t.accept(changed);
     expect(t.check().changed).toEqual([]);
+    writeFileSync(game, 'export const speed = 333;');
+    t.prepare(['src/game.ts'])();
+    expect(t.check().changed).toEqual([]);
   });
 
   test('keeps the read-time baseline when Vite reads the file again before the page reloads', () => {

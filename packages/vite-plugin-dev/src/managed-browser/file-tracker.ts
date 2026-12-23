@@ -242,6 +242,24 @@ export class FileTracker {
     return this.check().changed;
   }
 
+  /**
+   * Notes these files' content before an update in place. Calling the result makes that content the new baseline: a
+   * save during the update stays a pending change.
+   */
+  prepare(files: string[]): () => void {
+    const bases = files.map((rel) => {
+      const file = path.resolve(this.o.root, rel);
+      return [this.files.get(file), baseline(file)] as const;
+    });
+    return () => {
+      for (const [entry, base] of bases) {
+        if (entry && base) {
+          entry.base = base;
+        }
+      }
+    };
+  }
+
   /** The page reloaded with these files (root-relative): their current state is the new baseline. */
   accept(files: string[]): void {
     for (const rel of files) {

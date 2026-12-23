@@ -144,6 +144,7 @@ import {
   type ManagedBrowser,
   type ManagedRuntimePublishEvidence,
 } from './headless-browser.js';
+import { HotSystemModules, type HotUpdate } from './hot-systems.js';
 import {
   buildInjectionBundle,
   createInjectionModuleSource,
@@ -942,6 +943,8 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
   let config: ResolvedConfig;
   /** Served pages of an app that has @iwsdk/core load @iwsdk/dev-runtime (set in configResolved). */
   let loadsDevRuntime = false;
+  /** `dev.hotSystems`: the source files whose edits are applied in place (set in configResolved). */
+  let hotSystems: HotSystemModules | null = null;
   // Windows: the configured example-asset directory when it is on another drive than the dev server's working
   // directory. Vite serves /@fs/ URLs relative to the current drive (it drops the drive letter), so such assets
   // came back as index.html and the app rendered blank; this plugin serves that directory itself.
@@ -959,6 +962,23 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
   const issuedReviewTransitions = new IssuedReviewTransitionRegistry();
   /** The current server generation's file tracker (managed workspaces; DESIGN §4.6). */
   let fileTracker: FileTracker | null = null;
+
+  /** Reloads the app pages for a source edit. The editor keeps its page and hears what changed. */
+  const reloadRuntimeClients = (
+    clients: Iterable<WebSocketClient>,
+    relativePath: string,
+  ): void => {
+    for (const client of clients) {
+      const role = hotClientRoles.get(client);
+      if (role === 'editor') {
+        client.send(RUNTIME_SOURCE_CHANGE_EVENT, {
+          path: toPosixPath(relativePath),
+        });
+      } else if (role === 'runtime') {
+        client.send({ type: 'full-reload' });
+      }
+    }
+  };
 
   return {
     name: 'iwsdk-dev',
@@ -1313,6 +1333,10 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
       // must not load @iwsdk/core.
       loadsDevRuntime =
         config.command === 'serve' && resolvesFrom(config.root, '@iwsdk/core');
+      hotSystems =
+        loadsDevRuntime && loadedProject?.manifest.dev?.hotSystems === true
+          ? new HotSystemModules(config.root)
+          : null;
 
       if (pluginOptions.verbose) {
         console.log('🔧 IWSDK Dev Configuration:');
@@ -2078,14 +2102,21 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
             sessionId,
             invalidate: (files) => {
               const graph = server.environments?.client?.moduleGraph;
-              for (const file of files) {
-                for (const module of graph?.getModulesByFile(
-                  path.resolve(config.root, file),
-                ) ?? []) {
-                  graph!.invalidateModule(module);
-                }
+              // One set of modules per file; a file the graph does not know (public/, index.html) needs a new page.
+              const edited = files.map((file) => [
+                ...(graph?.getModulesByFile(
+                  toPosixPath(path.resolve(config.root, file)),
+                ) ?? []),
+              ]);
+              const update: HotUpdate | null =
+                hotSystems && edited.every((modules) => modules.length > 0)
+                  ? hotSystems.plan(edited.flat())
+                  : null;
+              for (const module of edited.flat()) {
+                graph!.invalidateModule(module);
               }
               forgetNodeDocuments();
+              return update;
             },
             restartServer: async () => {
               await server.restart();
@@ -4335,6 +4366,11 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
           appCoreImports.delete(id);
         }
       }
+      const footer = hotSystems?.footer(id, () => this.parse(code), code);
+      if (footer) {
+        // Appended after the last line, so the source map stays valid.
+        return { code: code + footer, map: null };
+      }
       const featureLoaders = rewriteFeatureLoaders(code, id, excludedFeatures);
       if (featureLoaders != null) {
         return featureLoaders;
@@ -4493,6 +4529,20 @@ if (import.meta.hot) {
       const relativePath = path.relative(sourceRoot, sourceFile);
       const clients = [...(context.server.ws?.clients ?? [])];
       if (
+        hotSystems &&
+        changedModules.some((module) => hotSystems!.reaches(module))
+      ) {
+        if (!hotSystems.plan(changedModules)) {
+          // Vite would update the systems file and keep the rest of the page, or run a component definition twice.
+          reloadRuntimeClients(clients, relativePath);
+          return [];
+        }
+        // Vite reports the first of several quick saves and drops the others for 50 ms. The page fetches the file
+        // when it hears of the change, so wait for the last save.
+        await new Promise((resolve) => setTimeout(resolve, 55));
+        return;
+      }
+      if (
         !isProjectSource ||
         !clients.some((client) => hotClientRoles.get(client) === 'editor')
       ) {
@@ -4515,16 +4565,7 @@ if (import.meta.hot) {
         return;
       }
 
-      for (const client of clients) {
-        const role = hotClientRoles.get(client);
-        if (role === 'editor') {
-          client.send(RUNTIME_SOURCE_CHANGE_EVENT, {
-            path: toPosixPath(relativePath),
-          });
-        } else if (role === 'runtime') {
-          client.send({ type: 'full-reload' });
-        }
-      }
+      reloadRuntimeClients(clients, relativePath);
       return [];
     },
 

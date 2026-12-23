@@ -303,6 +303,9 @@ const handlers: { [M in RuntimeMethod]: Handler<M> } = {
       params.params ?? {},
     );
   },
+  async hotUpdate(params) {
+    return requirePage().session.hotUpdate(params);
+  },
   async clockAdvance(params) {
     const session = requirePage().session;
     // Re-validate the length on this side of the IPC (the parent parsed it; a stale parent must not slip through).

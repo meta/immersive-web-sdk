@@ -43,6 +43,7 @@ import type {
   DialogEvent,
   InputEvent,
   InputResult,
+  HotUpdateRequest,
   PageCommandReply,
   PageErrorEvent,
   PopupEvent,
@@ -1434,10 +1435,42 @@ export class NodeSession {
         ? changed
         : ['the page was not ready'];
     this.requireRun();
+    const old = this.liveFacts();
+    let notInPlace: string | null = null;
+    if (params.hotUpdate && old?.ready) {
+      const update = await this.call(
+        'hotUpdate',
+        params.hotUpdate as HotUpdateRequest,
+      );
+      if (update.kind === 'error') {
+        throw new ClockHostError(
+          'app_update_failed',
+          `Your edit (${why.join(', ')}) failed: ${update.message}. The previous version still runs and the command did not run; fix the edit and run the same command again.`,
+        );
+      }
+      if (update.kind === 'updated') {
+        this.runs.append(
+          `# session_sync: updated ${why.join(', ')} in place`.replace(
+            /\s+/g,
+            ' ',
+          ),
+        );
+        return {
+          result: {
+            updated: {
+              because: why,
+              systems: update.systems,
+              page: old.page,
+              frame: old.frame,
+            },
+          },
+        };
+      }
+      notInPlace = update.reason;
+    }
     this.runs.append(
       `# session_sync: reloaded because ${why.join(', ')}`.replace(/\s+/g, ' '),
     );
-    const old = this.liveFacts();
     const report = await this.reloadBody('ready', false);
     if (report.ready !== true) {
       const errors = (report.errors ?? []) as ClockError[];
@@ -1449,7 +1482,10 @@ export class NodeSession {
         { outcome: 'applied', details: { errors } },
       );
     }
-    return { result: { reloaded: await this.restore(old, report, why) } };
+    const reloaded = await this.restore(old, report, why);
+    return {
+      result: { reloaded: notInPlace ? { ...reloaded, notInPlace } : reloaded },
+    };
   }
 
   /** The current page's facts, if it is still reachable. */

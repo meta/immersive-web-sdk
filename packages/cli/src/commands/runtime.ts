@@ -374,6 +374,10 @@ export async function sendRuntimeOperation(
   const notReady =
     operation.mcpName === 'browser_reload_page' &&
     (result as { clock?: { exit?: unknown } } | null)?.clock?.exit === 2;
+  // A check that found a problem fails a script or CI job that runs it. The report is still the answer.
+  const checkFailed =
+    operation.mcpName === 'ecs_check_reload' &&
+    (result as { clean?: unknown } | null)?.clean === false;
   const output = options.raw
     ? createRawOutput(result)
     : createSuccess({
@@ -381,5 +385,8 @@ export async function sendRuntimeOperation(
         operation: operation.id,
         result,
       });
-  return notReady ? withExitCode(output, 2) : output;
+  if (notReady) {
+    return withExitCode(output, 2);
+  }
+  return checkFailed ? withExitCode(output, 1) : output;
 }

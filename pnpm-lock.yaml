@@ -296,6 +296,9 @@ importers:
       '@iwsdk/create':
         specifier: workspace:*
         version: link:../create
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
 
   packages/dev-runtime:
     dependencies:
