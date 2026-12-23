@@ -288,6 +288,15 @@ importers:
         specifier: 4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.25)(@vitest/coverage-v8@4.1.11)(vite@7.3.6(@types/node@20.19.25)(terser@5.44.1)(yaml@2.8.3))
 
+  packages/dev:
+    dependencies:
+      '@iwsdk/cli':
+        specifier: workspace:*
+        version: link:../cli
+      '@iwsdk/create':
+        specifier: workspace:*
+        version: link:../create
+
   packages/dev-runtime:
     dependencies:
       '@iwsdk/core':
@@ -406,9 +415,6 @@ importers:
       '@drawcall/uikitml':
         specifier: 0.1.8
         version: 0.1.8(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@pmndrs/uikit@1.0.74(super-three@0.185.0))(super-three@0.185.0)
-      '@iwer/devui':
-        specifier: ^2.9.2
-        version: 2.9.2(css-to-react-native@3.2.0)(iwer@2.9.2)(use-sync-external-store@1.6.0(react@19.2.8))
       '@iwsdk/core':
         specifier: workspace:*
         version: link:../core
@@ -458,6 +464,9 @@ importers:
         specifier: 8.21.1
         version: 8.21.1
     devDependencies:
+      '@iwer/devui':
+        specifier: ^2.9.2
+        version: 2.9.2(css-to-react-native@3.2.0)(iwer@2.9.2)(use-sync-external-store@1.6.0(react@19.2.8))
       '@iwer/sem':
         specifier: ^2.9.2
         version: 2.9.2(iwer@2.9.2)(typescript@5.9.3)(vite@7.3.6(@types/node@20.19.25)(terser@5.44.1)(yaml@2.8.3))

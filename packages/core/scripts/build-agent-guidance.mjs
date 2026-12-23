@@ -31,9 +31,10 @@ import {
   stampText,
 } from './agent-guidance-format.mjs';
 
+// IWSDK_GUIDANCE_PACKAGE_ROOT renders another package's agent-guidance/ with that package's version (@iwsdk/dev).
 const packageRoot = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
+  process.env.IWSDK_GUIDANCE_PACKAGE_ROOT ??
+    path.join(path.dirname(fileURLToPath(import.meta.url)), '..'),
 );
 const sourceRoot = path.join(packageRoot, 'agent-guidance');
 const outputRoot = path.resolve(

@@ -1,0 +1,41 @@
+{
+  "name": "@iwsdk/dev",
+  "version": "2.0.0",
+  "private": true,
+  "description": "PREVIEW. The agent-first IWSDK CLI on the Node runtime only: create an app, run it on agent time, drive and screenshot it, build it. No browser automation, no editor.",
+  "type": "module",
+  "bin": {
+    "iwsdk": "bin/iwsdk.js"
+  },
+  "exports": {
+    ".": "./src/cli.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "src",
+    "dist/agent-guidance",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test \"test/**/*.test.mjs\"",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true});require('fs').rmSync('build',{recursive:true,force:true})\""
+  },
+  "keywords": [
+    "iwsdk",
+    "webxr",
+    "cli",
+    "agent",
+    "headless"
+  ],
+  "author": "Felix Zhang <fe1ix@meta.com>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.0.0 <25.0.0-0"
+  },
+  "dependencies": {
+    "@iwsdk/cli": "workspace:*",
+    "@iwsdk/create": "workspace:*"
+  }
+}

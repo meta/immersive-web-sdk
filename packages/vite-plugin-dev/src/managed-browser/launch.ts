@@ -38,6 +38,9 @@ const MANAGED_APP_START_URL = 'data:text/html,';
 
 const requireFromPlugin = createRequire(import.meta.url);
 
+/** The Playwright release this plugin is tested with (its dependency). */
+const PLAYWRIGHT_VERSION = '1.65.1';
+
 function resolvePlaywrightCliPath(): string {
   const packageJsonPath = requireFromPlugin.resolve('playwright/package.json');
   return path.join(path.dirname(packageJsonPath), 'cli.js');
@@ -199,6 +202,12 @@ let playwrightChromium: Promise<BrowserType> | undefined;
 function loadChromium(): Promise<BrowserType> {
   playwrightChromium ??= import('playwright').then(
     (playwright) => playwright.chromium,
+    (error: unknown) => {
+      playwrightChromium = undefined;
+      throw new Error(
+        `The Chromium runtime needs Playwright, which this install of @iwsdk/vite-plugin-dev does not have (${error instanceof Error ? error.message : String(error)}). Add it with \`npm install --save-dev playwright@${PLAYWRIGHT_VERSION}\`, or use the Node runtime (\`iwsdk dev up --runtime node\`).`,
+      );
+    },
   );
   return playwrightChromium;
 }

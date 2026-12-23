@@ -54,7 +54,6 @@
   "license": "MIT",
   "dependencies": {
     "@drawcall/uikitml": "0.1.8",
-    "@iwer/devui": "^2.9.2",
     "@iwsdk/core": "workspace:*",
     "@iwsdk/dev-runtime": "workspace:*",
     "@iwsdk/scene-composition": "workspace:*",
@@ -72,6 +71,7 @@
     "ws": "^8.21.1"
   },
   "devDependencies": {
+    "@iwer/devui": "^2.9.2",
     "@iwer/sem": "^2.9.2",
     "@iwsdk/cli": "workspace:*",
     "@types/ws": "^8.5.13",

@@ -1,0 +1,65 @@
+<!-- The verify fixture's settings panel: a volume slider and a mute button (test/verify-recipes.e2e.test.mjs). -->
+<style>
+  .panel {
+    flex-direction: column;
+    width: 480px;
+    padding: 24px;
+    gap: 16px;
+    background-color: #1c1d20;
+    border-radius: 16px;
+  }
+
+  .title {
+    color: #fafaf7;
+    font-size: 36px;
+    font-weight: 700;
+  }
+
+  .row {
+    flex-direction: row;
+    gap: 16px;
+  }
+
+  .label {
+    color: #fafaf7;
+    font-size: 28px;
+  }
+
+  .track {
+    flex-direction: row;
+    align-items: center;
+    width: 400px;
+    height: 48px;
+    border-radius: 24px;
+    background-color: #3b3f46;
+  }
+
+  .thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    margin-left: 176px;
+    background-color: #6ab0ff;
+  }
+
+  .button {
+    justify-content: center;
+  }
+
+  .button-label {
+    font-size: 28px;
+  }
+</style>
+<div class="panel">
+  <div class="title">Settings</div>
+  <div class="row">
+    <div class="label">Volume</div>
+    <div id="volume-value" class="label">50</div>
+  </div>
+  <div id="volume-track" class="track">
+    <div id="volume-thumb" class="thumb"></div>
+  </div>
+  <Button id="mute" class="button">
+    <ButtonLabel id="mute-label" class="button-label">Mute</ButtonLabel>
+  </Button>
+</div>
