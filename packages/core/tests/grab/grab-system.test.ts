@@ -11,6 +11,7 @@ import { signal } from '@preact/signals-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cancelGrabHandle,
+  clampUniformScale,
   findHolderHand,
 } from '../../src/grab/grab-helpers.js';
 import { GrabSystem } from '../../src/grab/grab-system.js';
@@ -54,6 +55,39 @@ function makeFakeHandle(activePointerIds: number[] = []): FakeHandle {
 function makeFakeEntity(index: number, object3D: Object3D) {
   return { index, object3D };
 }
+
+describe('clampUniformScale (two-hand grab scales as a whole)', () => {
+  it('divides the whole scale by the largest overshoot, keeping proportions', () => {
+    const big = new Vector3(8, 4, 4);
+    clampUniformScale(big, [0.1, 0.1, 0.1], [5, 5, 5]);
+    expect(big.toArray()).toEqual([5, 2.5, 2.5]);
+    const small = new Vector3(0.05, 0.05, 0.05);
+    clampUniformScale(small, [0.1, 0.1, 0.1], [5, 5, 5]);
+    expect(small.toArray().map((v) => +v.toFixed(6))).toEqual([0.1, 0.1, 0.1]);
+    // The component's defaults (±Infinity) set no limit; a zero scale stays finite.
+    const unbounded = new Vector3(20, 5, 5);
+    clampUniformScale(
+      unbounded,
+      [-Infinity, -Infinity, -Infinity],
+      [Infinity, Infinity, Infinity],
+    );
+    expect(unbounded.toArray()).toEqual([20, 5, 5]);
+    const zero = new Vector3(0, 0, 0);
+    clampUniformScale(zero, [0.1, 0.1, 0.1], [5, 5, 5]);
+    expect(zero.toArray().every(Number.isFinite)).toBe(true);
+    const inside = new Vector3(2, 2, 2);
+    clampUniformScale(inside, [0.1, 0.1, 0.1], [5, 5, 5]);
+    expect(inside.toArray()).toEqual([2, 2, 2]);
+  });
+
+  it('keeps to scaleMax, without a jump, when the proportions do not fit between the limits', () => {
+    for (const factor of [0.1, 0.4, 0.41, 3]) {
+      const long = new Vector3(1, 5, 1).multiplyScalar(factor);
+      clampUniformScale(long, [0.5, 0.5, 0.5], [2, 2, 2]);
+      expect(long.toArray().map((v) => +v.toFixed(6))).toEqual([0.4, 2, 0.4]);
+    }
+  });
+});
 
 describe('cancelGrabHandle (backs GrabSystem.forceRelease)', () => {
   it('cancels the handle when present', () => {

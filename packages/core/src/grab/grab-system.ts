@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { HandleStore } from '@pmndrs/handle';
+import { defaultApply, HandleStore } from '@pmndrs/handle';
 import { PointerEvent, PointerEventsMap } from '@pmndrs/pointer-events';
 import { Types } from '../ecs/component.js';
 import { Entity } from '../ecs/entity.js';
@@ -18,7 +18,11 @@ import {
   Quaternion,
 } from '../runtime/index.js';
 import { DistanceGrabbable } from './distance-grabbable.js';
-import { cancelGrabHandle, findHolderHand } from './grab-helpers.js';
+import {
+  cancelGrabHandle,
+  clampUniformScale,
+  findHolderHand,
+} from './grab-helpers.js';
 import { warnIfNoRaycastableMesh } from './grab-warnings.js';
 import { Grabbed } from './grabbed.js';
 import { DistanceGrabHandle, MovementMode, Handle } from './handles.js';
@@ -354,13 +358,16 @@ export class GrabSystem extends createSystem(
             z: [translateMin[2], translateMax[2]] as [number, number],
           }
         : false,
+      // The distance between the hands scales the object as a whole, within scaleMin/scaleMax.
       scale: entity.getValue(TwoHandsGrabbable, 'scale')
-        ? {
-            x: [scaleMin[0], scaleMax[0]] as [number, number],
-            y: [scaleMin[1], scaleMax[1]] as [number, number],
-            z: [scaleMin[2], scaleMax[2]] as [number, number],
-          }
+        ? { uniform: true }
         : false,
+      apply: (state, target) => {
+        defaultApply(state, target);
+        if (entity.getValue(TwoHandsGrabbable, 'scale')) {
+          clampUniformScale(target.scale, scaleMin, scaleMax);
+        }
+      },
       projectRays: false,
       multitouch: true,
       filter: ignorePokes,

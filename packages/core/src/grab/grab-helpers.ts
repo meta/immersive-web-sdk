@@ -71,3 +71,33 @@ export function findHolderHand(
       : null
     : null;
 }
+
+/**
+ * Keeps a uniform two-hand scale inside its per-axis limits without changing its proportions: the whole scale is
+ * divided by the largest overshoot (pmndrs/handle applies no limits to a uniform scale).
+ */
+export function clampUniformScale(
+  scale: {
+    x: number;
+    y: number;
+    z: number;
+    multiplyScalar(s: number): unknown;
+  },
+  min: ArrayLike<number>,
+  max: ArrayLike<number>,
+): void {
+  const axes = [scale.x, scale.y, scale.z];
+  // Only positive, finite limits bound the scale (the defaults are ±Infinity: no limit).
+  const ratio = (v: number, limit: number, none: number) =>
+    limit > 0 && Number.isFinite(limit) ? Math.abs(v) / limit : none;
+  const over = Math.max(...axes.map((v, i) => ratio(v, max[i]!, 0)));
+  if (over > 1) {
+    scale.multiplyScalar(1 / over);
+    return;
+  }
+  const under = Math.min(...axes.map((v, i) => ratio(v, min[i]!, Infinity)));
+  if (under > 0 && under < 1) {
+    // An object whose proportions do not fit between the limits keeps to scaleMax.
+    scale.multiplyScalar(Math.min(1 / under, over > 0 ? 1 / over : Infinity));
+  }
+}
