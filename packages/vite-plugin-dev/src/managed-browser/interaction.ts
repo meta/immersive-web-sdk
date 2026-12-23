@@ -28,6 +28,7 @@ import {
 import { errorMessage, parseUrl } from './internals.js';
 import { describeElements, readApplicationIdentity } from './page-probes.js';
 import { captureFreshApplicationFrame } from './render-mode.js';
+import { encodeScreenshot } from './screenshot-encoding.js';
 
 const MAX_SNAPSHOT_RECIPES = 2_000;
 
@@ -475,6 +476,10 @@ export interface BrowserSnapshotResult {
   elements: BrowserSnapshotElement[];
   snapshotId: string;
   truncated: boolean;
+  /** The runtime that produced it; absent for Chromium (full layout). */
+  runtime?: 'node';
+  /** What this snapshot cannot report and why (the Node runtime has no HTML layout: no bounds). */
+  limitations?: string[];
 }
 
 export interface BrowserSemanticLocator {
@@ -544,6 +549,10 @@ export interface BrowserInteractionResult {
     retryable: boolean;
     screenshot: { imageData: string; mimeType: 'image/png' } | null;
     snapshot: BrowserSnapshotResult | null;
+    /** Node runtime: the failing step's error code (`clock_page_replaced`, `clock_owns_time`, …). */
+    code?: string;
+    /** Node runtime, when its page was replaced: `applied` if the step reached the page, `not_executed` if the page was lost first. */
+    outcome?: 'applied' | 'not_executed';
   };
   success: boolean;
 }
@@ -651,17 +660,7 @@ export class ManagedInteractionSurface {
   async interactApplication(
     request: BrowserInteractionRequest,
   ): Promise<BrowserInteractionResult> {
-    if (
-      request == null ||
-      typeof request !== 'object' ||
-      !Array.isArray(request.steps) ||
-      request.steps.length === 0
-    ) {
-      throw new Error('browser_interact requires at least one step');
-    }
-    if (request.steps.length > 10) {
-      throw new Error('browser_interact accepts at most 10 steps');
-    }
+    validateInteractionRequest(request);
     return withRuntimeView(
       this.options.page,
       () => this.runInteractionBatch(request),
@@ -845,36 +844,20 @@ export class ManagedInteractionSurface {
       );
     }
 
-    const rawMetadata = await sharp(raw).metadata();
-    const downscaled =
-      (rawMetadata.width ?? 0) > screenshotSize.width ||
-      (rawMetadata.height ?? 0) > screenshotSize.height;
-    const bytes = downscaled
-      ? await (() => {
-          const resized = sharp(raw).resize(
-            screenshotSize.width,
-            screenshotSize.height,
-            {
-              fit: 'inside',
-              withoutEnlargement: true,
-            },
-          );
-          return format === 'jpeg'
-            ? resized.jpeg({ quality }).toBuffer()
-            : resized.png().toBuffer();
-        })()
-      : raw;
-    const imageMetadata = downscaled
-      ? await sharp(bytes).metadata()
-      : rawMetadata;
+    const encoded = await encodeScreenshot(
+      raw,
+      format,
+      quality,
+      screenshotSize,
+    );
     return {
-      bytes,
+      bytes: encoded.bytes,
       metadata: {
         ...(await getApplicationMetadata(page)),
-        downscaled,
-        height: imageMetadata.height ?? 0,
-        mimeType: format === 'jpeg' ? 'image/jpeg' : 'image/png',
-        width: imageMetadata.width ?? 0,
+        downscaled: encoded.downscaled,
+        height: encoded.height,
+        mimeType: encoded.mimeType,
+        width: encoded.width,
       },
     };
   }
@@ -1486,7 +1469,26 @@ const SUPPORTED_INTERACTION_ACTIONS = new Set([
   'wheel',
 ]);
 
-function validateInteractionStep(
+/** The batch shape every runtime accepts for browser_interact (1 to 10 steps); steps are validated one by one. */
+export function validateInteractionRequest(
+  request: unknown,
+): asserts request is BrowserInteractionRequest {
+  const candidate = request as BrowserInteractionRequest | null;
+  if (
+    candidate == null ||
+    typeof candidate !== 'object' ||
+    !Array.isArray(candidate.steps) ||
+    candidate.steps.length === 0
+  ) {
+    throw new Error('browser_interact requires at least one step');
+  }
+  if (candidate.steps.length > 10) {
+    throw new Error('browser_interact accepts at most 10 steps');
+  }
+}
+
+/** Validates one browser_interact step before it runs (shared by the Chromium and Node runtimes). */
+export function validateInteractionStep(
   step: unknown,
 ): asserts step is BrowserInteractionStep {
   if (step == null || typeof step !== 'object') {

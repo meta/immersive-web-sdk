@@ -11,12 +11,12 @@ import * as fs from 'fs';
 import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
-import {
-  chromium,
-  type Browser,
-  type BrowserContext,
-  type LaunchOptions,
-  type Page,
+import type {
+  Browser,
+  BrowserContext,
+  BrowserType,
+  LaunchOptions,
+  Page,
 } from 'playwright';
 import { MANAGED_WORKSPACE_QUERY } from './access-protocol.js';
 import {
@@ -24,6 +24,7 @@ import {
   resolveApplicationFrame,
 } from './application-surface.js';
 import { errorMessage, parseUrl } from './internals.js';
+import { managedPageInitScripts } from './managed-page-init.js';
 import type { ManagedRenderMode } from './render-mode.js';
 
 const MANAGED_BROWSER_STARTUP_TIMEOUT_MS = 45_000;
@@ -190,6 +191,18 @@ export function createManagedBrowserBootstrap(
 
 export type ManagedBrowserReadiness = 'iwer' | 'workspace';
 
+/**
+ * Playwright's Chromium on first use: loading playwright costs a dev server's startup a few hundred milliseconds
+ * (much more on Windows), and a Node-runtime session never launches Chromium.
+ */
+let playwrightChromium: Promise<BrowserType> | undefined;
+function loadChromium(): Promise<BrowserType> {
+  playwrightChromium ??= import('playwright').then(
+    (playwright) => playwright.chromium,
+  );
+  return playwrightChromium;
+}
+
 let chromiumInstalled = false;
 
 let installation: {
@@ -210,7 +223,10 @@ export async function ensureChromiumInstalled(
   if (chromiumInstalled) {
     return;
   }
-  if (installation == null && fs.existsSync(chromium.executablePath())) {
+  if (
+    installation == null &&
+    fs.existsSync((await loadChromium()).executablePath())
+  ) {
     chromiumInstalled = true;
     return;
   }
@@ -397,7 +413,52 @@ function resolveGpuBackend(): GpuBackend {
   };
 }
 
-/** Persistent, private profile identity shared by every runtime generation. */
+/**
+ * The per-user root of the managed browser profiles, created private (0700). A root an earlier tool created too open (umask) but owned by this user is repaired; one owned by someone
+ * else, or not a directory, is refused.
+ */
+export function ensureManagedBrowserProfileRoot(): string {
+  const profileRoot = path.join(
+    os.tmpdir(),
+    `.iwsdk-browser-${process.getuid?.() ?? 'user'}`,
+  );
+  const refuse = (why: string): never => {
+    throw new Error(
+      `Managed browser profile directory ${profileRoot} ${why}; remove it (or set TMPDIR to another directory) and start again.`,
+    );
+  };
+  const existing = fs.lstatSync(profileRoot, { throwIfNoEntry: false });
+  if (existing?.isSymbolicLink()) {
+    refuse('is a symbolic link, and profiles must not be redirected');
+  }
+  if (existing && !existing.isDirectory()) {
+    refuse('is not a directory');
+  }
+  fs.mkdirSync(profileRoot, { recursive: true, mode: 0o700 });
+  let info = fs.lstatSync(profileRoot);
+  if (
+    process.platform !== 'win32' &&
+    info.isDirectory() &&
+    info.uid === process.getuid?.() &&
+    (info.mode & 0o077) !== 0
+  ) {
+    fs.chmodSync(profileRoot, 0o700);
+    info = fs.lstatSync(profileRoot);
+  }
+  if (
+    !info.isDirectory() ||
+    (process.platform !== 'win32' &&
+      (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0))
+  ) {
+    refuse(
+      info.uid !== process.getuid?.()
+        ? 'belongs to another user'
+        : 'is not private (mode 0700) and could not be made so',
+    );
+  }
+  return profileRoot;
+}
+
 export function managedBrowserProfilePath(workspaceRoot: string): string {
   return path.join(
     os.tmpdir(),
@@ -438,26 +499,12 @@ export async function openManagedChromium({
 
   // Chromium's own profile singleton is the last fence after abrupt owner
   // death. Never delete this profile/lock to force an orphan out of the way.
-  const profileRoot = path.join(
-    os.tmpdir(),
-    `.iwsdk-browser-${process.getuid?.() ?? 'user'}`,
-  );
   const ownedProfile =
     workspaceRoot && managedAccess?.runtimeIdentity
       ? managedBrowserProfilePath(workspaceRoot)
       : null;
   if (ownedProfile) {
-    fs.mkdirSync(profileRoot, { recursive: true, mode: 0o700 });
-    const info = fs.lstatSync(profileRoot);
-    if (
-      !info.isDirectory() ||
-      (process.platform !== 'win32' &&
-        (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0))
-    ) {
-      throw new Error(
-        `Managed browser profile directory is not private: ${profileRoot}`,
-      );
-    }
+    ensureManagedBrowserProfileRoot();
     fs.mkdirSync(ownedProfile, { recursive: true, mode: 0o700 });
   }
   const browserAutomationUserDataDir =
@@ -622,7 +669,7 @@ export async function openManagedChromium({
       handleSIGTERM: true,
       headless: true,
     };
-    browser = await chromium.launch(browserLaunchOptions);
+    browser = await (await loadChromium()).launch(browserLaunchOptions);
     await disposeIfAborted();
     context = await browser
       .newContext({
@@ -635,7 +682,9 @@ export async function openManagedChromium({
       });
     await disposeIfAborted();
   } else {
-    context = await chromium
+    context = await (
+      await loadChromium()
+    )
       .launchPersistentContext(browserAutomationUserDataDir ?? '', {
         // Full Chromium implements the profile singleton in headless mode too.
         // Playwright's default headless-shell binary does not provide that fence.
@@ -870,26 +919,12 @@ export async function navigateAndVerifyManagedPage({
       );
     }, MANAGED_WORKSPACE_QUERY);
   }
-  // Re-emit unhandled promise rejections through the console capture listener.
-  await page.addInitScript(() => {
-    window.addEventListener('unhandledrejection', (event) => {
-      const reason = event.reason;
-      const text =
-        reason instanceof Error
-          ? reason.stack || `${reason.name}: ${reason.message}`
-          : String(reason);
-      console.error(`[unhandledrejection] ${text}`);
-    });
-  });
-  await page.addInitScript(
-    ({ renderMode, traceEnabled }) => {
-      (window as any).__IWER_MCP_MANAGED = true;
-      (window as any).__IWSDK_MCP_TRACE = traceEnabled;
-      (window as any).__IWSDK_MANAGED_BROWSER_TARGET = true;
-      (window as any).__IWSDK_RENDER_MODE = renderMode;
-    },
-    { renderMode, traceEnabled: traceMcp },
-  );
+  for (const script of managedPageInitScripts({
+    renderMode,
+    traceEnabled: traceMcp,
+  })) {
+    await page.addInitScript(script);
+  }
   try {
     await page.goto(url, { waitUntil: 'commit' });
   } catch (error) {

@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { Page } from 'playwright';
 import { errorMessage } from './internals.js';
 
 /**
@@ -20,7 +19,9 @@ export type BrowserEventKind =
   | 'navigation'
   | 'pageerror'
   | 'popup'
-  | 'requestfailed';
+  | 'requestfailed'
+  /** The managed runtime itself (e.g. its process crashed and was relaunched), not the page. */
+  | 'runtime';
 
 export interface CapturedLog {
   timestamp: number;
@@ -36,6 +37,10 @@ export interface CapturedLog {
   resourceType?: string;
   failure?: string;
   repeatCount?: number;
+  /** Source-mapped call stack (the Node runtime reports one for warnings, errors and traces). */
+  stack?: string;
+  /** The realm that logged, when not the page itself (`worker 2 'physics'`). */
+  source?: string;
 }
 
 export interface LogQuery {
@@ -202,11 +207,46 @@ function createBoundedAsyncEnqueue(maxPending: number) {
   };
 }
 
-interface BrowserEventProfiler {
+export interface BrowserEventProfiler {
   note(interruption: { at: number; kind: string; value?: string }): void;
 }
 
-/** Owns managed-page event listeners, redaction, storage, and log queries. */
+/** One console call as a runtime reports it (Playwright's ConsoleMessage, the Node runtime's console event). */
+export interface RuntimeConsoleMessage {
+  level: LogLevel;
+  /** The runtime's own name for the call (Playwright's `warning`), printed in the terminal instead of the level. */
+  type?: string;
+  text: string;
+  /** Per-argument text; may be refined later with {@link ManagedBrowserConsole.updateArgs}. */
+  args: string[];
+  url?: string;
+  lineNumber?: number;
+  columnNumber?: number;
+  stack?: string;
+  /** Set for worker realms (`worker 2 'physics'`). */
+  source?: string;
+  timestamp?: number;
+}
+
+/** Replaces every occurrence of each (non-empty) sensitive value with `[redacted]`. */
+export function redactSensitiveValues(
+  value: string,
+  sensitiveValues: ReadonlyArray<string | null | undefined>,
+): string {
+  let result = value;
+  for (const sensitive of sensitiveValues) {
+    if (sensitive) {
+      result = result.split(sensitive).join('[redacted]');
+    }
+  }
+  return result;
+}
+
+/**
+ * Owns the managed runtime's event log: redaction, storage, compaction and queries. Runtimes feed it through the
+ * `record*` methods (chromium-console.ts attaches Playwright's page events; the Node runtime forwards its IPC
+ * events), so both report the same entries.
+ */
 export class ManagedBrowserConsole {
   private readonly capture = new ServerSideConsoleCapture();
   private readonly enqueueSerialization = createBoundedAsyncEnqueue(
@@ -215,9 +255,9 @@ export class ManagedBrowserConsole {
   private readonly sensitiveValues: string[];
 
   constructor(
-    private readonly page: Page,
     private readonly verbose: boolean,
     sensitiveValues: Array<string | null | undefined>,
+    private readonly profiler: BrowserEventProfiler | null = null,
   ) {
     this.sensitiveValues = sensitiveValues.filter((value): value is string =>
       Boolean(value),
@@ -225,152 +265,141 @@ export class ManagedBrowserConsole {
   }
 
   sanitize(value: string): string {
-    let result = value;
-    for (const sensitive of this.sensitiveValues) {
-      result = result.split(sensitive).join('[redacted]');
-    }
-    return result;
+    return redactSensitiveValues(value, this.sensitiveValues);
   }
 
-  attach(profiler: BrowserEventProfiler): void {
-    const { page } = this;
-    page.on('console', (msg) => {
-      const type = msg.type() as string;
-      const text = msg.text() as string;
-      const level = PLAYWRIGHT_TYPE_MAP[type];
+  /** Records a console call; returns the entry so asynchronous argument serialization can refine it. */
+  recordConsole(message: RuntimeConsoleMessage): CapturedLog {
+    const timestamp = message.timestamp ?? Date.now();
+    const sanitizedText = this.sanitize(message.text);
+    if (/\[vite\].*(hot updated|full reload)/i.test(message.text)) {
+      this.profiler?.note({ at: timestamp, kind: 'hmr', value: sanitizedText });
+    }
+    const args = message.args.map((argument) => this.sanitize(argument));
+    const entry = this.capture.add(
+      message.level,
+      sanitizedText,
+      {
+        args: args.length > 0 ? args : [sanitizedText],
+        columnNumber: message.columnNumber,
+        frameUrl: message.url ? this.sanitize(message.url) : undefined,
+        kind: 'console',
+        lineNumber: message.lineNumber,
+        url: message.url ? this.sanitize(message.url) : undefined,
+        ...(message.stack ? { stack: this.sanitize(message.stack) } : {}),
+        ...(message.source ? { source: message.source } : {}),
+      },
+      timestamp,
+    );
+    this.echoConsole(
+      message.type ?? message.level,
+      message.text,
+      message.source,
+    );
+    return entry;
+  }
 
-      if (level) {
-        const timestamp = Date.now();
-        const sanitizedText = this.sanitize(text);
-        const location = msg.location();
-        if (/\[vite\].*(hot updated|full reload)/i.test(text)) {
-          profiler.note({ at: timestamp, kind: 'hmr', value: sanitizedText });
-        }
-        const handles = msg.args().slice(0, 10);
-        const fallbackArgs = handles.map((argument) =>
-          this.sanitize(argument.toString()),
-        );
-        const entry = this.capture.add(
-          level,
-          sanitizedText,
-          {
-            args: fallbackArgs.length > 0 ? fallbackArgs : [sanitizedText],
-            columnNumber: location.columnNumber,
-            frameUrl: location.url ? this.sanitize(location.url) : undefined,
-            kind: 'console',
-            lineNumber: location.lineNumber,
-            url: location.url ? this.sanitize(location.url) : undefined,
-          },
-          timestamp,
-        );
-        this.enqueueSerialization(async () => {
-          const args = await Promise.all(
-            handles.map(async (argument) => {
-              try {
-                const value = await argument.jsonValue();
-                const serialized = JSON.stringify(value);
-                return this.sanitize(
-                  serialized == null ? String(value) : serialized,
-                );
-              } catch {
-                return this.sanitize(argument.toString());
-              }
-            }),
-          );
-          this.capture.updateArgs(
-            entry,
-            args.length > 0 ? args : [sanitizedText],
-          );
-        });
-      }
+  /** Prints a console call in the dev server's terminal: errors always, the rest when verbose or traced. */
+  echoConsole(type: string, text: string, source?: string): void {
+    const realm = source ? `:${source}` : '';
+    if (type === 'error') {
+      console.error(`[browser${realm}]`, this.sanitize(text));
+    } else if (this.verbose || text.startsWith(TRACE_PREFIX)) {
+      console.log(`[browser${realm}:${type}]`, this.sanitize(text));
+    }
+  }
 
-      const sanitizedText = this.sanitize(text);
-      if (type === 'error') {
-        console.error('[browser]', sanitizedText);
-      } else if (this.verbose || text.startsWith(TRACE_PREFIX)) {
-        console.log(`[browser:${type}]`, sanitizedText);
-      }
-    });
-
-    page.on('pageerror', (err) => {
-      const text =
-        err.stack || (err.name ? `${err.name}: ${err.message}` : err.message);
-      const sanitizedText = this.sanitize(text);
-      this.capture.add('error', `[uncaught] ${sanitizedText}`, {
-        kind: 'pageerror',
-        url: this.sanitize(page.url()),
-      });
-      console.error('[browser:pageerror]', sanitizedText);
-    });
-
-    page.on('requestfailed', (request) => {
-      const failure = request.failure()?.errorText ?? 'Request failed';
-      const frameUrl = (() => {
-        try {
-          return request.frame().url();
-        } catch {
-          return undefined;
-        }
-      })();
-      this.capture.add(
-        'error',
-        this.sanitize(`${request.method()} ${request.url()}: ${failure}`),
-        {
-          failure: this.sanitize(failure),
-          frameUrl: frameUrl == null ? undefined : this.sanitize(frameUrl),
-          kind: 'requestfailed',
-          method: request.method(),
-          resourceType: request.resourceType(),
-          url: this.sanitize(request.url()),
-        },
+  /** Refines an entry's arguments off the event path (bounded queue; best effort). */
+  updateArgs(entry: CapturedLog, serialize: () => Promise<string[]>): void {
+    this.enqueueSerialization(async () => {
+      const args = (await serialize()).map((argument) =>
+        this.sanitize(argument),
       );
+      this.capture.updateArgs(entry, args.length > 0 ? args : [entry.message]);
     });
+  }
 
-    page.on('dialog', (dialog) => {
-      this.capture.add(
-        'warn',
-        this.sanitize(`${dialog.type()}: ${dialog.message()}`),
-        {
-          kind: 'dialog',
-          url: this.sanitize(page.url()),
-        },
-      );
-      void dialog.dismiss().catch(() => {});
+  /** An uncaught exception or unhandled rejection (Playwright's `pageerror`). */
+  recordPageError(
+    text: string,
+    url: string | undefined,
+    source?: string,
+  ): void {
+    const sanitizedText = this.sanitize(text);
+    this.capture.add('error', `[uncaught] ${sanitizedText}`, {
+      kind: 'pageerror',
+      url: url == null ? undefined : this.sanitize(url),
+      ...(source ? { source } : {}),
     });
+    console.error(
+      source ? `[browser:pageerror:${source}]` : '[browser:pageerror]',
+      sanitizedText,
+    );
+  }
 
-    page.on('download', (download) => {
-      this.capture.add(
-        'info',
-        `Download started: ${download.suggestedFilename()}`,
-        {
-          kind: 'download',
-          url: this.sanitize(download.url()),
-        },
-      );
+  recordRequestFailed(request: {
+    failure: string;
+    frameUrl?: string;
+    method: string;
+    resourceType: string;
+    url: string;
+    source?: string;
+  }): void {
+    this.capture.add(
+      'error',
+      this.sanitize(`${request.method} ${request.url}: ${request.failure}`),
+      {
+        failure: this.sanitize(request.failure),
+        frameUrl:
+          request.frameUrl == null
+            ? undefined
+            : this.sanitize(request.frameUrl),
+        kind: 'requestfailed',
+        method: request.method,
+        resourceType: request.resourceType,
+        url: this.sanitize(request.url),
+        ...(request.source ? { source: request.source } : {}),
+      },
+    );
+  }
+
+  recordDialog(type: string, message: string, url: string): void {
+    this.capture.add('warn', this.sanitize(`${type}: ${message}`), {
+      kind: 'dialog',
+      url: this.sanitize(url),
     });
+  }
 
-    page.on('popup', (popup) => {
-      this.capture.add('info', this.sanitize(`Popup opened: ${popup.url()}`), {
-        kind: 'popup',
-        url: this.sanitize(popup.url()),
-      });
+  recordDownload(filename: string, url: string): void {
+    this.capture.add('info', `Download started: ${filename}`, {
+      kind: 'download',
+      url: this.sanitize(url),
     });
+  }
 
-    page.on('framenavigated', (frame) => {
-      profiler.note({
-        at: Date.now(),
-        kind: 'navigation',
-        value: frame.url(),
-      });
-      this.capture.add(
-        'info',
-        this.sanitize(`Frame navigated: ${frame.url()}`),
-        {
-          frameUrl: this.sanitize(frame.url()),
-          kind: 'navigation',
-          url: this.sanitize(frame.url()),
-        },
-      );
+  /** An event of the managed runtime itself (not the page), e.g. a crash of its process. */
+  recordRuntimeEvent(level: LogLevel, text: string, url?: string): void {
+    const sanitizedText = this.sanitize(text);
+    this.capture.add(level, sanitizedText, {
+      kind: 'runtime',
+      ...(url == null ? {} : { url: this.sanitize(url) }),
+    });
+    console.error('[browser:runtime]', sanitizedText);
+  }
+
+  recordPopup(url: string): void {
+    this.capture.add('info', this.sanitize(`Popup opened: ${url}`), {
+      kind: 'popup',
+      url: this.sanitize(url),
+    });
+  }
+
+  recordNavigation(url: string, message = `Frame navigated: ${url}`): void {
+    this.profiler?.note({ at: Date.now(), kind: 'navigation', value: url });
+    this.capture.add('info', this.sanitize(message), {
+      frameUrl: this.sanitize(url),
+      kind: 'navigation',
+      url: this.sanitize(url),
     });
   }
 

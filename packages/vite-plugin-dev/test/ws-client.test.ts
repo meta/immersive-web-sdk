@@ -384,6 +384,44 @@ describe('MCPWebSocketClient', () => {
       );
     });
 
+    test('waits for an initializing framework runtime before reporting command-ready', async () => {
+      let runtimeReadyListener: (() => void) | undefined;
+      (globalThis as any).window.addEventListener = vi.fn(
+        (type: string, listener: () => void) => {
+          if (type === 'iwsdk:mcp-runtime-ready') {
+            runtimeReadyListener = listener;
+          }
+        },
+      );
+      const runtime = { initialized: false };
+      (globalThis as any).window.FRAMEWORK_MCP_RUNTIME = runtime;
+
+      client = new MCPWebSocketClient(mockDevice as any);
+      client.connect();
+
+      await vi.waitFor(() => mockWebSocketInstance !== null);
+      await vi.waitFor(() => {
+        expect(mockWebSocketInstance!.readyState).toBe(MockWebSocket.OPEN);
+      });
+      expect(getParsedSentMessages(mockWebSocketInstance!)[0]).toMatchObject({
+        type: 'iwsdk_browser_hello',
+        commandReady: false,
+      });
+
+      // The runtime appears (World.create still loading): not ready yet.
+      runtimeReadyListener!();
+      const ready = () =>
+        getParsedSentMessages(mockWebSocketInstance!).filter(
+          (m: { type: string }) => m.type === 'iwsdk_browser_ready',
+        );
+      expect(ready()).toHaveLength(0);
+
+      // World.create settled (level loaded, session offered).
+      runtime.initialized = true;
+      runtimeReadyListener!();
+      expect(ready()).toHaveLength(1);
+    });
+
     test('sends editor page role metadata for workspace route pages', async () => {
       (globalThis as any).window.location.pathname = '/__iwsdk/workspace';
       (globalThis as any).window.__IWSDK_SCENE_SESSION_ID = 'scene-test';

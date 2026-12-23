@@ -25,22 +25,22 @@ afterEach(async () => {
 });
 
 describe('UIKitML production preflight', () => {
-  it('accepts valid Horizon UIKitML', () => {
-    expect(() =>
+  it('accepts valid Horizon UIKitML', async () => {
+    await expect(
       validateUIKitMLSource(
         '<Button style="padding: 12px">Continue</Button>',
         '/public/ui/menu.uikitml',
       ),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
   });
 
-  it('reports unsupported shorthand with file and source location', () => {
-    expect(() =>
+  it('reports unsupported shorthand with file and source location', async () => {
+    await expect(
       validateUIKitMLSource(
         '<div style="padding: 12px 24px">Continue</div>',
         '/public/ui/menu.uikitml',
       ),
-    ).toThrow(
+    ).rejects.toThrow(
       /Invalid UIKitML \/public\/ui\/menu\.uikitml:.*Invalid value for property "padding".*0:1/s,
     );
   });

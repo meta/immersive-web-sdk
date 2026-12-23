@@ -23,8 +23,9 @@ async function runInitScripts(page: {
   const previous = (globalThis as any).window;
   (globalThis as any).window = pageWindow;
   try {
-    for (const [fn, arg] of page.addInitScript.mock.calls) {
-      await fn(arg);
+    // Init scripts are source strings (managed-page-init.ts), evaluated with `window` in scope as in a page.
+    for (const [script] of page.addInitScript.mock.calls) {
+      new Function('window', String(script))(pageWindow);
     }
   } finally {
     (globalThis as any).window = previous;

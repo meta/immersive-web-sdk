@@ -7,16 +7,24 @@
 
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  parse,
-  resolveKitComponentSets,
-  type ComponentSet,
-  type UIKitMLAst,
-  type UIKitMLError,
-  type UIKitMLElementNode,
-  type UIKitMLNode,
+import type {
+  ComponentSet,
+  UIKitMLAst,
+  UIKitMLError,
+  UIKitMLElementNode,
+  UIKitMLNode,
 } from '@drawcall/uikitml';
 import { collectSourceFiles } from './bundle-feature-gates.js';
+
+/**
+ * @drawcall/uikitml on first use: it loads @pmndrs/uikit and zod (hundreds of modules), which would otherwise be
+ * part of every dev server's startup.
+ */
+let uikitml: Promise<typeof import('@drawcall/uikitml')> | undefined;
+export function loadUIKitML(): Promise<typeof import('@drawcall/uikitml')> {
+  uikitml ??= import('@drawcall/uikitml');
+  return uikitml;
+}
 
 const BUNDLED_FONT_CHARACTERS = new Set(
   `${Array.from({ length: 95 }, (_, index) =>
@@ -36,8 +44,11 @@ function formatParseError(error: UIKitMLError): string {
   }`;
 }
 
-export function validateUIKitMLSource(source: string, filePath: string): void {
-  parseUIKitMLSource(source, filePath);
+export async function validateUIKitMLSource(
+  source: string,
+  filePath: string,
+): Promise<void> {
+  await parseUIKitMLSource(source, filePath);
 }
 
 /** `componentSets` given a value other than an empty array. */
@@ -143,11 +154,12 @@ function fontCoverageWarning(
   return `[IWSDK] UIKitML font coverage warning in ${filePath}: the bundled font atlas does not contain ${details.join(', ')}.${customFontNote}`;
 }
 
-function parseUIKitMLSource(
+async function parseUIKitMLSource(
   source: string,
   filePath: string,
   customTags?: Set<string>,
-): UIKitMLAst {
+): Promise<UIKitMLAst> {
+  const { parse, resolveKitComponentSets } = await loadUIKitML();
   if (/^\s*(?:<!doctype\s+html\b|<html(?:\s|>))/i.test(source)) {
     throw new Error(
       `[IWSDK] Invalid UIKitML ${filePath}: file contains an HTML document instead of UIKitML.`,
@@ -220,7 +232,7 @@ export async function validateUIKitMLDirectory(
   for (const file of files) {
     const customTags = allowCustomTags ? new Set<string>() : undefined;
     try {
-      const ast = parseUIKitMLSource(
+      const ast = await parseUIKitMLSource(
         await readFile(file, 'utf8'),
         file,
         customTags,

@@ -8,17 +8,12 @@
 import { readFileSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  lucideComponentSet,
-  parse,
-  resolveKitComponentSets,
-  type UIKitMLAst,
-  type UIKitMLNode,
-} from '@drawcall/uikitml';
+import type { UIKitMLAst, UIKitMLNode } from '@drawcall/uikitml';
 import type {
   ProductionBundleOptions,
   UIKitMLBundledFontName,
 } from './types.js';
+import { loadUIKitML } from './uikitml-preflight.js';
 
 export const BUNDLED_FONT_MODULES: Record<
   UIKitMLBundledFontName,
@@ -251,6 +246,7 @@ export async function resolveBundledFontNames(
     return result;
   }
 
+  const { parse, resolveKitComponentSets } = await loadUIKitML();
   for (const file of await collectUIKitMLFiles(publicDirectory)) {
     const parsed = parse(await readFile(file, 'utf8'), {
       componentSets: resolveKitComponentSets('horizon'),
@@ -267,9 +263,13 @@ export async function resolveBundledFontNames(
   return result;
 }
 
-const LUCIDE_ICON_NAMES: ReadonlySet<string> = new Set(
-  Object.keys(lucideComponentSet),
-);
+let lucideIconNames: ReadonlySet<string> | undefined;
+async function loadLucideIconNames(): Promise<ReadonlySet<string>> {
+  lucideIconNames ??= new Set(
+    Object.keys((await loadUIKitML()).lucideComponentSet),
+  );
+  return lucideIconNames;
+}
 
 function collectNodeIcons(node: UIKitMLNode, result: Set<string>): void {
   if (node.kind !== 'element') {
@@ -295,11 +295,12 @@ export async function resolveBundledLucideIcons(
     return 'all';
   }
   const result = new Set<string>();
+  const iconNames = configured?.length ? await loadLucideIconNames() : null;
   for (const icon of configured ?? []) {
-    if (!LUCIDE_ICON_NAMES.has(icon)) {
+    if (!iconNames!.has(icon)) {
       // Icons are UIKitML component names: 'Settings', not 'settings'.
       const normalized = icon.replace(/[-_\s]/g, '').toLowerCase();
-      const suggestion = [...LUCIDE_ICON_NAMES].find(
+      const suggestion = [...iconNames!].find(
         (name) => name.toLowerCase() === normalized,
       );
       throw new Error(
@@ -313,6 +314,7 @@ export async function resolveBundledLucideIcons(
     return result;
   }
 
+  const { parse, resolveKitComponentSets } = await loadUIKitML();
   for (const file of await collectUIKitMLFiles(publicDirectory)) {
     const parsed = parse(await readFile(file, 'utf8'), {
       componentSets: resolveKitComponentSets('horizon'),

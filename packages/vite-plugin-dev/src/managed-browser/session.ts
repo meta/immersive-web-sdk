@@ -12,12 +12,14 @@ import {
   WORKSPACE_RESTORE_RESERVE_MS,
   type BrowserApplicationMetadata,
 } from './application-surface.js';
+import { attachPlaywrightConsole } from './chromium-console.js';
 import {
   EVIDENCE_COMMAND_TIMEOUT_MS,
   ManagedBrowserCommandCoordinator,
 } from './command-lock.js';
 import {
   ManagedBrowserConsole,
+  redactSensitiveValues,
   type CapturedLog,
   type LogQuery,
 } from './console-capture.js';
@@ -207,21 +209,25 @@ export async function launchManagedBrowser(
     });
   let browserAutomationTarget: { endpoint: string; targetId: string } | null;
 
-  const browserConsole = new ManagedBrowserConsole(page, verbose, [
-    managedAccess?.token,
-    browserAutomationEndpoint,
-  ]);
   const commandCoordinator = new ManagedBrowserCommandCoordinator(dispose, () =>
     fireCloseCallback(),
   );
+  const sensitiveValues = [managedAccess?.token, browserAutomationEndpoint];
+  const redact = (value: string) =>
+    redactSensitiveValues(value, sensitiveValues);
   const profiler = new BrowserProfiler(
     page,
     context,
     workspaceRoot,
     commandCoordinator,
-    (value) => browserConsole.sanitize(value),
+    redact,
   );
-  browserConsole.attach(profiler);
+  const browserConsole = new ManagedBrowserConsole(
+    verbose,
+    sensitiveValues,
+    profiler,
+  );
+  attachPlaywrightConsole(browserConsole, page);
 
   let tabAudio: ManagedTabAudio;
   try {
