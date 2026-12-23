@@ -43,7 +43,7 @@ Ask of every file the build emits or the app fetches:
 What the user creates — saves, settings, progress — belongs in IndexedDB or
 `localStorage`, never in the release cache, which is replaced on every update.
 
-IWSDK and the starter fetch from other origins at runtime, and the kit's
+IWSDK, and apps created before 1.4, fetch from other origins at runtime, and the kit's
 `PINNED` already matches all three:
 
 - **Controller models** —
@@ -56,7 +56,9 @@ IWSDK and the starter fetch from other origins at runtime, and the kit's
   fetched only when the app loads compressed glTF files or KTX2 textures. Apps
   cannot point IWSDK at self-hosted decoders.
 
-- **Stock models** — the starter's `src/assets.ts` loads them from
+- **Stock models** — new apps have theirs in `public/models/`, so there is
+  nothing to do. In an app created before 1.4, or with `--no-local-assets`,
+  `src/assets.ts` loads them from
   `https://cdn.jsdelivr.net/npm/@iwsdk/example-assets@0.4.2/assets/…`. Mirroring
   them under `public/` with `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL` is better:
   mirrored files become release files and are hash-checked like any other.

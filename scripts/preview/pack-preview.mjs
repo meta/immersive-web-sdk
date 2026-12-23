@@ -652,7 +652,7 @@ const required = {
   '@iwsdk/create': [
     'package/dist/cli.js',
     'package/dist/template/studio/template.json',
-    'package/dist/template/native/public/example-assets/robot/robot.gltf',
+    'package/dist/template/common/public/models/robot.glb',
   ],
   '@iwsdk/core': [
     'package/dist/index.js',

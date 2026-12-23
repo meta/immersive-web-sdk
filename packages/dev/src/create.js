@@ -48,16 +48,12 @@ function kebab(name) {
 }
 
 /**
- * The create CLI's argv for this request (always --yes, never its own install or adapter sync). The starter's stock
- * model is served from the app (--local-assets), so it works without the CDN.
+ * The create CLI's argv for this request (always --yes, never its own install or adapter sync).
  */
 export function createArgs(dir, options, argv, template) {
   const args = [dir, '--yes', '--no-install', '--template', template];
   if (template === 'studio' && typeof options.title === 'string') {
     args.push('--title', options.title.trim());
-  }
-  if (template === 'starter') {
-    args.push('--local-assets');
   }
   for (const name of CREATE_VALUE_FLAGS) {
     if (typeof options[name] === 'string') {

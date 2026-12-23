@@ -67,7 +67,6 @@ describe('--metavr-native (alpha)', () => {
         generated.some(
           (file) =>
             file.path.startsWith('public/input-profiles/') ||
-            file.path.startsWith('public/example-assets/') ||
             file.path === '.env.metavr',
         ),
       ).toBe(false);
@@ -120,17 +119,11 @@ describe('--metavr-native (alpha)', () => {
     )!.contents as Buffer;
     expect(Buffer.isBuffer(leftController)).toBe(true);
     expect(leftController.subarray(0, 4).toString('latin1')).toBe('glTF');
-    // So does the starter's stock model, for metavr builds only.
-    expect(text(generated, '.env.metavr')).toContain(
-      'VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=./example-assets\n',
-    );
+    // So does the starter's robot, as in every new starter.
     expect(
-      generated.some(
-        (file) => file.path === 'public/example-assets/robot/robot.gltf',
-      ),
+      generated.some((file) => file.path === 'public/models/robot.glb'),
     ).toBe(true);
-    const assetsSource = text(generated, 'src/assets.ts');
-    expect(assetsSource).toContain("stockAssetUrl('robot', 'robot.gltf')");
+    expect(text(generated, 'src/assets.ts')).not.toMatch(/https?:/u);
     const profiles = readFileSync(
       path.join(
         PACKAGE_ROOT,

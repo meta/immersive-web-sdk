@@ -259,13 +259,9 @@ test('keeps both hands of a controller model the page fetched before the worker 
   ]);
 });
 
-test('keeps the starter stock models from the CDN', async () => {
-  const assets = await readFile(
-    fileURLToPath(new URL('../template/common/src/assets.ts', import.meta.url)),
-    'utf8',
-  );
-  const base = /DEFAULT_STOCK_ASSET_BASE =\s*'([^']+)'/.exec(assets)![1];
-  const model = `${base}/robot/robot.glb`;
+test('keeps the stock models that apps created before 1.4 load from the CDN', async () => {
+  const model =
+    'https://cdn.jsdelivr.net/npm/@iwsdk/example-assets@0.4.2/assets/robot/robot.gltf';
   const worker = await startWorker({ 'index.html': 'a' }, { [model]: 'M' });
 
   await worker.request(model);

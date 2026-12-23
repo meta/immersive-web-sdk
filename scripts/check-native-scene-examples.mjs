@@ -655,10 +655,8 @@ function assertCreateSeeds(failures, validateSceneDocument) {
     failures,
   );
   const assetsText = readRelative(assetsFile);
-  if (!assetsText.includes(EXAMPLE_ASSET_CDN_BASE)) {
-    failures.push(
-      `${assetsFile} does not use the verified exact-version stock-asset CDN`,
-    );
+  if (/https?:\/\//u.test(assetsText)) {
+    failures.push(`${assetsFile} loads an asset from another site`);
   }
   for (const scene of ['ar.iwsdk.scene.json', 'immersive.iwsdk.scene.json']) {
     const sceneFile = `packages/create/template/scenes/${scene}`;

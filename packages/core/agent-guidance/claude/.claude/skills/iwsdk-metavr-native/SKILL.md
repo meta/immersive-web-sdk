@@ -58,8 +58,7 @@ accepted. No Android SDK, NDK or Gradle is needed.
   It adds `@iwer/native` (pinned), the `build:metavr` script, a `native`
   section and `dist-metavr/` in `.gitignore`. The starter runs offline: its
   controller and hand models are in `public/input-profiles` (through
-  `world.input.profilesPath`), its robot is in `public/example-assets`
-  (through `.env.metavr`), and `network.allow` is empty, so the APK does not
+  `world.input.profilesPath`), its robot is in `public/models`, and `network.allow` is empty, so the APK does not
   ask for the INTERNET permission.
 - **Existing IWSDK project:** run `npx @iwsdk/create@latest . --yes --target <vr|ar> --metavr-native`.
   It adds the script, the dependency, the ignore entry and the controller
@@ -115,7 +114,8 @@ building. The `com.example` warning is fine for sideloading.
   offline: controller and hand models through `world.input.profilesPath`
   (laid out like `@webxr-input-profiles/assets/dist/profiles`; a model missing
   there is fetched from `https://cdn.jsdelivr.net`, which then needs allowing),
-  stock models through `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL` in `.env.metavr`.
+  and models that the app loads from a CDN (apps created before 1.4) by copying
+  them into `public/`.
   The bundle still names `https://cdn.jsdelivr.net` as the fallback for both,
   so `compat` and `pack` keep one `network https://cdn.jsdelivr.net` warning
   for an offline starter. Leave it: the bundled files load from the APK.

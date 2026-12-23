@@ -77,8 +77,8 @@ export function nativePackageId(appName: string): string {
  * Origins the starter fetches from at run time. The native runtime refuses
  * every origin outside native.network.allow, and a non-empty list adds the
  * INTERNET permission. A new native starter needs none: its controller and
- * hand models and its stock model ship in public/ (NATIVE_INPUT_PROFILES,
- * NATIVE_STOCK_ASSETS), so the APK is offline.
+ * hand models (NATIVE_INPUT_PROFILES) and its robot ship in public/, so the
+ * APK is offline.
  */
 export const NATIVE_ALPHA_NETWORK_ALLOW: readonly string[] = [];
 
@@ -95,16 +95,6 @@ export const INPUT_PROFILES_CDN_ORIGIN = 'https://cdn.jsdelivr.net';
  * `world.input.profilesPath` points at them; any other model still loads from
  * the CDN when allowed. Keep in sync with scripts/build-template.mjs.
  */
-/**
- * The starter's stock model (src/assets.ts), bundled under public/ for
- * metavr builds: `.env.metavr` points VITE_IWSDK_EXAMPLE_ASSET_BASE_URL at
- * it. Browser builds keep loading it from the CDN.
- */
-export const NATIVE_STOCK_ASSETS = {
-  envFile: '.env.metavr',
-  baseUrl: './example-assets',
-} as const;
-
 export const NATIVE_INPUT_PROFILES = {
   profilesPath: './input-profiles',
   directory: 'public/input-profiles',

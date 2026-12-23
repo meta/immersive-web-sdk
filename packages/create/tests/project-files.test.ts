@@ -121,18 +121,50 @@ describe('common starter project files', () => {
     const viteConfig = textFile(outputs[0], 'vite.config.ts');
     expect(viteConfig).toContain("include: [\n      'three',");
     expect(viteConfig.match(/^[ \t]*'three',$/gmu)).toHaveLength(2);
-    expect(textFile(outputs[0], 'src/assets.ts')).toContain(
-      'VITE_IWSDK_EXAMPLE_ASSET_BASE_URL',
-    );
-    expect(textFile(outputs[0], 'src/assets.ts')).toContain(
-      'https://cdn.jsdelivr.net/npm/@iwsdk/example-assets@0.4.2/assets',
-    );
+    for (const output of outputs) {
+      expect(textFile(output, 'src/assets.ts')).not.toMatch(/https?:/u);
+    }
     expect(textFile(outputs[0], 'src/assets.ts')).toContain(
       'import.meta.env.BASE_URL',
     );
     expect(textFile(outputs[0], 'src/assets.ts')).not.toContain(
       "url: '/iwsdk-assets/",
     );
+  });
+
+  it('has the robot model in every new starter, and --no-local-assets loads it from the CDN', async () => {
+    for (const language of ['ts', 'js'] as const) {
+      for (const target of ['vr', 'ar', 'browser'] as const) {
+        for (const localAssets of [undefined, true, false]) {
+          const files = await buildStarterProjectFiles({
+            appName: 'robot-app',
+            configuration: {
+              ...getRecommendedConfiguration(target),
+              ...(localAssets === undefined ? {} : { localAssets }),
+            },
+            language,
+            packageSource: npmSource,
+          });
+          const assets = textFile(files, `src/assets.${language}`);
+          const models = files
+            .map((file) => file.path)
+            .filter((file) => file.startsWith('public/models/'));
+          if (localAssets === false) {
+            expect(models).toEqual([]);
+            expect(assets).toContain(
+              "url: 'https://cdn.jsdelivr.net/npm/@iwsdk/example-assets@0.4.2/assets/robot/robot.gltf'",
+            );
+          } else {
+            expect(models.sort()).toEqual([
+              'public/models/LICENSE',
+              'public/models/robot.glb',
+            ]);
+            expect(assets).toContain("publicAssetUrl('models/robot.glb')");
+            expect(assets).not.toMatch(/https?:/u);
+          }
+        }
+      }
+    }
   });
 
   it('demonstrates the bundled Horizon kit and Lucide icons without network fonts', async () => {

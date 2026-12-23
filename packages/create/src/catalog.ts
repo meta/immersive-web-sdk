@@ -141,7 +141,7 @@ export type ScaffoldConfiguration = {
   template?: StarterTemplate;
   /** studio only: a small title panel showing this text, with an Enter XR button (the app's to keep or delete). */
   title?: string;
-  /** Serve the starter's stock model from public/ instead of the CDN (offline, or a network without the CDN). */
+  /** false: load the starter's robot from the CDN instead of the project's public/ folder. */
   localAssets?: boolean;
 };
 

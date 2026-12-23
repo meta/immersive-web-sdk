@@ -181,14 +181,12 @@ test('check: the starter demo and the welcome panel are listed', () => {
   );
 });
 
-test('create --local-assets: the starter serves its stock model from public/', () => {
-  const root = scaffold('ts', 'vr', ['--local-assets']);
-  assert.ok(
-    existsSync(path.join(root, 'public/example-assets/robot/robot.gltf')),
-  );
-  assert.match(
-    readFileSync(path.join(root, '.env'), 'utf8'),
-    /^VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=\.\/example-assets$/mu,
+test('create: the starter has its robot model in public/', () => {
+  const root = scaffold('ts', 'vr');
+  assert.ok(existsSync(path.join(root, 'public/models/robot.glb')));
+  assert.doesNotMatch(
+    readFileSync(path.join(root, 'src/assets.ts'), 'utf8'),
+    /https?:/u,
   );
   assert.match(
     readFileSync(path.join(root, 'vite.config.ts'), 'utf8'),

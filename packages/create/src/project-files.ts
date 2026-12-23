@@ -16,7 +16,6 @@ import {
   NATIVE_ALPHA_GITIGNORE,
   createNativeTargetSection,
   NATIVE_INPUT_PROFILES,
-  NATIVE_STOCK_ASSETS,
 } from './native-alpha.js';
 import { createPnpmWorkspaceYaml } from './pnpm-workspace.js';
 import { createProjectManifest } from './project-manifest.js';
@@ -109,24 +108,13 @@ export async function buildStarterProjectFiles({
     path: 'public/scenes/main.iwsdk.scene.json',
     contents: scene,
   });
-  if (configuration.localAssets && !studio) {
-    // The stock model the starter loads (src/assets stockAssetUrl), from public/ instead of the CDN.
-    files.push(
-      ...(
-        await readDirectoryFiles(
-          path.join(templateRoot, 'native', 'public', 'example-assets'),
-        )
-      ).map((file) => ({
-        ...file,
-        path: `public/example-assets/${file.path}`,
-      })),
-      {
-        path: '.env',
-        contents:
-          "# The starter's stock model, served from public/ (no CDN).\n" +
-          `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=${NATIVE_STOCK_ASSETS.baseUrl}\n`,
-      },
-    );
+  // A native app loads nothing from the network (cli.ts refuses the two flags together).
+  if (
+    configuration.localAssets === false &&
+    !studio &&
+    !configuration.nativeAlpha
+  ) {
+    files = withRobotFromCdn(files);
   }
   const manifest = createProjectManifest(configuration);
   if (configuration.nativeAlpha) {
@@ -138,12 +126,6 @@ export async function buildStarterProjectFiles({
     };
     files.push(
       ...(await readDirectoryFiles(path.join(templateRoot, 'native'))),
-      {
-        path: NATIVE_STOCK_ASSETS.envFile,
-        contents:
-          '# npm run build:metavr: load the stock model from public/, not the CDN.\n' +
-          `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=${NATIVE_STOCK_ASSETS.baseUrl}\n`,
-      },
     );
   }
   files.push({
@@ -263,6 +245,24 @@ export async function readStudioManifest(
   return JSON.parse(
     await readFile(path.join(templateRoot, 'studio', 'template.json'), 'utf8'),
   );
+}
+
+const LOCAL_ROBOT = "publicAssetUrl('models/robot.glb')";
+const CDN_ROBOT =
+  "'https://cdn.jsdelivr.net/npm/@iwsdk/example-assets@0.4.2/assets/robot/robot.gltf'";
+
+/** --no-local-assets: the starter's robot comes from the CDN, and its file is not in the project. */
+function withRobotFromCdn(files: ProjectFileInput[]): ProjectFileInput[] {
+  return files
+    .filter((file) => !file.path.startsWith('public/models/'))
+    .map((file) =>
+      /^src\/assets\.[jt]s$/u.test(file.path)
+        ? {
+            ...file,
+            contents: String(file.contents).replace(LOCAL_ROBOT, CDN_ROBOT),
+          }
+        : file,
+    );
 }
 
 /** `base` with `extra`'s files added, replacing those at the same path. */

@@ -31,14 +31,7 @@ import {
 } from './scene-assets/products.scene-asset.js';
 import { createCeiling, createLiftPlatform, createStoreShell } from './scene-assets/store.scene-asset.js';
 
-// Stock models come from @iwsdk/example-assets; set VITE_IWSDK_EXAMPLE_ASSET_BASE_URL
-// to a local mirror when the CDN is not reachable.
-const DEFAULT_STOCK_ASSET_BASE = 'https://cdn.jsdelivr.net/npm/@iwsdk/example-assets@0.4.2/assets';
-const stockAssetBase = (import.meta.env.VITE_IWSDK_EXAMPLE_ASSET_BASE_URL?.trim() || DEFAULT_STOCK_ASSET_BASE).replace(
-  /\/+$/u,
-  '',
-);
-const stockAssetUrl = (assetId: string, fileName: string) => `${stockAssetBase}/${assetId}/${fileName}`;
+const publicAssetUrl = (filePath: string): string => `${import.meta.env.BASE_URL}${filePath}`;
 
 export default defineAssets({
   ...blockAssets,
@@ -67,12 +60,12 @@ export default defineAssets({
   'smart-speaker': createSmartSpeaker(),
   'smart-bulb': createSmartBulb(),
   plant: {
-    url: stockAssetUrl('plant-sansevieria', 'plantSansevieria.gltf'),
+    url: publicAssetUrl('models/plant.glb'),
     type: AssetType.GLTF,
     name: 'Snake Plant',
   },
   robot: {
-    url: stockAssetUrl('robot', 'robot.gltf'),
+    url: publicAssetUrl('models/robot.glb'),
     type: AssetType.GLTF,
     name: 'Robot',
   },

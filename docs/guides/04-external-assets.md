@@ -263,7 +263,8 @@ AssetManager.loadGLTF(publicAssetUrl('gltf/dynamic-object.glb'), 'dynamicModel')
 
 ## Remote Stock Assets And Local Mirrors
 
-Read-only stock models are available from the verified immutable
+New projects have the starter's robot in `public/models/`, so they work
+offline. More read-only stock models are available from the verified immutable
 `@iwsdk/example-assets@0.4.2` package. Pin that exact version; do not use
 `latest` or a semver range. Keep the base URL in one place so asset IDs and
 scene files do not change when an application needs to localize the bytes:

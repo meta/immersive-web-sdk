@@ -304,7 +304,11 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
     )
     .option(
       '--local-assets',
-      "Serve the starter's stock model from public/ instead of the CDN",
+      "Keep the starter's robot model in the project (default)",
+    )
+    .option(
+      '--no-local-assets',
+      "Load the starter's robot model from a CDN instead",
     )
     .option(
       '--skip-reference-warmup',
@@ -554,6 +558,14 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
     }
 
     const nativeAlpha = nativeAlphaRequested(process.argv.slice(2));
+    if (nativeAlpha && cliOpts.localAssets === false) {
+      console.error(
+        chalk.red(
+          `${NATIVE_ALPHA_FLAG} cannot be combined with --no-local-assets: the native app loads nothing from the network.`,
+        ),
+      );
+      process.exit(1);
+    }
     if (nativeAlpha) {
       validateNativeAlphaTarget(res.target);
     }
@@ -601,7 +613,7 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
         nativeAlpha,
         template,
         title: cliOpts.title,
-        localAssets: cliOpts.localAssets === true,
+        localAssets: cliOpts.localAssets !== false,
       };
       const outDir = projectTarget.outDir;
       const projectFiles = await buildStarterProjectFiles({

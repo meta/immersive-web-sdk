@@ -57,9 +57,8 @@ for (const files of ['studio/files', 'studio/title/files']) {
 }
 
 /**
- * --metavr-native starters bundle their controller and hand models and their
- * stock model so the APK runs offline (src/native-alpha.ts
- * NATIVE_INPUT_PROFILES and NATIVE_STOCK_ASSETS; keep in sync).
+ * --metavr-native starters bundle their controller and hand models so the APK
+ * runs offline (src/native-alpha.ts NATIVE_INPUT_PROFILES; keep in sync).
  */
 async function copyNativeInputProfiles(destinationRoot) {
   const assetsRoot = path.dirname(
@@ -91,19 +90,6 @@ async function copyNativeInputProfiles(destinationRoot) {
   await cp(
     path.join(assetsRoot, 'LICENSE.md'),
     path.join(profilesRoot, 'LICENSE.md'),
-  );
-  // The starter's one stock model (src/assets.ts stockAssetUrl), served from
-  // public/ in metavr builds through .env.metavr.
-  const exampleAssetsRoot = path.join(packageRoot, '..', 'example-assets');
-  const stockRoot = path.join(destinationRoot, 'public', 'example-assets');
-  await cp(
-    path.join(exampleAssetsRoot, 'assets', 'robot'),
-    path.join(stockRoot, 'robot'),
-    { recursive: true },
-  );
-  await cp(
-    path.join(exampleAssetsRoot, 'LICENSE'),
-    path.join(stockRoot, 'LICENSE'),
   );
 }
 

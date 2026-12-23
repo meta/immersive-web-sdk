@@ -2,6 +2,8 @@
   "description": "A neutral studio environment (floor and stage from @iwsdk/core's studioEnvironmentAssets, sky gradient, soft lights and shadows) and no app content. Files listed in omit are left out of the starter's common files; files/ replaces or adds the rest; scenes/ holds the scene per target. --title adds title/: a small title panel with the app's name and an Enter XR button.",
   "omit": [
     "public/audio/chime.mp3",
+    "public/models/LICENSE",
+    "public/models/robot.glb",
     "public/ui/label-grab.uikitml",
     "public/ui/label-select.uikitml",
     "public/ui/label-spin.uikitml",
