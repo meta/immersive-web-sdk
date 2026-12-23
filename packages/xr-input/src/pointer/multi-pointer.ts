@@ -817,6 +817,17 @@ export class MultiPointer {
   }
 
   /**
+   * What the ray pointer is on (its last intersection), or undefined: the
+   * object a select would press. Development tools read it to verify an aim.
+   */
+  getRayIntersection(): { object: Object3D; point: Vector3 } | undefined {
+    const intersection = this.ray.pointer.getIntersection();
+    return intersection && !intersection.object.isVoidObject
+      ? intersection
+      : undefined;
+  }
+
+  /**
    * Computes a world-space offset that keeps the hand visual's fingertip on the
    * touched surface while the touch pointer is actively selecting.
    */

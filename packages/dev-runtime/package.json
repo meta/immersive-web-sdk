@@ -1,0 +1,47 @@
+{
+  "name": "@iwsdk/dev-runtime",
+  "version": "1.3.0",
+  "description": "IWSDK's in-page development tools (agent time, press-ui, UI placement, scene/ECS/UI inspection): loaded into served pages by @iwsdk/vite-plugin-dev in development only",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map"
+  ],
+  "sideEffects": [
+    "dist/index.js"
+  ],
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm --prefix ../scene-composition run build && npm --prefix ../core run build && vitest run",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "keywords": [
+    "iwsdk",
+    "webxr",
+    "development",
+    "mcp"
+  ],
+  "author": "Felix Zhang <fe1ix@meta.com>",
+  "license": "MIT",
+  "dependencies": {
+    "@iwsdk/core": "workspace:*",
+    "@iwsdk/scene-composition": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=20.19.0 <21.0.0-0 || >=22.12.0 <23.0.0-0 || >=24.0.0"
+  }
+}

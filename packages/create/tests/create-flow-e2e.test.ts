@@ -89,6 +89,7 @@ const MANAGED_WORKSPACE_HEADERS = {
 const BUNDLE_PACKAGE_PATHS: Record<string, string> = {
   '@iwsdk/cli': 'packages/cli/iwsdk-cli.tgz',
   '@iwsdk/core': 'packages/core/iwsdk-core.tgz',
+  '@iwsdk/dev-runtime': 'packages/dev-runtime/iwsdk-dev-runtime.tgz',
   '@iwsdk/locomotor': 'packages/locomotor/iwsdk-locomotor.tgz',
   '@iwsdk/reference': 'packages/reference/iwsdk-reference.tgz',
   '@iwsdk/scene-composition':

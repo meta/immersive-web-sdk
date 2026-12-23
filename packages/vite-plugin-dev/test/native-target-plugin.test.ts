@@ -122,6 +122,66 @@ describe('native (metavr) builds', () => {
   });
 });
 
+// The in-page development tools: a served page of an IWSDK app loads them after the emulator, a build never does.
+describe('@iwsdk/dev-runtime', () => {
+  async function plugin(command: 'serve' | 'build', withCore: boolean) {
+    if (withCore) {
+      const core = path.join(projectRoot, 'node_modules', '@iwsdk', 'core');
+      await mkdir(core, { recursive: true });
+      await writeFile(path.join(core, 'package.json'), '{}');
+    }
+    const plugin = iwsdkDev({ https: false });
+    await callHook(
+      plugin.config,
+      plugin,
+      { root: projectRoot },
+      { command, mode: command === 'build' ? 'production' : 'development' },
+    );
+    callHook(plugin.configResolved, plugin, {
+      command,
+      mode: command === 'build' ? 'production' : 'development',
+      root: projectRoot,
+      publicDir: path.join(projectRoot, 'public'),
+      server: {},
+    });
+    await callHook(plugin.buildStart, { addWatchFile: vi.fn(), warn: vi.fn() });
+    return plugin;
+  }
+  const sources = (html: { tags: Array<{ attrs: { src: string } }> }) =>
+    html.tags.map((tag) => tag.attrs.src);
+
+  it('a served page of an app with @iwsdk/core loads it in its own script after the emulator', async () => {
+    const served = await plugin('serve', true);
+    const html = callHook(served.transformIndexHtml, served, '<html></html>');
+    expect(sources(html)).toEqual([
+      '/@iwer-injection-runtime',
+      '/@iwsdk-dev-runtime',
+    ]);
+    const id = callHook(served.resolveId, served, '/@iwsdk-dev-runtime');
+    const resolve = vi.fn(async () => ({ id: '/abs/dev-runtime/index.js' }));
+    expect(await callHook(served.load, { resolve }, id)).toBe(
+      'import "/abs/dev-runtime/index.js";',
+    );
+    expect(resolve).toHaveBeenCalledWith(
+      '@iwsdk/dev-runtime',
+      expect.any(String),
+      { skipSelf: true },
+    );
+  });
+
+  it('an app without @iwsdk/core (another WebXR app) does not load it', async () => {
+    const served = await plugin('serve', false);
+    const html = callHook(served.transformIndexHtml, served, '<html></html>');
+    expect(sources(html)).toEqual(['/@iwer-injection-runtime']);
+  });
+
+  it('a production build never loads it, even with the emulator injected', async () => {
+    const built = await plugin('build', true);
+    const html = callHook(built.transformIndexHtml, built, '<html></html>');
+    expect(sources(html)).toEqual(['/@iwer-injection-runtime']);
+  });
+});
+
 function callHook(hook: unknown, context: unknown, ...args: unknown[]): any {
   if (typeof hook === 'function') {
     return hook.apply(context, args);

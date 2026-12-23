@@ -56,6 +56,7 @@
     "@drawcall/uikitml": "0.1.8",
     "@iwer/devui": "^2.9.2",
     "@iwsdk/core": "workspace:*",
+    "@iwsdk/dev-runtime": "workspace:*",
     "@iwsdk/scene-composition": "workspace:*",
     "@preact/signals-core": "^1.12.1",
     "@vitejs/plugin-basic-ssl": "^2.3.0",

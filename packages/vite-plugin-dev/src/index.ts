@@ -28,6 +28,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { homedir, tmpdir } from 'os';
 import * as path from 'path';
 import type { Duplex } from 'stream';
+import { fileURLToPath } from 'url';
 import { inflateSync } from 'zlib';
 import {
   INTERNAL_BROWSER_PROBE_METHOD,
@@ -255,6 +256,11 @@ const MODE_SETTINGS: Record<
 
 const VIRTUAL_ID = '/@iwer-injection-runtime';
 const RESOLVED_VIRTUAL_ID = '\0' + VIRTUAL_ID;
+// @iwsdk/dev-runtime (the in-page development tools): its own script after the emulator's, before the app's, so it
+// registers with @iwsdk/core's development hook (setMCPRuntimeFactory) before the app's World.create. Served pages only.
+const DEV_RUNTIME_ID = '/@iwsdk-dev-runtime';
+const RESOLVED_DEV_RUNTIME_ID = '\0' + DEV_RUNTIME_ID;
+const DEV_RUNTIME_PACKAGE = '@iwsdk/dev-runtime';
 const EDITOR_RUNTIME_ID = '/@iwsdk-editor-runtime';
 const RESOLVED_EDITOR_RUNTIME_ID = '\0' + EDITOR_RUNTIME_ID;
 const EDITOR_STYLESHEET_ID = '/@iwsdk-editor-styles.css';
@@ -353,6 +359,8 @@ const WORKSPACE_OPEN_RUNTIME_ROUTE = `${WORKSPACE_ROUTE}/open-runtime`;
 const WORKSPACE_RUNTIME_PREFLIGHT_ROUTE = `${WORKSPACE_ROUTE}/runtime-preflight`;
 const OPTIMIZER_EXCLUSIONS = [
   '@iwsdk/core',
+  // Served unbundled like @iwsdk/core, so both import the same @iwsdk/core module.
+  DEV_RUNTIME_PACKAGE,
   '@zappar/msdf-generator',
   'lucide',
   'preact',
@@ -769,6 +777,18 @@ function shouldInjectRuntime(
   return options.iwer !== false && options.injectOnBuild;
 }
 
+/** Whether a `node_modules/<name>` is at `root` or above it, where the app's own imports find packages. */
+function resolvesFrom(root: string, name: string): boolean {
+  for (let dir = path.resolve(root); ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, 'node_modules', name, 'package.json'))) {
+      return true;
+    }
+    if (path.dirname(dir) === dir) {
+      return false;
+    }
+  }
+}
+
 function canonicalFilePath(value: string): string {
   try {
     return realpathSync.native(value);
@@ -878,6 +898,8 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
   let bundledIcons: ReadonlySet<string> | 'all' = 'all';
   let injectionBundle: InjectionBundleResult | null = null;
   let config: ResolvedConfig;
+  /** Served pages of an app that has @iwsdk/core load @iwsdk/dev-runtime (set in configResolved). */
+  let loadsDevRuntime = false;
   const hotClientRoles = new WeakMap<
     WebSocketClient,
     'editor' | 'preview' | 'runtime'
@@ -1204,6 +1226,10 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
 
     configResolved(resolvedConfig) {
       config = resolvedConfig;
+      // Only an IWSDK app gets the dev runtime: it extends @iwsdk/core's runtime, and other WebXR apps on this plugin
+      // must not load @iwsdk/core.
+      loadsDevRuntime =
+        config.command === 'serve' && resolvesFrom(config.root, '@iwsdk/core');
 
       if (pluginOptions.verbose) {
         console.log('🔧 IWSDK Dev Configuration:');
@@ -3764,6 +3790,9 @@ export function iwsdkDev(options: DevPluginOptions = {}): Plugin {
       if (id === VIRTUAL_ID) {
         return RESOLVED_VIRTUAL_ID;
       }
+      if (id === DEV_RUNTIME_ID) {
+        return RESOLVED_DEV_RUNTIME_ID;
+      }
       if (id === EDITOR_RUNTIME_ID) {
         return RESOLVED_EDITOR_RUNTIME_ID;
       }
@@ -3902,6 +3931,17 @@ if (import.meta.hot) {
         : 'preview';
   import.meta.hot.send('${HOT_CLIENT_ROLE_EVENT}', { role });
 }`;
+      }
+      if (id === RESOLVED_DEV_RUNTIME_ID) {
+        // Resolved from this plugin (its dependency), not from the app root.
+        const devRuntime = await this.resolve(
+          DEV_RUNTIME_PACKAGE,
+          fileURLToPath(import.meta.url),
+          { skipSelf: true },
+        );
+        return devRuntime
+          ? `import ${JSON.stringify(devRuntime.id)};`
+          : `console.warn(${JSON.stringify(`[IWSDK Dev] ${DEV_RUNTIME_PACKAGE} is not installed next to @iwsdk/vite-plugin-dev: the page has only @iwsdk/core's built-in development tools (no agent time).`)});`;
       }
       if (id === RESOLVED_EDITOR_RUNTIME_ID) {
         return createEditorRuntimeModuleSource(
@@ -4152,6 +4192,16 @@ if (import.meta.hot) {
               attrs: { type: 'module', src: VIRTUAL_ID },
               injectTo: 'head',
             },
+            // Development only: production builds never load the dev runtime.
+            ...(loadsDevRuntime
+              ? [
+                  {
+                    tag: 'script',
+                    attrs: { type: 'module', src: DEV_RUNTIME_ID },
+                    injectTo: 'head',
+                  },
+                ]
+              : []),
           ],
         } as any;
       },

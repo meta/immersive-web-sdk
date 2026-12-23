@@ -47,9 +47,19 @@ export interface FrameworkMCPRuntime {
   handles(method: string): boolean;
 
   /**
-   * Dispatch a method call. Returns result or throws an error.
+   * Dispatch a method call. Returns result or throws an error. `context.xr` sends IWER methods through this page's
+   * dispatcher (a framework operation that moves an emulated device, such as press_ui).
    */
-  dispatch(method: string, params: Record<string, unknown>): Promise<unknown>;
+  dispatch(
+    method: string,
+    params: Record<string, unknown>,
+    context?: {
+      xr?: (
+        method: string,
+        params: Record<string, unknown>,
+      ) => Promise<unknown>;
+    },
+  ): Promise<unknown>;
 
   /** Resolves the target names of emulated hand sequences in the scene. */
   targetResolver?: MCPTargetResolver;
@@ -121,8 +131,20 @@ export async function dispatchPageCommand(
     return { success: true, message: 'Page reload initiated' };
   }
 
+  // The player rig is no IWER device: the framework knows where it is.
+  if (
+    method === 'get_transform' &&
+    params.device === 'player' &&
+    window.FRAMEWORK_MCP_RUNTIME?.handles('get_player_transform')
+  ) {
+    return window.FRAMEWORK_MCP_RUNTIME.dispatch('get_player_transform', {});
+  }
+
   if (window.FRAMEWORK_MCP_RUNTIME?.handles(method)) {
-    return window.FRAMEWORK_MCP_RUNTIME.dispatch(method, params);
+    return window.FRAMEWORK_MCP_RUNTIME.dispatch(method, params, {
+      xr: (xrMethod, xrParams) =>
+        dispatchPageCommand(device, xrMethod, xrParams),
+    });
   }
 
   // All other methods go to IWER's RemoteControlInterface when this page owns an emulated device. Workspace-only

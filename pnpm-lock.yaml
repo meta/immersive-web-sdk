@@ -288,6 +288,22 @@ importers:
         specifier: 4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.25)(@vitest/coverage-v8@4.1.11)(vite@7.3.6(@types/node@20.19.25)(terser@5.44.1)(yaml@2.8.3))
 
+  packages/dev-runtime:
+    dependencies:
+      '@iwsdk/core':
+        specifier: workspace:*
+        version: link:../core
+      '@iwsdk/scene-composition':
+        specifier: workspace:*
+        version: link:../scene-composition
+    devDependencies:
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.11
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.25)(@vitest/coverage-v8@4.1.11)(vite@7.3.6(@types/node@20.19.25)(terser@5.44.1)(yaml@2.8.3))
+
   packages/example-assets:
     dependencies:
       vite:
@@ -377,6 +393,9 @@ importers:
       '@iwsdk/core':
         specifier: workspace:*
         version: link:../core
+      '@iwsdk/dev-runtime':
+        specifier: workspace:*
+        version: link:../dev-runtime
       '@iwsdk/scene-composition':
         specifier: workspace:*
         version: link:../scene-composition

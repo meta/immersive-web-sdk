@@ -52,6 +52,7 @@ export const RELEASED_PACKAGES = [
   '@iwsdk/cli',
   '@iwsdk/core',
   '@iwsdk/create',
+  '@iwsdk/dev-runtime',
   '@iwsdk/locomotor',
   '@iwsdk/reference',
   '@iwsdk/scene-composition',

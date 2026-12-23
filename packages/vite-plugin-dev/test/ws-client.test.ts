@@ -781,6 +781,7 @@ describe('MCPWebSocketClient', () => {
       expect(mockFrameworkRuntime.dispatch).toHaveBeenCalledWith(
         'get_scene_hierarchy',
         { maxDepth: 3 },
+        { xr: expect.any(Function) },
       );
       expect(mockDevice.remote.dispatch).not.toHaveBeenCalled();
 
@@ -811,6 +812,7 @@ describe('MCPWebSocketClient', () => {
       expect(mockFrameworkRuntime.dispatch).toHaveBeenCalledWith(
         'workspace_get_state',
         {},
+        { xr: expect.any(Function) },
       );
 
       await expect(
