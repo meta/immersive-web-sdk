@@ -16,6 +16,7 @@
  * Mixed reality extras in this starter:
  * - src/play-area.ts: an anchored spawn beacon you can drag around (the
  *   centre of the play area, placed with a hit test) and the room panel.
+ * - src/play-center.ts: keeps spawns near the beacon.
  * - src/room-scan.ts: "Show room scan" reveals the detected planes and
  *   furniture meshes under your ray between rounds.
  */
@@ -23,7 +24,6 @@
 import {
   Color,
   ConeGeometry,
-  createSystem,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -38,12 +38,14 @@ import { on } from './blocks/kit/events.js';
 import { configureRoomSpawns } from './blocks/room-spawns/room-spawns.js';
 import { configureTimer } from './blocks/round-timer/round-timer.js';
 import { configureScore } from './blocks/score/score.js';
-import { configureWaves, registerPrefab, Spawned } from './blocks/spawner/spawner.js';
+import { configureWaves, registerPrefab } from './blocks/spawner/spawner.js';
 import { Target, TargetMotion } from './blocks/targets/targets.js';
-import { configurePlayArea, PlayAreaSystem, rehomeSpawn } from './play-area.js';
+import { PlayAreaSystem } from './play-area.js';
+import { configurePlayArea, rehomeSpawn } from './play-center.js';
+import { PopInSystem } from './pop-in.js';
 import { RoomScanSystem } from './room-scan.js';
 
-export const CONFIG = {
+const CONFIG = {
   title: 'Wall Critters',
   instructions: 'Critters are poking out of your walls! Zap them with the trigger or pinch, or swat the close ones with your hands.',
   /** Seconds per round; 0 = untimed (play until out of lives). */
@@ -90,19 +92,6 @@ function createCritter(): Group {
   return group;
 }
 
-/** Critters grow out of the surface instead of appearing at full size. */
-export class PopInSystem extends createSystem({ spawned: { required: [Spawned] } }) {
-  update(): void {
-    for (const entity of this.queries.spawned.entities) {
-      const object = entity.object3D;
-      const age = entity.getValue(Spawned, 'age') ?? 0;
-      if (!object || age > 0.3 || (entity.getValue(Target, 'dying') ?? 0) > 0) continue;
-      const t = Math.min(1, age / 0.25);
-      object.scale.setScalar(0.05 + 0.95 * (1 - (1 - t) ** 3));
-    }
-  }
-}
-
 export function setupGame(world: World): void {
   // Setup comes first in a real room (drag or place the beacon, show the room scan), so the round waits for Start
   // instead of starting on the first trigger or grab.
@@ -119,8 +108,8 @@ export function setupGame(world: World): void {
 
   registerPrefab('critter', {
     create: () => createCritter(),
-    setup: (entity, { elapsed, point }) => {
-      rehomeSpawn(entity, point);
+    setup: (entity, { elapsed, point, world }) => {
+      rehomeSpawn(entity, point, world.player.head);
       entity.addComponent(Target, {
         points: CONFIG.critter.points,
         radius: CONFIG.critter.radius * 1.2,

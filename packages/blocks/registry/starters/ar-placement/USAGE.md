@@ -12,4 +12,4 @@ TV (the trigger places on detected walls, product +Z out of the wall; with no wa
 places at eye height in front of the viewer) and `CONFIG.multiple = true` to keep every placement
 (sticky notes, stickers; Remove deletes the selected one, by default the newest).
 
-Interactive products (tap a dinosaur for a fact, feed a fish, press a device): register `onTap(({ group, entity }) => ...)` from `game.ts`. A quick trigger press on a placed product is a tap (the product snaps back), holding the trigger still slides it. For tappable sub-parts (trim one branch) set `CONFIG.grabToMove = false`, add `RayInteractable` (and `PokeInteractable`) to the parts, react to `Pressed`, and move the product with the panel buttons.
+Interactive products (tap a dinosaur for a fact, feed a fish, press a device): register `onTap(({ group, entity }) => ...)` from `src/on-tap.ts`. A quick trigger press on a placed product is a tap (the product snaps back), holding the trigger still slides it. For tappable sub-parts (trim one branch) set `CONFIG.grabToMove = false`, add `RayInteractable` (and `PokeInteractable`) to the parts, react to `Pressed`, and move the product with the panel buttons.

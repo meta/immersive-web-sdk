@@ -18,7 +18,6 @@
 
 import {
   BoxGeometry,
-  createSystem,
   CylinderGeometry,
   Grabbed,
   Mesh,
@@ -34,8 +33,9 @@ import {
 import { playCue } from './blocks/kit/sfx.js';
 import { exposeDebug } from './blocks/kit/debug.js';
 import { dispenseToy, makeToy, registerToy, resetToys, setMaxToys, toyCount } from './blocks/toy-box/toy-box.js';
+import { GrabCueSystem } from './grab-cue.js';
 
-export const CONFIG = {
+const CONFIG = {
   title: 'Toy Box',
   maxToys: 40,
   /** A starting tower on the table: rows x columns of blocks. */
@@ -54,7 +54,7 @@ export const CONFIG = {
  * ui/station-label.uikitml). Printable ASCII only. A station with `action`
  * shows a button; ACTIONS below says what it does.
  */
-export const STATIONS: Record<string, { title: string; body: string; action?: string }> = {
+const STATIONS: Record<string, { title: string; body: string; action?: string }> = {
   'label-stack': {
     title: 'Stack and spawn',
     body: 'Physics steps at 90 Hz here (physics.updateFrequency, default 60): smaller steps keep the tower steady. Spawn drops toys in; Reset puts everything back.',
@@ -90,13 +90,6 @@ export function pushBalls(world: World): number {
   }
   playCue(pushed ? 'shoot' : 'miss');
   return pushed;
-}
-
-/** A soft tick whenever any prop is picked up, so every grab is audible. */
-class GrabCueSystem extends createSystem({ held: { required: [Grabbed] } }) {
-  init(): void {
-    this.cleanupFuncs.push(this.queries.held.subscribe('qualify', () => playCue('tick')));
-  }
 }
 
 const color = (i: number) => CONFIG.palette[i % CONFIG.palette.length];

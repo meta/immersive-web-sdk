@@ -41,12 +41,8 @@ import {
   UIKit,
   UIKitMLAsset,
   Vector3,
-  World,
 } from '@iwsdk/core';
-import { AssistantSystem, onAssistantReply } from './assistant.js';
 import { WIDGET_THEMES } from './content.js';
-import { exposeDebug } from './blocks/kit/debug.js';
-import { createDataPanels } from './data-panels.js';
 import { playCue } from './blocks/kit/sfx.js';
 import { Card, Dashboard, FocusWidget } from './components.js';
 import { configurePanels } from './panels.js';
@@ -401,19 +397,4 @@ export class DashboardSystem extends createSystem(
       this.status?.setProperties({ text: status[0], color: status[1] });
     }
   }
-}
-
-export function setupApp(world: World): void {
-  void createDataPanels(world).then((data) => exposeDebug('dataPanels', { resetLayout: () => data.resetLayout(), ids: () => [...data.panels.keys()] }));
-  world.registerSystem(DashboardSystem);
-  world.registerSystem(AssistantSystem);
-  // Looked up on every call: a reload replaces the systems.
-  const dashboard = () => world.getSystem(DashboardSystem)!;
-  onAssistantReply((text) => dashboard().say([`Assistant: ${text}`, '#74d8f1'], 3));
-  exposeDebug('dashboard', {
-    state: () => ({ ...dashboard().state(), assistantTaps: world.getSystem(AssistantSystem)!.taps }),
-    pressCard: (id: string) => dashboard().pressCard(id),
-    setTheme: (i: number) => dashboard().setTheme(i),
-    resetWidget: () => dashboard().resetWidget(),
-  });
 }

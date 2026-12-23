@@ -51,14 +51,13 @@ import {
   UIKit,
   UIKitMLAsset,
   VisibilityState,
-  World,
 } from '@iwsdk/core';
 import { exposeDebug } from './blocks/kit/debug.js';
 import { ColorSwatch, Configurator } from './components.js';
 import { type CameraMode, DesktopCameraSystem } from './mouselook.js';
 import { createBulb } from './scene-assets/showroom.scene-asset.js';
 
-export const CONFIG = {
+const CONFIG = {
   title: 'Lamp Studio',
   /**
    * Desktop camera. 'orbit': drag to turn around the product, wheel/pinch to zoom,
@@ -504,9 +503,4 @@ export class ConfiguratorSystem extends createSystem({
       material.emissiveIntensity = entity.hasComponent(Grabbed) ? 0.35 : entity.hasComponent(Hovered) ? 0.15 : 0;
     }
   }
-}
-
-export function setupGame(world: World): void {
-  // The camera system first: ConfiguratorSystem configures it once the product exists.
-  world.registerSystem(DesktopCameraSystem).registerSystem(ConfiguratorSystem);
 }

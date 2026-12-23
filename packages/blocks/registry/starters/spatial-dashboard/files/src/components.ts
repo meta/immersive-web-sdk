@@ -6,8 +6,22 @@
  */
 
 import { createComponent, defineComponents, Types } from '@iwsdk/core';
-import { Assistant } from './assistant.js';
 import { blockComponents } from './blocks/index.js';
+
+/**
+ * The desk assistant. Its scene node also carries PokeInteractable (fingertip
+ * taps), RayInteractable (rays and gaze + pinch) and an AudioSource (the
+ * chime it plays, positional so it comes from the desk).
+ */
+export const Assistant = createComponent(
+  'Assistant',
+  {
+    /** Seconds left of the hop after a tap. */
+    hop: { type: Types.Float32, default: 0 },
+    taps: { type: Types.Int32, default: 0 },
+  },
+  'Desk assistant that faces the user and chimes when tapped',
+);
 
 /** What the panels show; on the welcome panel, added by DashboardSystem. */
 export const Dashboard = createComponent('Dashboard', {

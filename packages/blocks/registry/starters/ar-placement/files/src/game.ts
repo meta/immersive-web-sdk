@@ -73,28 +73,19 @@ import {
   Vector2,
   Vector3,
   VisibilityState,
-  World,
   XRAnchor,
 } from '@iwsdk/core';
 import { exposeDebug } from './blocks/kit/debug.js';
 import { headPosition } from './blocks/kit/pose.js';
 import { playCue } from './blocks/kit/sfx.js';
 import { PlacedProduct, Placement } from './components.js';
+import { tapHandlers } from './on-tap.js';
 
-type TapHandler = (product: { group: Group; entity: Entity }) => void;
-const tapHandlers: TapHandler[] = [];
-/**
- * Run `fn` when the player taps a placed product (a short trigger press without dragging it). Use it for
- * interactive products (show a fact, play a sound, animate). Holding the trigger still slides the product.
- */
-export function onTap(fn: TapHandler): void {
-  tapHandlers.push(fn);
-}
 /** A grab shorter than this, moving the product less than TAP_MAX_MOVE, is a tap, not a move. */
 const TAP_MAX_MS = 450;
 const TAP_MAX_MOVE = 0.05;
 
-export const CONFIG = {
+const CONFIG = {
   title: 'Chair Studio',
   productName: 'chair',
   /** Upholstery / finish options shown as swatches (max 6). */
@@ -829,17 +820,4 @@ export class PlacementSystem extends createSystem({
       if (!this.hitsPanel(ray) && ray.intersectPlane(floor, hit) && hit.distanceTo(ray.origin) < 10) this.placeAt(hit.clone());
     }
   }
-}
-
-export function setupGame(world: World): void {
-  // Depth occlusion: real furniture hides DepthOccludable products (no-op without depth sensing).
-  world.registerSystem(DepthSensingSystem, {
-    configData: {
-      enableDepthTexture: true,
-      enableOcclusion: true,
-      useFloat32: true,
-      blurRadius: 20,
-    },
-  });
-  world.registerSystem(PlacementSystem);
 }

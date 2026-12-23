@@ -24,7 +24,7 @@ type SettingKey = 'comfortAssist' | 'slidingSpeed' | 'rayGravity' | 'turningMeth
  * Panel button id -> LocomotionSystem config key and value. Buttons with the
  * same key form one choice group. TurningMethod: 1 snap, 2 smooth.
  */
-export const OPTIONS: Record<string, [SettingKey, number]> = {
+const OPTIONS: Record<string, [SettingKey, number]> = {
   'no-assist': ['comfortAssist', 0],
   'standard-assist': ['comfortAssist', 0.5],
   'high-assist': ['comfortAssist', 1],

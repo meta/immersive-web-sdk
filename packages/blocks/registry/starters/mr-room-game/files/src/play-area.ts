@@ -21,7 +21,6 @@
 
 import {
   createSystem,
-  type Entity,
   Grabbed,
   Matrix4,
   Mesh,
@@ -39,87 +38,15 @@ import { game } from './blocks/game-state/game-state.js';
 import { exposeDebug } from './blocks/kit/debug.js';
 import { on } from './blocks/kit/events.js';
 import { playCue } from './blocks/kit/sfx.js';
-import { firstTagged } from './blocks/kit/tags.js';
 import { RoomSpawnSystem } from './blocks/room-spawns/room-spawns.js';
-import { addSpawnPointProvider, collectSpawnPoints, type SpawnPoint } from './blocks/spawner/spawner.js';
+import { addSpawnPointProvider, type SpawnPoint } from './blocks/spawner/spawner.js';
 import { BEACON_COLOR } from './beacon.js';
+import { beaconEntity, playAreaCenter, playAreaOptions as options } from './play-center.js';
 import { RoomScanSystem } from './room-scan.js';
 
-export interface PlayAreaOptions {
-  /** Real-surface spawns prefer points within this many meters (horizontal) of the beacon. */
-  radius: number;
-  /** Radius of the virtual ring around the beacon used when no surfaces are scanned. */
-  fallbackRadius: number;
-  /** Seconds without scanned surfaces before the virtual ring kicks in. */
-  fallbackAfter: number;
-  /** Height band of virtual-ring spawns, meters above the floor. */
-  height: [number, number];
-}
-
-const options: PlayAreaOptions = {
-  radius: 3,
-  fallbackRadius: 1.3,
-  fallbackAfter: 2.5,
-  height: [0.8, 1.8],
-};
-
-export function configurePlayArea(next: Partial<PlayAreaOptions>): void {
-  Object.assign(options, next);
-}
-
-export const PLAY_CENTER_TAG = 'play_center';
 const PANEL_NODE = 'room-panel';
-
-/** The beacon entity, if the scene has one. */
-export function beaconEntity(): Entity | undefined {
-  return firstTagged(PLAY_CENTER_TAG);
-}
-
-/** World position of the beacon (the play area centre), or null without one. */
-export function playAreaCenter(out = new Vector3()): Vector3 | null {
-  const object = beaconEntity()?.object3D;
-  if (!object) return null;
-  return object.getWorldPosition(out);
-}
-
-let headRef: Object3D | null = null;
 const tmpHead = new Vector3();
 const tmpForward = new Vector3();
-
-function flatDistance(a: Vector3, b: Vector3): number {
-  return Math.hypot(a.x - b.x, a.z - b.z);
-}
-
-/**
- * Call from a prefab's setup(): when a real-surface spawn landed far from the
- * beacon, move it to a surface point near the beacon (in view when possible).
- */
-export function rehomeSpawn(entity: Entity, point: SpawnPoint): void {
-  const object = entity.object3D;
-  const center = playAreaCenter();
-  if (!object || !center || point.surface === 'virtual') return;
-  if (flatDistance(point.position, center) <= options.radius) return;
-  const near = collectSpawnPoints().filter(
-    (p) => p.surface !== 'virtual' && flatDistance(p.position, center) <= options.radius,
-  );
-  if (near.length === 0) return;
-  let pool = near;
-  if (headRef) {
-    headRef.getWorldPosition(tmpHead);
-    headRef.getWorldDirection(tmpForward).negate();
-    tmpForward.y = 0;
-    tmpForward.normalize();
-    const inView = near.filter((p) => {
-      const to = p.position.clone().sub(tmpHead);
-      to.y = 0;
-      return to.lengthSq() > 0 && to.normalize().dot(tmpForward) > 0.34;
-    });
-    if (inView.length > 0) pool = inView;
-  }
-  const chosen = pool[Math.floor(Math.random() * pool.length)];
-  object.position.copy(chosen.position);
-  if (chosen.quaternion) object.quaternion.copy(chosen.quaternion);
-}
 
 function show(object: Object3D | undefined, visible: boolean): void {
   if (!object) return;
@@ -153,7 +80,6 @@ export class PlayAreaSystem extends createSystem({}) {
   private lastPhase = '';
 
   init(): void {
-    headRef = this.player.head;
     this.reticle = new Mesh(
       new RingGeometry(0.11, 0.14, 40),
       new MeshBasicMaterial({ color: BEACON_COLOR, transparent: true, opacity: 0.7, depthWrite: false }),

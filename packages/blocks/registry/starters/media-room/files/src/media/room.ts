@@ -36,7 +36,7 @@ import { media, requireConfig } from './state.js';
 import { soundUrl } from './synth.js';
 
 /** Scene node ids this system uses. */
-export const NODES = {
+const NODES = {
   screen: 'screen-layer',
   playlist: 'playlist-layer',
   welcome: 'welcome-panel',
@@ -45,8 +45,8 @@ export const NODES = {
 };
 
 /** Visible size of the layers (meters). The screen frame in the room matches SCREEN. */
-export const SCREEN = { width: 3.2, height: 1.8 };
-export const PLAYLIST = { radius: 1.5, centralAngle: 0.95 };
+const SCREEN = { width: 3.2, height: 1.8 };
+const PLAYLIST = { radius: 1.5, centralAngle: 0.95 };
 
 const LIGHT_COMPONENTS = [HemisphereLightComponent, DirectionalLightComponent, PointLightComponent, SpotLightComponent];
 

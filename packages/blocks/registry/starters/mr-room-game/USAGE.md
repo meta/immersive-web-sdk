@@ -2,7 +2,7 @@ Turns a fresh scaffold into a passthrough MR game: critters pop out of real wall
 
 It also shows the scene understanding stack end to end:
 - `src/room-scan.ts`: detected planes (XRPlane) and bounded meshes (XRMesh, `isBounded3D`) stay hidden with an invisible material (still raycastable); with "Show room scan" on (room panel, between rounds) they get a RayInteractable at runtime and light up under the ray (pointerenter / pointerleave). Everything is restored when the headset drops them.
-- `src/play-area.ts`: the spawn beacon (tag `play_center`, XRAnchor + DistanceGrabbable) is the centre of the play area. Real-surface spawns prefer points near it, the virtual room is a ring around it, and "Place beacon in front of me" drops it on the floor with a WebXR hit test (1.2 m ahead without one).
+- `src/play-area.ts`: the spawn beacon (tag `play_center`, XRAnchor + DistanceGrabbable) is the centre of the play area. Real-surface spawns prefer points near it, the virtual room is a ring around it, and "Place beacon in front of me" drops it on the floor with a WebXR hit test (1.2 m ahead without one). `src/play-center.ts` holds its options and moves far spawns closer to it.
 - XR: unbounded reference space (falls back to local-floor, local, viewer); hit-test, plane/mesh detection, anchors and unbounded are optional, and every one has a fallback.
 
 Test hooks: `__iwsdkBlocks.room.showScan(true)`, `.placeBeacon()`, `.moveBeacon([x, y, z])`, `.state()`.

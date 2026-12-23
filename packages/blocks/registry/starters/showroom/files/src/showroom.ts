@@ -38,17 +38,15 @@ import {
   UIKitMLAsset,
   Vector3,
   VisibilityState,
-  World,
 } from '@iwsdk/core';
 import { exposeDebug } from './blocks/kit/debug.js';
 import { ElevatorSystem } from './elevator.js';
 import { ProductInfoSystem } from './product-info.js';
-import { RestockSystem } from './restock.js';
 import { STORE } from './scene-assets/store.scene-asset.js';
 import { SettingsSystem } from './settings.js';
 import { Product } from './store-components.js';
 
-export const CONFIG = {
+const CONFIG = {
   storeName: 'Juniper Home',
   guideTitle: 'Welcome to Juniper Home',
   /** Store guide panel width in meters (markup is 440 px; UIKit units are cm). */
@@ -156,13 +154,4 @@ export class ShowroomSystem extends createSystem({}) {
       }),
     );
   }
-}
-
-export function setupShowroom(world: World): void {
-  world
-    .registerSystem(SettingsSystem)
-    .registerSystem(ProductInfoSystem)
-    .registerSystem(ElevatorSystem)
-    .registerSystem(RestockSystem)
-    .registerSystem(ShowroomSystem);
 }

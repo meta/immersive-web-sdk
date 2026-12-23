@@ -8,7 +8,7 @@
 import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { registerBlocks } from './blocks/index.js';
-import { setupShowroom } from './showroom.js';
+import { setupShowroom } from './setup.js';
 
 World.create(
   document.getElementById('scene-container') as HTMLDivElement,

@@ -7,31 +7,16 @@
 
 import {
   AudioUtils,
-  createComponent,
   createSystem,
   Mesh,
   MeshStandardMaterial,
   Pressed,
-  Types,
   Vector3,
 } from '@iwsdk/core';
+import { DashboardSystem } from './app.js';
 import { headPosition } from './blocks/kit/pose.js';
+import { Assistant } from './components.js';
 import { ASSISTANT_LINES } from './content.js';
-
-/**
- * The desk assistant. Its scene node also carries PokeInteractable (fingertip
- * taps), RayInteractable (rays and gaze + pinch) and an AudioSource (the
- * chime it plays, positional so it comes from the desk).
- */
-export const Assistant = createComponent(
-  'Assistant',
-  {
-    /** Seconds left of the hop after a tap. */
-    hop: { type: Types.Float32, default: 0 },
-    taps: { type: Types.Int32, default: 0 },
-  },
-  'Desk assistant that faces the user and chimes when tapped',
-);
 
 interface AssistantState {
   eyes: MeshStandardMaterial;
@@ -46,12 +31,6 @@ const HOP_HEIGHT = 0.03;
 /** Height above the desk with `hop` seconds left. */
 const hopHeight = (hop: number) => Math.sin((Math.PI * hop) / HOP_SECONDS) * HOP_HEIGHT;
 const eyeGlow = (hop: number) => 0.9 + (2.2 * hop) / HOP_SECONDS;
-
-let onReply: ((text: string) => void) | undefined;
-/** Run `fn` with the assistant's reply on every tap (the welcome panel shows it). */
-export function onAssistantReply(fn: (text: string) => void): void {
-  onReply = fn;
-}
 
 export class AssistantSystem extends createSystem({
   assistants: { required: [Assistant] },
@@ -105,7 +84,9 @@ export class AssistantSystem extends createSystem({
         entity.setValue(Assistant, 'hop', HOP_SECONDS);
         const taps = entity.getValue(Assistant, 'taps')!;
         entity.setValue(Assistant, 'taps', taps + 1);
-        onReply?.(ASSISTANT_LINES[taps % ASSISTANT_LINES.length]);
+        // The welcome panel shows the reply.
+        const reply = ASSISTANT_LINES[taps % ASSISTANT_LINES.length];
+        this.world.getSystem(DashboardSystem)?.say([`Assistant: ${reply}`, '#74d8f1'], 3);
       }),
     );
   }
