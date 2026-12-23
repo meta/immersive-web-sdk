@@ -34,6 +34,9 @@ import {
 
 export * from './protocol.js';
 export * from './clock-protocol.js';
+export * from './host/session.js';
+export * from './host/journal.js';
+export { oneLineError, exitCode, type ExitTable } from './host/report.js';
 
 /** The controller and hand models of the default headset (scripts/copy-input-profiles.mjs). */
 export const INPUT_PROFILES_DIR = fileURLToPath(

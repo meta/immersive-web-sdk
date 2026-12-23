@@ -106,6 +106,17 @@ describe.skipIf(!supportedHost)(
       });
     });
 
+    it('preserves outdated DLLs for the update instructions', async () => {
+      process.env[NATIVE_NODE_PATH_ENV] = stub(
+        `Object.assign(new Error('too old'), { code: 'vc_runtime_missing', outdatedDlls: ['MSVCP140.dll'] })`,
+      );
+      expect(await checkNodeRuntimeSupport()).toMatchObject({
+        supported: false,
+        code: 'vc_runtime_missing',
+        details: { outdatedDlls: ['MSVCP140.dll'] },
+      });
+    });
+
     it("leaves Node's own error codes out (only the message)", async () => {
       process.env[NATIVE_NODE_PATH_ENV] = stub(
         `Object.assign(new Error('The specified module could not be found.'), { code: 'ERR_DLOPEN_FAILED' })`,
