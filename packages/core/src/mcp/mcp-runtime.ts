@@ -54,6 +54,10 @@ type SupportedMethod = (typeof SUPPORTED_METHODS)[number];
  * This is set on window.FRAMEWORK_MCP_RUNTIME during World.create()
  * for the vite-plugin-dev to route requests to.
  *
+ * A development runtime extends it (a subclass overriding `handles` and
+ * `dispatch` to add its tools) and registers itself with
+ * {@link setMCPRuntimeFactory}.
+ *
  * @category Runtime
  */
 export class MCPRuntime {
@@ -63,10 +67,22 @@ export class MCPRuntime {
    */
   readonly targetResolver: SceneTargetResolver;
 
+  /**
+   * False until `World.create` has finished initializing (assets preloaded,
+   * level loaded, XR session offered when configured). The development
+   * bridge reports the page command-ready only once this is true.
+   */
+  initialized = false;
+  /**
+   * Why World.create failed (a rejected level or asset load), or null. `initialized` still turns true so the
+   * development tools can inspect the broken app; agent time does not count such an app as ready.
+   */
+  initError: string | null = null;
+
   private renderHolds = new Map<string, () => void>();
   private nextRenderHoldId = 0;
 
-  constructor(private world: World) {
+  constructor(protected readonly world: World) {
     installDebugHook(world);
     this.targetResolver = new SceneTargetResolver(world);
   }
@@ -126,7 +142,7 @@ export class MCPRuntime {
   }
 
   /** Draw one frame for fresh render stats, bounded like ecs_step. */
-  private drawFrameForStats(): Promise<void> {
+  protected drawFrameForStats(): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     return Promise.race([
       this.world.requestRender(),
@@ -244,4 +260,33 @@ export class MCPRuntime {
         );
     }
   }
+}
+
+/**
+ * Builds the page's MCP runtime: `new MCPRuntime(world)` or a subclass of it.
+ *
+ * @category Runtime
+ */
+export type MCPRuntimeFactory = (world: World) => MCPRuntime;
+
+let runtimeFactory: MCPRuntimeFactory | null = null;
+
+/**
+ * The development hook: World.create builds the page's MCP runtime with
+ * `factory` instead of `new MCPRuntime(world)`. A development runtime
+ * (`@iwsdk/dev-runtime`) extends MCPRuntime with its tools and registers its
+ * factory here when it loads; vite-plugin-dev loads it in development only,
+ * in a script that runs before the app's, so the factory is in place before
+ * World.create. Like the runtime itself, the factory is used only behind
+ * `import.meta.env.DEV !== false`. `null` restores the built-in runtime.
+ *
+ * @category Runtime
+ */
+export function setMCPRuntimeFactory(factory: MCPRuntimeFactory | null): void {
+  runtimeFactory = factory;
+}
+
+/** World.create's runtime: the registered factory's, else the built-in one. @internal */
+export function createMCPRuntime(world: World): MCPRuntime {
+  return runtimeFactory ? runtimeFactory(world) : new MCPRuntime(world);
 }

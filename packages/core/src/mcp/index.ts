@@ -5,7 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export { MCPRuntime } from './mcp-runtime.js';
+export {
+  MCPRuntime,
+  setMCPRuntimeFactory,
+  type MCPRuntimeFactory,
+} from './mcp-runtime.js';
 export { SceneTargetResolver } from './target-resolver.js';
 export type {
   ResolvedTarget,

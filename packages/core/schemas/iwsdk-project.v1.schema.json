@@ -382,6 +382,10 @@
         "agentGuidance": {
           "description": "What iwsdk dev up does when coding-agent guidance is older than the installed @iwsdk/core: auto refreshes unedited files, warn only reports, off skips the check.",
           "enum": ["auto", "warn", "off"]
+        },
+        "runtime": {
+          "description": "The managed runtime for headless dev sessions: chromium (default), node (the app runs in a Node child process, no browser) or auto (Node on GPU-less Linux hosts when @iwer/native-node is installed, else Chromium). iwsdk dev --runtime and IWSDK_RUNTIME override it.",
+          "enum": ["chromium", "node", "auto"]
         }
       }
     }

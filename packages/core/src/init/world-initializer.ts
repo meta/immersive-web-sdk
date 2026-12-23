@@ -58,7 +58,7 @@ import type {
   BrowserLocomotionControls,
   TurningMethod,
 } from '../locomotion/index.js';
-import { MCPRuntime } from '../mcp/index.js';
+import { createMCPRuntime } from '../mcp/mcp-runtime.js';
 import { devToolsEnabled } from '../runtime/build-flags.js';
 import { createWebGLRenderer } from '../runtime/deferred-texture-uploads.js';
 import {
@@ -366,40 +366,47 @@ export async function initializeWorld(
     setupMCPRuntime(world);
   }
 
-  // Return promise that resolves after asset preloading
-  return finalizeInitialization(
-    world,
-    options.assets,
-    config,
-    featureModules,
-  ).then(async (w) => {
-    // Load initial level or create empty level
-    const levelUrl =
-      typeof options.level === 'string' ? options.level : options.level?.url;
-    if (levelUrl) {
-      await w.loadLevel(levelUrl);
-    } else {
-      await w.loadLevel();
-    }
-    if (config.xr.launchOnSessionGranted) {
-      const unsubscribe = onSessionGrant(
-        () => {
-          if (w.xrEnabled && w.session == null && !w.sessionRequestPending) {
-            w.launchXR();
-          }
-        },
-        { persistent: true },
-      );
-      w.addCleanup(unsubscribe);
-    }
-    if (config.xr.enabled && config.xr.inlineStereo) {
-      void w.inlineStereo.start();
-    }
-    if (config.xr.offer && config.xr.offer !== 'none') {
-      manageOfferFlow(w, config.xr.offer);
-    }
-    return w;
-  });
+  // Return promise that resolves after asset preloading. The development
+  // bridge reports the page command-ready only once this settles (level
+  // loaded, XR session offered), so a first command sees the app as a user
+  // would; a failed load still settles it, so the page stays debuggable.
+  return finalizeInitialization(world, options.assets, config, featureModules)
+    .then(async (w) => {
+      // Load initial level or create empty level
+      const levelUrl =
+        typeof options.level === 'string' ? options.level : options.level?.url;
+      if (levelUrl) {
+        await w.loadLevel(levelUrl);
+      } else {
+        await w.loadLevel();
+      }
+      if (config.xr.launchOnSessionGranted) {
+        const unsubscribe = onSessionGrant(
+          () => {
+            if (w.xrEnabled && w.session == null && !w.sessionRequestPending) {
+              w.launchXR();
+            }
+          },
+          { persistent: true },
+        );
+        w.addCleanup(unsubscribe);
+      }
+      if (config.xr.enabled && config.xr.inlineStereo) {
+        void w.inlineStereo.start();
+      }
+      if (config.xr.offer && config.xr.offer !== 'none') {
+        manageOfferFlow(w, config.xr.offer);
+      }
+      return w;
+    })
+    .catch((error: unknown) => {
+      if (world.mcpRuntime) {
+        world.mcpRuntime.initError =
+          error instanceof Error ? error.message : String(error);
+      }
+      throw error;
+    })
+    .finally(() => markMCPRuntimeInitialized(world));
 }
 
 /**
@@ -1036,12 +1043,30 @@ function objectOptionsOf<T>(value: unknown): T | undefined {
 }
 
 /**
+ * Marks the MCP runtime initialized and announces it again, so the
+ * development bridge re-sends its hello with `commandReady: true`.
+ */
+function markMCPRuntimeInitialized(world: World) {
+  if (!world.mcpRuntime) {
+    return;
+  }
+  world.mcpRuntime.initialized = true;
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.dispatchEvent === 'function'
+  ) {
+    window.dispatchEvent(new Event('iwsdk:mcp-runtime-ready'));
+  }
+}
+
+/**
  * Setup MCP runtime for framework-specific tools.
- * This creates the MCPRuntime and exposes it on window.FRAMEWORK_MCP_RUNTIME
+ * This creates the MCPRuntime (or the development runtime registered with
+ * setMCPRuntimeFactory) and exposes it on window.FRAMEWORK_MCP_RUNTIME
  * for vite-plugin-dev to route framework-specific tool calls.
  */
 function setupMCPRuntime(world: World) {
-  world.mcpRuntime = new MCPRuntime(world);
+  world.mcpRuntime = createMCPRuntime(world);
 
   // Expose globally for vite-plugin discovery
   // This allows the vite plugin to route framework-specific MCP tools

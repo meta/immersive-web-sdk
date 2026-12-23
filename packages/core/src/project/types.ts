@@ -234,6 +234,12 @@ export interface ProjectDevOptions {
    * edited, `warn` only reports it, `off` skips the check.
    */
   agentGuidance?: 'auto' | 'warn' | 'off';
+  /**
+   * The managed runtime for headless dev sessions: `chromium` (default), `node` (the app runs in a Node child
+   * process, no browser), or `auto` (Node on GPU-less Linux hosts when it is installed, else Chromium). The
+   * `iwsdk dev --runtime` flag and `IWSDK_RUNTIME` override it.
+   */
+  runtime?: 'chromium' | 'node' | 'auto';
 }
 
 export interface ProjectModuleDeclaration {

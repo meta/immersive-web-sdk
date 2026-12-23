@@ -29,6 +29,7 @@ const REFERENCE_SPACE_TYPES = [
 ] as const;
 const OFFER_VALUES = ['none', 'once', 'always'] as const;
 const AGENT_GUIDANCE_MODES = ['auto', 'warn', 'off'] as const;
+const DEV_RUNTIMES = ['chromium', 'node', 'auto'] as const;
 const DEVICES = [
   'metaQuest2',
   'metaQuest3',
@@ -775,7 +776,7 @@ function validateDev(
   const dev = objectValue(
     value,
     path,
-    ['emulator', 'targetDevicePreview', 'agentGuidance'],
+    ['emulator', 'targetDevicePreview', 'agentGuidance', 'runtime'],
     [],
     issues,
   );
@@ -789,6 +790,9 @@ function validateDev(
       AGENT_GUIDANCE_MODES,
       issues,
     );
+  }
+  if ('runtime' in dev) {
+    enumValue(dev.runtime, `${path}.runtime`, DEV_RUNTIMES, issues);
   }
   if ('emulator' in dev) {
     const emulator = objectValue(

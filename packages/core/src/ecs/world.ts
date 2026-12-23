@@ -720,8 +720,37 @@ export class World extends ElicsWorld {
     }
   }
 
+  private frameWaiters: Array<{ frames: number; resolve: () => void }> = [];
+
+  /**
+   * Resolves once `frames` more frames have run their systems. Development
+   * tools use it to let an input they queued apply before they read what it
+   * did (`xr press-ui` checks what the ray is on after the aim).
+   *
+   * @internal
+   */
+  afterFrames(frames: number): Promise<void> {
+    return new Promise((resolve) =>
+      this.frameWaiters.push({ frames: Math.max(1, frames), resolve }),
+    );
+  }
+
   update(delta: number, time: number): void {
     super.update(delta, time);
+    if (this.frameWaiters.length > 0) {
+      const due: Array<() => void> = [];
+      this.frameWaiters = this.frameWaiters.filter((waiter) => {
+        waiter.frames -= 1;
+        if (waiter.frames > 0) {
+          return true;
+        }
+        due.push(waiter.resolve);
+        return false;
+      });
+      for (const resolve of due) {
+        resolve();
+      }
+    }
   }
 
   registerComponent(component: AnyComponent): this {
