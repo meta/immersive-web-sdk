@@ -39,6 +39,26 @@ const BROWSER_RUNTIME_METHODS = new Set([
   'screenshot',
 ]);
 
+/**
+ * Commands timed by the dev server's progress heartbeat instead of a fixed budget: while they run, the server sends
+ * `{"id", "progress": {...}}` every 5 s, and the CLI fails only after this long without any message for the request
+ * (`runtime_transport_silent`), unless the caller gave an explicit timeout.
+ */
+export const RUNTIME_TRANSPORT_SILENCE_TIMEOUT_MS = 60_000;
+
+const HEARTBEAT_RUNTIME_METHODS = new Set(['clock_advance', 'session_sync']);
+
+/** `clock_advance` and `reload_page` on an agent-time session (the reload boots the new page). */
+export function usesRuntimeHeartbeatTimeout(
+  method: string,
+  session?: Pick<RuntimeSession, 'browser'> | null,
+): boolean {
+  return (
+    HEARTBEAT_RUNTIME_METHODS.has(method) ||
+    (method === 'reload_page' && session?.browser?.clock?.mode === 'agent')
+  );
+}
+
 export function getDefaultRuntimeCommandTimeoutMs(
   method: string,
   params?: unknown,
@@ -83,7 +103,55 @@ export type JsonSchema = {
   maxItems?: number;
   pattern?: string;
   additionalProperties?: boolean | JsonSchema;
+  /** A top-level parameter's value when the request omits it (filled in by resolveRuntimeOperationRequest). */
+  default?: unknown;
 };
+
+/**
+ * The one allowed name `name` was evidently meant as: the same name in another case, else the closest by edit
+ * distance when it is close (at most 2 edits, or a third of the name). A suggestion only: nothing is renamed.
+ */
+export function didYouMean(
+  name: string,
+  candidates: readonly string[],
+): string | null {
+  const lower = name.toLowerCase();
+  const sameCase = candidates.filter((c) => c.toLowerCase() === lower);
+  if (sameCase.length === 1) {
+    return sameCase[0];
+  }
+  let best: string | null = null;
+  let bestDistance = Infinity;
+  for (const candidate of candidates) {
+    const d = editDistance(lower, candidate.toLowerCase());
+    if (d < bestDistance) {
+      best = candidate;
+      bestDistance = d;
+    }
+  }
+  return best != null &&
+    bestDistance <= Math.max(2, Math.floor(best.length / 3))
+    ? best
+    : null;
+}
+
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let previous = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const current = row[j];
+      row[j] = Math.min(
+        row[j] + 1,
+        row[j - 1] + 1,
+        previous + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+      previous = current;
+    }
+  }
+  return row[b.length];
+}
 
 function describeValue(value: unknown): string {
   if (value === null) {
@@ -262,10 +330,11 @@ function assertSchemaValue(
         );
       } else {
         const allowed = Object.keys(properties);
+        const guess = didYouMean(name, allowed);
         throw new Error(
           `${path} has unknown parameter "${name}"${
-            allowed.length ? `; allowed: ${allowed.join(', ')}` : ''
-          }`,
+            guess ? ` (did you mean "${guess}"?)` : ''
+          }${allowed.length ? `; allowed: ${allowed.join(', ')}` : ''}`,
         );
       }
     }
@@ -292,7 +361,17 @@ export interface RuntimeOperationDefinition {
   mcpName: string;
   wsMethod: string;
   target?: RuntimePageTarget;
+  /**
+   * An editor operation the application page can also answer (it needs no editor state): runtimes that host no
+   * scene editor (the Node runtime) run it in the app page instead of refusing it.
+   */
+  appFallback?: true;
   execution: 'server' | 'host' | 'runtime';
+  /**
+   * An XR input that needs a presenting session: NodeSession refuses it with `xr_not_presenting` before forwarding
+   * (DESIGN §4.7). Pose writes count for every device, the headset too (IWER refuses them without a session).
+   */
+  requiresPresenting?: true;
   physical: boolean;
   description: string;
   inputSchema: JsonSchema;
@@ -333,12 +412,20 @@ export type RuntimeIssueCause =
   | 'permission_denied'
   | 'browser_relaunched'
   | 'tab_throttled'
-  | 'open_failed';
+  | 'open_failed'
+  /** The requested runtime cannot run on this host (a configuration error: retrying does not help). */
+  | 'runtime_unavailable';
 
 export interface RuntimeIssueInfo {
   cause: RuntimeIssueCause;
   message: string;
   at: string;
+  /**
+   * `runtime_unavailable` only: why, as a stable code when the host check gave one (`vc_runtime_missing`: Windows
+   * without the Visual C++ Redistributable), with its structured fields (`missingDlls`, `install`).
+   */
+  reason?: string;
+  details?: Record<string, unknown>;
 }
 
 export type RuntimeBrowserStatus =
@@ -394,7 +481,8 @@ export interface RuntimeBrowserState {
   status: RuntimeBrowserStatus;
   connected: boolean;
   commandReady: boolean;
-  connectedClientCount: number;
+  /** Chromium: bridge connections (a Node session has no bridge clients). */
+  connectedClientCount?: number;
   clients?: RuntimeBrowserClient[];
   lastTransitionAt: string;
   lastBridgeConnectedAt?: string;
@@ -410,6 +498,40 @@ export interface RuntimeBrowserState {
    * modes while it runs.
    */
   renderMode?: 'continuous' | 'on-demand';
+  /** Which managed runtime hosts the app, why it was chosen, and its endpoints. */
+  runtime?: RuntimeManagedRuntimeInfo;
+  /** Agent-controlled time; present only on sessions started with `--clock agent`. */
+  clock?: RuntimeBrowserClockState;
+}
+
+/**
+ * `session.browser.clock`: the dev server publishes it on agent-time sessions. `dev up` waits while `state` is
+ * `booting`, then prints `startup` as its `clock` field (exit 2 for `not_ready` / `failed`).
+ */
+export interface RuntimeBrowserClockState {
+  mode: 'agent';
+  state: 'booting' | 'ready' | 'not_ready' | 'failed';
+  /** The startup report (CLI-HELP Part 2, `dev up --raw` output), once the boot has ended. */
+  startup?: Record<string, unknown>;
+}
+
+/** `session.browser.runtime`: the managed runtime of a dev session. */
+export interface RuntimeManagedRuntimeInfo {
+  kind: 'chromium' | 'node';
+  /** Page roles the runtime hosts; command readiness waits for these. `node` hosts no scene editor. */
+  roles: Array<'app' | 'editor'>;
+  pid: number | null;
+  renderer?: string;
+  nodeVersion?: string;
+  addon?: { path: string; version: string };
+  /** `node`: the run and its page number (a reload, navigation or relaunch is a new page). */
+  run?: number;
+  page?: number;
+  selection: {
+    requested: 'chromium' | 'node' | 'auto';
+    selected: 'chromium' | 'node';
+    reason: string;
+  };
 }
 
 export interface RuntimeBrowserProbeResult {
@@ -429,12 +551,18 @@ export interface RuntimeSession {
   localUrl: string;
   networkUrls: string[];
   aiMode?: string;
+  /** Who started the server (`agent`, `foreground`; absent = plain `vite`). */
+  startedBy?: string;
   browser?: RuntimeBrowserState;
   browserAutomation?: {
     configured: boolean;
     enabled: boolean;
     endpoint?: string;
-    protocol: 'cdp';
+    /**
+     * `cdp`: a Chromium DevTools endpoint (Playwright connectOverCDP). `node-session`: the Node runtime; `iwsdk browser
+     * run` gives scripts a Page-like facade whose calls go to the dev server over the lease connection (no endpoint).
+     */
+    protocol: 'cdp' | 'node-session';
     targetId?: string;
   };
   registeredAt: string;
@@ -470,6 +598,8 @@ export interface LaunchMetadata {
   scriptName: string;
   port: number | null;
   openBrowser: boolean;
+  /** node-agent `start`: the options the session was started with (seed, size, boot, idle). */
+  options?: Record<string, unknown>;
   createdAt: string;
 }
 
@@ -499,6 +629,19 @@ export function hasRuntimeBrowserCommandReadyContract(
   return (
     session.schemaVersion >= IWSDK_RUNTIME_BROWSER_READY_SCHEMA_VERSION ||
     typeof session.browser.commandReady === 'boolean'
+  );
+}
+
+/**
+ * Whether the session's managed runtime is owned by the dev server (a Chromium lifecycle, or a Node runtime session):
+ * its owner endpoint is checked, and dev down asks it to shut down.
+ */
+export function isManagedRuntimeSession(
+  session: Pick<RuntimeSession, 'browser'> | null | undefined,
+): boolean {
+  return (
+    session?.browser?.lifecycle != null ||
+    session?.browser?.runtime?.kind === 'node'
   );
 }
 
@@ -987,6 +1130,84 @@ const XR_EASING_SCHEMA: JsonSchema = {
   description: 'Time curve; minimum-jerk starts and stops like a human reach.',
 };
 
+/** Every device id the pose methods take; `head` is an alias of `headset` (iwer 2.11 or later). */
+const XR_POSE_DEVICE_IDS = [
+  'headset',
+  'head',
+  'controller-left',
+  'controller-right',
+  'hand-left',
+  'hand-right',
+  'gaze',
+];
+
+function xrPoseDeviceSchema(description: string): JsonSchema {
+  return {
+    type: 'string',
+    enum: XR_POSE_DEVICE_IDS,
+    description: `${description}: headset (or head), controller-left, controller-right, hand-left, hand-right or gaze`,
+  };
+}
+
+const XR_PANEL_NAME_SCHEMA: JsonSchema = {
+  type: 'string',
+  maxLength: 256,
+  description:
+    'The panel entity by name ("Welcome Panel", or its scene node id "welcome-panel"; case, spaces, - and _ do not matter), instead of entityIndex. An unknown name fails with the closest names.',
+};
+
+const XR_ENTITY_STRING_SCHEMA: JsonSchema = {
+  type: 'string',
+  description:
+    'An entity (iwer 2.11 or later): a target name (followed while the input runs), "#12", or player, headset, head, controller-left/right, hand-left/right ("#12" and built-ins resolve once, when sent).',
+};
+
+/** XR-origin metres, or an entity by name, "#index" or built-in. */
+function xrPositionInputSchema(position: JsonSchema): JsonSchema {
+  return {
+    anyOf: [position, XR_ENTITY_STRING_SCHEMA],
+    description: `${position.description ?? 'A position in metres, XR-origin relative.'} Or an entity name, "#12" or a built-in (iwer 2.11 or later).`,
+  };
+}
+
+const XR_ROTATE_SCHEMA: JsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  description:
+    "Turn relative to the current orientation about an axis in the device's own frame, any angle (270 turns 270°); positive is counter-clockwise looking from the axis tip (iwer 2.11 or later).",
+  properties: {
+    axis: {
+      anyOf: [{ type: 'string', enum: ['x', 'y', 'z'] }, XR_TUPLE3_SCHEMA],
+      description: 'x, y, z, or an [x, y, z] vector',
+    },
+    degrees: { type: 'number' },
+  },
+  required: ['axis', 'degrees'],
+};
+
+const XR_END_BUTTONS_SCHEMA: JsonSchema = {
+  type: 'array',
+  minItems: 1,
+  description:
+    'Controller button writes (as xr_set_gamepad_state) applied in the last frame of the motion, e.g. releasing squeeze at the end of a throw (iwer 2.11 or later).',
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      index: {
+        type: 'integer',
+        minimum: 0,
+        maximum: 5,
+        description:
+          '0 trigger, 1 squeeze, 2 thumbstick press, 3 A/X, 4 B/Y, 5 thumbrest',
+      },
+      value: { type: 'number', minimum: 0, maximum: 1 },
+      touched: { type: 'boolean' },
+    },
+    required: ['index', 'value'],
+  },
+};
+
 const XR_HAND_DEVICE_SCHEMA: JsonSchema = {
   type: 'string',
   enum: ['hand-left', 'hand-right'],
@@ -1203,7 +1424,7 @@ const XR_SEQUENCE_STEP_SCHEMA: JsonSchema = {
         retract: { type: 'number', minimum: 0.05 },
       },
       description:
-        'Press the target with the index fingertip: reach, go `depth` m (default 0.008) past the surface, hold `hold` s, pull back `retract` m. Implies anchor index-tip and pose point. Use this for buttons, not a pinch.',
+        "Press the target with the index fingertip: reach, go `depth` m (default 0.008, at most 0.015) past the surface, hold `hold` s (at most 0.2: hold longer with a later step's `duration`), pull back `retract` m. Implies anchor index-tip and pose point. Use this for buttons, not a pinch.",
     },
     anchor: XR_HAND_ANCHOR_SCHEMA,
     orientation: XR_PLACEMENT_ORIENTATION_SCHEMA,
@@ -1273,6 +1494,83 @@ const XR_RUN_SEQUENCE_DESCRIPTION =
   'Rules: press buttons with `press`, not a pinch. To pick something up, target it with `pinch:{value:1,at:"arrival"}` (the grasp point, between thumb and index, goes on the target). While holding, targeting a surface sets the object down on it; let go with pinch 0. The anchor carries over to later steps. A thumbs up is poseId "thumbs-up" with orientation {fingers:"forward",thumb:"up"} at a head-relative position. A microgesture is a step of its own, {"microgesture":"swipe-left"}, with the hand raised in view and the pinch open (see xr_microgesture). Get names from xr_list_targets and check a plan with dryRun:true first. ' +
   'Example: {"device":"hand-right","steps":[{"label":"reach","target":"button","press":{}},{"label":"grab","target":"piece","approach":{"distance":0.06},"pinch":{"value":1,"at":"arrival"}},{"label":"carry","target":"tray","depart":{"distance":0.08},"approach":{"distance":0.06}},{"label":"release","pinch":0,"duration":0.15},{"label":"thumbs up","position":{"relativeTo":"head","x":0.12,"y":-0.35,"z":-0.35},"anchor":"wrist","orientation":{"fingers":"forward","thumb":"up"},"poseId":"thumbs-up"},{"label":"hold","duration":1}]}';
 
+/** Agent time tools: dev-server host methods (MCP tool name = WebSocket method), run on the managed app session. */
+export const CLOCK_MCP_TOOL_NAMES = [
+  'clock_status',
+  'clock_advance',
+  'clock_cancel',
+] as const;
+
+const CLOCK_MCP_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'clock_status',
+    description:
+      'Agent time: frame, app time, XR state, queued inputs and journal; progress while an advance runs (answers during one). Sessions not on agent time answer clock_needs_agent_time. See `iwsdk clock --help`.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+  {
+    name: 'clock_advance',
+    description:
+      'Agent time: run the frozen app for some app time, or until a condition holds, then freeze. Returns the report with exit 0-5 (0 stopped as asked, 2 no until held, 3 stopped early, 4 failed, 5 an error condition fired); images are file paths. Sends progress notifications while it runs. Needs `iwsdk dev up --runtime node --clock agent`. Grammar and recipes: `iwsdk clock advance --help`.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        length: {
+          type: 'string',
+          description:
+            '2s, 500ms, 30f from now (1f to 600s), or @10s / @400f on this page',
+        },
+        until: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Conditions; the advance stops at the end of the first frame where any holds, e.g. "enters Grabbed on \'mug\'", "error", "input last done"',
+        },
+        trace: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Values recorded every frame, e.g. "Object3D.worldPosition[1] on \'ball\'" or "speed \'ball\'"',
+        },
+        capture: {
+          type: 'string',
+          pattern: '^(last|none|every:[1-9][0-9]*)$',
+          description: 'last (default), none, or every:<N> frames',
+        },
+        wallBudget: {
+          type: 'string',
+          description: 'Real time allowed, as a length (default 120s)',
+        },
+        outputDir: {
+          type: 'string',
+          description: 'Absolute directory for images and report files',
+        },
+        allowUnloaded: {
+          type: 'boolean',
+          description:
+            'A component named in until or trace may register later (a lazily loaded feature); without it an unknown component is refused',
+        },
+      },
+      required: ['length'],
+    },
+  },
+  {
+    name: 'clock_cancel',
+    description:
+      'Agent time: stop the running advance at the next frame boundary (it then reports exit 3). Returns {cancelled, advance}.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
+    },
+  },
+];
+
 const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
   // =============================================================================
   // Session Management
@@ -1312,24 +1610,18 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'xr_get_transform',
     description:
-      'Get position and orientation of a tracked device. Gaze reports the headset-derived origin and its world orientation.',
+      'Get position and orientation of a tracked device (default: the headset), relative to the XR origin. Gaze reports the headset-derived origin and its world orientation. device "player" is the player rig (the XR origin itself) in world space.',
     inputSchema: {
       type: 'object',
       properties: {
         device: {
           type: 'string',
-          enum: [
-            'headset',
-            'controller-left',
-            'controller-right',
-            'hand-left',
-            'hand-right',
-            'gaze',
-          ],
-          description: 'The device to query',
+          enum: [...XR_POSE_DEVICE_IDS, 'player'],
+          default: 'headset',
+          description:
+            'The device to query (default headset): headset (or head), controller-left, controller-right, hand-left, hand-right, gaze, or player (the rig, world space)',
         },
       },
-      required: ['device'],
     },
   },
   {
@@ -1340,19 +1632,8 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
       type: 'object',
       additionalProperties: false,
       properties: {
-        device: {
-          type: 'string',
-          enum: [
-            'headset',
-            'controller-left',
-            'controller-right',
-            'hand-left',
-            'hand-right',
-            'gaze',
-          ],
-          description: 'The device to move',
-        },
-        position: {
+        device: xrPoseDeviceSchema('The device to move'),
+        position: xrPositionInputSchema({
           ...XR_POSITION_SCHEMA,
           properties: {
             x: { type: 'number', description: 'X position (left/right)' },
@@ -1365,7 +1646,7 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
               description: 'Z position (forward/back, negative is forward)',
             },
           },
-        },
+        }),
         orientation: XR_PLACEMENT_ORIENTATION_SCHEMA,
         anchor: XR_HAND_ANCHOR_SCHEMA,
       },
@@ -1375,63 +1656,47 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'xr_look_at',
     description:
-      'Orient a device to look at a specific world position. Gaze keeps its headset-derived origin.',
+      'Orient a device to look at a position or an entity (a name, "#12" or a built-in). Gaze keeps its headset-derived origin. A new head pose shows after one frame.',
     inputSchema: {
       type: 'object',
       properties: {
         device: {
-          type: 'string',
-          enum: [
-            'headset',
-            'controller-left',
-            'controller-right',
-            'hand-left',
-            'hand-right',
-            'gaze',
-          ],
-          description: 'The device to orient',
+          ...xrPoseDeviceSchema('The device to orient (default headset)'),
+          default: 'headset',
         },
-        target: {
+        target: xrPositionInputSchema({
           type: 'object',
-          description: 'World position to look at',
+          description: 'XR-origin position to look at.',
           properties: {
             x: { type: 'number' },
             y: { type: 'number' },
             z: { type: 'number' },
           },
           required: ['x', 'y', 'z'],
-        },
+        }),
         moveToDistance: {
           type: 'number',
           description:
             'Optional: move device to this distance from target (not supported for gaze)',
         },
       },
-      required: ['device', 'target'],
+      required: ['target'],
     },
   },
   {
     name: 'xr_animate_to',
     description:
-      'Animate a device to a target position and/or orientation (XR-origin) over `duration` seconds (default 0.5), from where it is when the animation starts. Gaze accepts orientation only. Hands take `anchor` and hand directions as in xr_set_transform. easing "minimum-jerk" moves like a person (default "linear"). For multi-step hand interactions (press, grab, carry, gestures) prefer xr_run_sequence. Requires an active, rendering session.',
+      'Animate a device to a target position and/or orientation (XR-origin, or an entity: a name, "#12" or a built-in) over `duration` seconds (default 0.5), from where it is when the animation starts. `rotate` turns relative to now; `buttons` are written in the last frame; `moves[]` animates several devices together (instead of `device`). Gaze accepts orientation only. Hands take `anchor` and hand directions as in xr_set_transform. easing "minimum-jerk" moves like a person (default "linear"). For multi-step hand interactions (press, grab, carry, gestures) prefer xr_run_sequence. rotate, buttons, moves and entity targets need iwer 2.11 or later. Requires an active, rendering session.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        device: {
-          type: 'string',
-          enum: [
-            'headset',
-            'controller-left',
-            'controller-right',
-            'hand-left',
-            'hand-right',
-            'gaze',
-          ],
-          description: 'The device to animate',
-        },
-        position: XR_POSITION_SCHEMA,
+        device: xrPoseDeviceSchema(
+          'The device to animate (omit when using moves)',
+        ),
+        position: xrPositionInputSchema(XR_POSITION_SCHEMA),
         orientation: XR_PLACEMENT_ORIENTATION_SCHEMA,
+        rotate: XR_ROTATE_SCHEMA,
         duration: {
           type: 'number',
           exclusiveMinimum: 0,
@@ -1439,8 +1704,27 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
         },
         easing: XR_EASING_SCHEMA,
         anchor: XR_HAND_ANCHOR_SCHEMA,
+        buttons: XR_END_BUTTONS_SCHEMA,
+        moves: {
+          type: 'array',
+          minItems: 1,
+          description:
+            'One entry per device, moved together over the same duration and easing; not with a top-level device (iwer 2.11 or later).',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              device: xrPoseDeviceSchema('The device to animate'),
+              position: xrPositionInputSchema(XR_POSITION_SCHEMA),
+              orientation: XR_PLACEMENT_ORIENTATION_SCHEMA,
+              rotate: XR_ROTATE_SCHEMA,
+              anchor: XR_HAND_ANCHOR_SCHEMA,
+              buttons: XR_END_BUTTONS_SCHEMA,
+            },
+            required: ['device'],
+          },
+        },
       },
-      required: ['device'],
     },
   },
 
@@ -1570,6 +1854,41 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ['device'],
+    },
+  },
+
+  {
+    name: 'xr_press_ui',
+    description:
+      'Press a UIKit element with a controller ray, the way a person points and clicks: aims the controller at the element\'s centre, lets the aim apply (2 frames), checks what the ray is on, and only then selects. A miss selects nothing and fails with press_ui_missed, naming what the ray is on and anything the controller holds (release it first). Needs a presenting XR session in controller mode. On agent time the press runs in the next clock advance (`iwsdk clock advance 1s --until "input last done"`); its result, or press_ui_missed, is in that report\'s inputs.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        panel: XR_PANEL_NAME_SCHEMA,
+        entityIndex: {
+          type: 'integer',
+          minimum: 0,
+          description: 'The panel entity index (instead of panel)',
+        },
+        selector: {
+          type: 'string',
+          maxLength: 512,
+          description: 'The element: "#id" or ".class" (as ui_inspect takes)',
+        },
+        device: {
+          type: 'string',
+          enum: ['controller-right', 'controller-left'],
+          default: 'controller-right',
+          description: 'The controller that presses (default controller-right)',
+        },
+        duration: {
+          type: 'number',
+          exclusiveMinimum: 0,
+          description: 'Select hold in seconds (default 0.15)',
+        },
+      },
+      required: ['selector'],
     },
   },
 
@@ -1740,7 +2059,7 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'browser_interact',
     description:
-      'Perform up to 10 trusted Playwright actions against the current application. Prefer refs from browser_snapshot; use coordinates for canvas input. Hold keys within one batch with keyDown, wait, and keyUp; keyDown and keyUp focus an optional ref or locator, and any held keys are released when the batch ends. This tool does not navigate to arbitrary URLs.',
+      'Perform up to 10 trusted input actions against the current application. Prefer refs from browser_snapshot; use coordinates for canvas input. Hold keys within one batch with keyDown, wait, and keyUp; keyDown and keyUp focus an optional ref or locator. In Chromium any held keys are released when the batch ends; on agent time (Node) a keyDown stays held across batches and advances until keyUp, and a batch cannot contain wait: split it and run clock_advance between the calls. This tool does not navigate to arbitrary URLs.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -1834,7 +2153,7 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
                 type: 'string',
                 maxLength: 100,
                 description:
-                  'Keyboard key for press, keyDown, or keyUp. Keys held by keyDown are scoped to this batch and released automatically at the end.',
+                  'Keyboard key for press, keyDown, or keyUp. In Chromium keys held by keyDown are released automatically at the end of the batch; on agent time (Node) they stay held across batches and advances until keyUp.',
               },
               durationMs: {
                 type: 'integer',
@@ -2161,10 +2480,17 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'browser_reload_page',
     description:
-      'Reload the browser page to reset application state. Use when the app enters an unrecoverable state or to apply code changes.',
+      'Reload the browser page to reset application state. Use when the app enters an unrecoverable state or to apply code changes. On agent time the new page boots before the reply (boot).',
     inputSchema: {
       type: 'object',
-      properties: {},
+      properties: {
+        boot: {
+          type: 'string',
+          enum: ['ready', 'none'],
+          description:
+            'Agent time only. ready (default): advance the new page until the app is ready. none: freeze before its scripts run.',
+        },
+      },
     },
   },
   {
@@ -2183,6 +2509,11 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
       required: ['muted'],
     },
   },
+
+  // =============================================================================
+  // Agent-controlled time (Node runtime with `iwsdk dev up --clock agent`)
+  // =============================================================================
+  ...CLOCK_MCP_TOOLS,
 
   // =============================================================================
   // Managed Workspace Tools
@@ -2972,6 +3303,7 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
           description:
             'Panel entity index from ecs_find_entities or scene_get_runtime_hierarchy.',
         },
+        panel: XR_PANEL_NAME_SCHEMA,
         selector: {
           type: 'string',
           maxLength: 512,
@@ -2998,7 +3330,16 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
           description: 'Maximum returned elements. Defaults to 50.',
         },
       },
-      required: ['entityIndex'],
+    },
+  },
+  {
+    name: 'ui_placement',
+    description:
+      'Check every UI panel against the placement rules, measured from the XR start view (the player rig plus 1.6 m, looking down -Z): its smallest text in degrees of view (at least 1.4°), whether it fits the front view (±45° × ±40°), faces the player, is at least 0.5 m away, and does not sit between the player and interactable objects. Returns per-panel measurements and warnings with fixes. Panels attached to the player are skipped. Read-only.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {},
     },
   },
   {
@@ -3551,10 +3892,16 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'scene_get_object_transform',
     description:
-      'Get local and global transforms of an Object3D by Object3D UUID or native scene node id. Includes positionRelativeToXROrigin which can be used directly with xr_look_at tool. Requires IWSDK or a framework that provides FRAMEWORK_MCP_RUNTIME.',
+      'Get local and global transforms of an Object3D by entity index, Object3D UUID or native scene node id. Includes positionRelativeToXROrigin which can be used directly with xr_look_at tool. Requires IWSDK or a framework that provides FRAMEWORK_MCP_RUNTIME.',
     inputSchema: {
       type: 'object',
       properties: {
+        entityIndex: {
+          type: 'integer',
+          minimum: 0,
+          description:
+            "The entity's index (from ecs_find_entities): its Object3D",
+        },
         uuid: {
           type: 'string',
           description:
@@ -3700,7 +4047,7 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'ecs_set_component',
     description:
-      'Set a component field value on an entity. Scalars use setValue (with validation), vectors accept arrays. Use ecs_query_entity to inspect current values first. Requires FRAMEWORK_MCP_RUNTIME.',
+      'Set a component field value on an entity (field + value), or several at once (values: {field: value, ...}; all are checked before any is written). Scalars use setValue (with validation), vectors accept arrays. Use ecs_query_entity to inspect current values first. Requires FRAMEWORK_MCP_RUNTIME.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3721,8 +4068,13 @@ const ALL_RUNTIME_MCP_TOOLS: McpToolDefinition[] = [
           description:
             'New value. Scalars: number/string/boolean. Vectors: array of numbers (e.g. [1,2,3] for Vec3).',
         },
+        values: {
+          type: 'object',
+          description:
+            'Several fields at once instead of field + value: {"speed": 2, "color": [1,0,0]}. Checked together; nothing is written if one is invalid.',
+        },
       },
-      required: ['entityIndex', 'componentId', 'field', 'value'],
+      required: ['entityIndex', 'componentId'],
     },
   },
   {
@@ -3911,6 +4263,7 @@ export const RUNTIME_TOOL_TO_METHOD: Record<string, string> = {
   xr_get_select_value: 'get_select_value',
   xr_set_select_value: 'set_select_value',
   xr_select: 'select',
+  xr_press_ui: 'press_ui',
   xr_get_gamepad_state: 'get_gamepad_state',
   xr_set_gamepad_state: 'set_gamepad_state',
   xr_get_device_state: 'get_device_state',
@@ -3946,6 +4299,7 @@ const ALL_RUNTIME_CLI_PATHS: Record<string, string[]> = {
   xr_get_select_value: ['xr', 'get-select-value'],
   xr_set_select_value: ['xr', 'set-select-value'],
   xr_select: ['xr', 'select'],
+  xr_press_ui: ['xr', 'press-ui'],
   xr_get_gamepad_state: ['xr', 'get-gamepad-state'],
   xr_set_gamepad_state: ['xr', 'set-gamepad-state'],
   browser_screenshot: ['browser', 'screenshot'],
@@ -4003,6 +4357,7 @@ const ALL_RUNTIME_CLI_PATHS: Record<string, string[]> = {
   ui_list_assets: ['ui', 'assets'],
   ui_render_preview: ['ui', 'render-preview'],
   ui_inspect: ['ui', 'inspect'],
+  ui_placement: ['ui', 'placement'],
   scene_compare_screenshots: ['scene', 'compare-screenshots'],
   scene_begin_review: ['scene', 'begin-review'],
   scene_set_review_lens: ['scene', 'set-review-lens'],
@@ -4031,6 +4386,9 @@ const ALL_RUNTIME_CLI_PATHS: Record<string, string[]> = {
   ecs_set_component: ['ecs', 'set-component'],
   ecs_snapshot: ['ecs', 'snapshot'],
   ecs_diff: ['ecs', 'diff'],
+  clock_status: ['clock', 'status'],
+  clock_advance: ['clock', 'advance'],
+  clock_cancel: ['clock', 'cancel'],
 };
 
 const RUNTIME_MCP_TOOL_NAME_SET = new Set(
@@ -4085,11 +4443,31 @@ const HOST_BROWSER_MCP_TOOL_NAME_SET = new Set<string>([
   'browser_get_console_logs',
   'browser_reload_page',
   'browser_set_muted',
+  ...CLOCK_MCP_TOOL_NAMES,
 ]);
+
+/** Editor operations the app page answers too (see RuntimeOperationDefinition.appFallback). */
+const APP_FALLBACK_MCP_TOOL_NAME_SET = new Set<string>(['ui_list_assets']);
 
 const APP_TARGET_MCP_TOOL_NAME_SET = new Set<string>([
   ...HOST_BROWSER_MCP_TOOL_NAME_SET,
   'ui_inspect',
+  'ui_placement',
+  'xr_press_ui',
+]);
+
+/** The XR inputs that need a presenting session (CONTRACT `xr_not_presenting`). */
+const REQUIRES_PRESENTING = new Set([
+  'xr_look_at',
+  'xr_set_transform',
+  'xr_animate_to',
+  'xr_select',
+  'xr_set_select_value',
+  'xr_press_ui',
+  'xr_run_sequence',
+  'xr_set_gamepad_state',
+  'xr_set_hand_pose',
+  'xr_microgesture',
 ]);
 
 export const RUNTIME_OPERATIONS: RuntimeOperationDefinition[] =
@@ -4118,6 +4496,12 @@ export const RUNTIME_OPERATIONS: RuntimeOperationDefinition[] =
       mcpName: tool.name,
       wsMethod: RUNTIME_TOOL_TO_METHOD[tool.name] ?? tool.name,
       ...(target ? { target } : {}),
+      ...(APP_FALLBACK_MCP_TOOL_NAME_SET.has(tool.name)
+        ? { appFallback: true as const }
+        : {}),
+      ...(REQUIRES_PRESENTING.has(tool.name)
+        ? { requiresPresenting: true as const }
+        : {}),
       execution: tool.name.startsWith('runtime_')
         ? 'server'
         : HOST_BROWSER_MCP_TOOL_NAME_SET.has(tool.name)
@@ -4147,15 +4531,83 @@ export function getRuntimeOperationByCliPath(
   );
 }
 
+/** The command an operation is typed as in the node-agent profile, where @iwsdk/cli's `browser` domain is `page`. */
+export const commandName = (operation: RuntimeOperationDefinition): string =>
+  `${operation.domain === 'browser' ? 'page' : operation.domain} ${operation.action}`;
+
+let toolNames: { pattern: RegExp; commands: Map<string, string> } | undefined;
+
+/**
+ * `text` (a description, a flag's help, an error) in the node-agent profile's terms: every tool name
+ * (`browser_snapshot`, `ecs_find_entities`) and page method name (`get_scene_hierarchy`) becomes the command
+ * (`page snapshot`, `ecs find`; "with xr_look_at tool" reads "with xr look-at"), and the MCP-only capability note
+ * ("Requires FRAMEWORK_MCP_RUNTIME.") goes. Error codes (`press_ui_missed`, `xr_not_presenting`) are not names of
+ * tools and stay.
+ */
+export function commandText(text: string): string {
+  if (!toolNames) {
+    const commands = new Map<string, string>();
+    for (const operation of RUNTIME_OPERATIONS) {
+      commands.set(operation.mcpName, commandName(operation));
+    }
+    // Tools the runtime table leaves out (`scene_get_hierarchy`, an editor tool) still have a command.
+    for (const [name, [domain, action]] of Object.entries(
+      ALL_RUNTIME_CLI_PATHS,
+    )) {
+      if (!commands.has(name)) {
+        commands.set(
+          name,
+          `${domain === 'browser' ? 'page' : domain} ${action}`,
+        );
+      }
+    }
+    for (const operation of RUNTIME_OPERATIONS) {
+      if (
+        operation.wsMethod.includes('_') &&
+        !commands.has(operation.wsMethod)
+      ) {
+        commands.set(operation.wsMethod, commandName(operation));
+      }
+    }
+    toolNames = {
+      commands,
+      pattern: new RegExp(
+        `\\b(${[...commands.keys()].join('|')})\\b( tool\\b)?`,
+        'gu',
+      ),
+    };
+  }
+  const { pattern, commands } = toolNames;
+  return text
+    .replace(
+      / ?Requires (?:IWSDK or a framework that provides )?FRAMEWORK_MCP_RUNTIME\./gu,
+      '',
+    )
+    .replace(pattern, (_, name: string) => commands.get(name)!);
+}
+
+/** `name` is what errors call the operation: its tool name, or the CLI command the caller typed (`page interact`). */
 export function resolveRuntimeOperationRequest(
   operation: RuntimeOperationDefinition,
   params: unknown,
+  name: string = operation.mcpName,
 ): { params: unknown; target?: RuntimePageTarget } {
+  // Parameters the request omits that have a documented default (xr_get_transform's device: headset).
+  for (const [name, property] of Object.entries(
+    operation.inputSchema.properties ?? {},
+  )) {
+    if (
+      property.default !== undefined &&
+      (params == null || (isRecord(params) && params[name] === undefined))
+    ) {
+      params = { ...(params as object | undefined), [name]: property.default };
+    }
+  }
   const required = operation.inputSchema.required ?? [];
   if (required.length > 0) {
     if (!isRecord(params)) {
       throw new Error(
-        `${operation.mcpName} requires an object with parameter${required.length === 1 ? '' : 's'}: ${required.join(', ')}`,
+        `${name} requires an object with parameter${required.length === 1 ? '' : 's'}: ${required.join(', ')}`,
       );
     }
 
@@ -4164,7 +4616,7 @@ export function resolveRuntimeOperationRequest(
     );
     if (missing.length > 0) {
       throw new Error(
-        `${operation.mcpName} requires parameter${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}`,
+        `${name} requires parameter${missing.length === 1 ? '' : 's'}: ${missing.join(', ')}`,
       );
     }
   }
@@ -4179,11 +4631,27 @@ export function resolveRuntimeOperationRequest(
       (expectedTab.generation as number) < 1)
   ) {
     throw new Error(
-      `${operation.mcpName}.expectedTab requires the { id, generation } object returned as result._tab`,
+      `${name}.expectedTab requires the { id, generation } object returned as result._tab`,
     );
   }
 
-  assertSchemaValue(params, operation.inputSchema, operation.mcpName);
+  try {
+    assertSchemaValue(params, operation.inputSchema, name);
+  } catch (error) {
+    // A command name reads `page interact: steps[0].action is required`, a tool name `browser_interact.steps[0]…`.
+    if (name !== operation.mcpName && error instanceof Error) {
+      error.message = error.message.replace(`${name}.`, `${name}: `);
+    }
+    throw error;
+  }
+  if (
+    operation.mcpName === 'xr_animate_to' &&
+    (paramsRecord?.device === undefined) === (paramsRecord?.moves === undefined)
+  ) {
+    throw new Error(
+      `${name} takes either device (one device) or moves (several devices), not both or neither`,
+    );
+  }
   const commandParams =
     paramsRecord == null
       ? params

@@ -847,6 +847,14 @@ describe('native editor route middleware', () => {
     expect(userConfig.optimizeDeps?.include).toEqual([
       'existing-inclusion',
       '@iwsdk/core > elics',
+      '@iwsdk/core > @preact/signals-core',
+      '@iwsdk/core > @pmndrs/pointer-events',
+      '@iwsdk/core > @pmndrs/handle',
+      '@iwsdk/core > @pmndrs/uikit',
+      '@iwsdk/core > @drawcall/uikitml',
+      '@iwsdk/core > @drawcall/uikitml > @pmndrs/uikit-horizon',
+      '@iwsdk/core > @drawcall/uikitml > @pmndrs/uikit-lucide',
+      '@iwsdk/core > three-mesh-bvh',
       '@iwsdk/scene-composition',
       'three',
       'three-viewport-gizmo',
@@ -856,6 +864,21 @@ describe('native editor route middleware', () => {
     expect(
       userConfig.optimizeDeps?.include?.filter((entry) => entry === 'three'),
     ).toHaveLength(1);
+  });
+
+  test("keeps an app's own optimizer entry for a dependency it pre-bundles through @iwsdk/core", () => {
+    const plugin = iwsdkDev();
+    const userConfig: { optimizeDeps?: { include?: string[] } } = {
+      optimizeDeps: { include: ['@pmndrs/uikit', '@pmndrs/uikit-lucide'] },
+    };
+    plugin.config?.(userConfig as never, {} as never);
+    const include = userConfig.optimizeDeps?.include ?? [];
+    expect(include).not.toContain('@iwsdk/core > @pmndrs/uikit');
+    expect(include).not.toContain(
+      '@iwsdk/core > @drawcall/uikitml > @pmndrs/uikit-lucide',
+    );
+    expect(include).toContain('@iwsdk/core > @preact/signals-core');
+    expect(include.filter((e) => e.endsWith('@pmndrs/uikit'))).toHaveLength(1);
   });
 
   test('deduplicates Three.js without replacing user resolution settings', () => {

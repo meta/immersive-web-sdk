@@ -889,8 +889,11 @@ describe('runtime introspection and raw output', () => {
     const parsed = JSON.parse(inspect.stdout);
     expect(parsed.data.tool.mcpName).toBe('xr_look_at');
     expect(parsed.data.tool.cliPath).toBe('xr look-at');
-    expect(parsed.data.tool.inputSchema.required).toContain('device');
-    expect(parsed.data.tool.inputSchema.required).toContain('target');
+    // device defaults to headset (bench N6).
+    expect(parsed.data.tool.inputSchema.required).toEqual(['target']);
+    expect(parsed.data.tool.inputSchema.properties.device.default).toBe(
+      'headset',
+    );
   });
 
   test('prints schema-backed help for runtime commands', async () => {
@@ -921,7 +924,9 @@ describe('runtime introspection and raw output', () => {
     const xrHelp = await runCli(['xr', 'look-at', '--help'], appA);
     expect(xrHelp.exitCode).toBe(0);
     expect(xrHelp.stdout).toContain('Usage: iwsdk xr look-at');
-    expect(xrHelp.stdout).toContain('device (required) [enum]');
+    expect(xrHelp.stdout).toContain(
+      'device [enum] - The device to orient (default headset)',
+    );
     expect(xrHelp.stdout).toContain('controller-right');
     expect(xrHelp.stdout).toContain('Example:');
     expect(xrHelp.stdout).toContain('--input-json');

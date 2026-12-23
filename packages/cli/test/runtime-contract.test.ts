@@ -9,11 +9,13 @@ import { describe, expect, test } from 'vitest';
 import {
   APP_RUNTIME_SCENE_MCP_TOOL_NAMES,
   RUNTIME_MCP_TOOLS,
+  RUNTIME_OPERATIONS,
   SCENE_MCP_TOOL_NAMES,
   getDefaultRuntimeCommandTimeoutMs,
   getRuntimeOperationByCliPath,
   getRuntimeOperationByToolName,
   resolveRuntimeOperationRequest,
+  didYouMean,
 } from '../src/runtime-contract.js';
 
 describe('explicit runtime destination contract', () => {
@@ -476,6 +478,14 @@ describe('runtime contract scene tools', () => {
       wsMethod: 'ui_render_preview',
     });
     expect(operation?.inputSchema.required).toEqual(['assetId']);
+    // Listing needs no editor state: runtimes without an editor ask the app page; rendering needs the editor.
+    expect(assets?.appFallback).toBe(true);
+    expect(operation?.appFallback).toBeUndefined();
+    expect(
+      RUNTIME_OPERATIONS.filter((entry) => entry.appFallback).map(
+        (entry) => entry.mcpName,
+      ),
+    ).toEqual(['ui_list_assets']);
   });
   test('exposes bounded live UIKit inspection on the application page', () => {
     const operation = getRuntimeOperationByToolName('ui_inspect');
@@ -487,7 +497,11 @@ describe('runtime contract scene tools', () => {
       target: { role: 'app' },
       wsMethod: 'ui_inspect',
     });
-    expect(operation?.inputSchema.required).toEqual(['entityIndex']);
+    // The panel by entityIndex or by name (panel): neither alone is required.
+    expect(operation?.inputSchema.required).toBeUndefined();
+    expect(Object.keys(operation?.inputSchema.properties ?? {})).toEqual(
+      expect.arrayContaining(['entityIndex', 'panel', 'selector']),
+    );
     expect(operation?.inputSchema.properties?.selector).toMatchObject({
       maxLength: 512,
     });
@@ -694,7 +708,7 @@ describe('runtime contract hand tools', () => {
           device: 'hand-right',
           orientation: { fingers: 'forward', thum: 'up' },
         },
-        'xr_set_transform.orientation has unknown parameter "thum"; allowed: fingers, palm, thumb',
+        'xr_set_transform.orientation has unknown parameter "thum" (did you mean "thumb"?); allowed: fingers, palm, thumb',
       ],
       [
         'xr_set_transform',
@@ -791,5 +805,244 @@ describe('runtime contract hand tools', () => {
     for (const pose of ['default', 'point', 'thumbs-up', 'microgesture']) {
       expect(description).toContain(`${pose} (`);
     }
+  });
+});
+
+describe('agent time (clock) operations', () => {
+  test('are app-targeted dev-server host methods named after their MCP tools', () => {
+    for (const [tool, action] of [
+      ['clock_status', 'status'],
+      ['clock_advance', 'advance'],
+      ['clock_cancel', 'cancel'],
+    ] as const) {
+      expect(getRuntimeOperationByToolName(tool)).toMatchObject({
+        id: `clock.${action}`,
+        cliPath: ['clock', action],
+        domain: 'clock',
+        action,
+        mcpName: tool,
+        wsMethod: tool,
+        execution: 'host',
+        physical: false,
+        target: { role: 'app' },
+      });
+      expect(getRuntimeOperationByCliPath('clock', action)?.mcpName).toBe(tool);
+      expect(RUNTIME_MCP_TOOLS.some((entry) => entry.name === tool)).toBe(true);
+    }
+  });
+
+  test('validate clock_advance parameters against the wire contract', () => {
+    const advance = getRuntimeOperationByToolName('clock_advance')!;
+    const full = {
+      length: '2s',
+      until: ["enters Grabbed on 'mug'", 'error'],
+      trace: ["speed 'ball'"],
+      capture: 'every:5',
+      wallBudget: '30s',
+      outputDir: '/tmp/out',
+      allowUnloaded: true,
+    };
+    expect(resolveRuntimeOperationRequest(advance, full)).toEqual({
+      params: full,
+      target: { role: 'app' },
+    });
+    expect(() => resolveRuntimeOperationRequest(advance, {})).toThrow(
+      'clock_advance requires parameter: length',
+    );
+    for (const [params, message] of [
+      [
+        { length: '1s', capture: 'every:0' },
+        'clock_advance.capture must match',
+      ],
+      [{ length: '1s', capture: 'all' }, 'clock_advance.capture must match'],
+      [{ length: '1s', until: 'error' }, 'clock_advance.until must be array'],
+      [{ length: 2 }, 'clock_advance.length must be string'],
+      [{ length: '1s', frames: 3 }, 'unknown parameter "frames"'],
+    ] as const) {
+      expect(() => resolveRuntimeOperationRequest(advance, params)).toThrow(
+        message,
+      );
+    }
+    expect(
+      resolveRuntimeOperationRequest(advance, { length: '1s', capture: 'last' })
+        .params,
+    ).toEqual({ length: '1s', capture: 'last' });
+
+    expect(getRuntimeOperationByToolName('clock_replay')).toBeUndefined();
+    for (const tool of ['clock_status', 'clock_cancel']) {
+      const operation = getRuntimeOperationByToolName(tool)!;
+      expect(resolveRuntimeOperationRequest(operation, {}).params).toEqual({});
+      expect(() =>
+        resolveRuntimeOperationRequest(operation, { force: true }),
+      ).toThrow(`${tool} has unknown parameter "force"`);
+    }
+  });
+
+  test('browser reload takes an agent-time boot mode', () => {
+    const reload = getRuntimeOperationByToolName('browser_reload_page')!;
+    expect(resolveRuntimeOperationRequest(reload, { boot: 'none' })).toEqual({
+      params: { boot: 'none' },
+      target: { role: 'app' },
+    });
+    expect(() =>
+      resolveRuntimeOperationRequest(reload, { boot: 'later' }),
+    ).toThrow('browser_reload_page.boot must be one of: ready, none');
+  });
+
+  test('descriptions point agents at the clock help', () => {
+    for (const tool of ['clock_status', 'clock_advance']) {
+      expect(getRuntimeOperationByToolName(tool)!.description).toContain(
+        '`iwsdk clock',
+      );
+    }
+  });
+});
+
+describe('iwer 2.11 xr inputs', () => {
+  test('positions and targets take an entity string; head aliases headset', () => {
+    const setTransform = getRuntimeOperationByToolName('xr_set_transform')!;
+    for (const position of ['mug', '#12', 'player', 'controller-right']) {
+      expect(
+        resolveRuntimeOperationRequest(setTransform, {
+          device: 'controller-right',
+          position,
+        }).params,
+      ).toEqual({ device: 'controller-right', position });
+    }
+    const lookAt = getRuntimeOperationByToolName('xr_look_at')!;
+    expect(
+      resolveRuntimeOperationRequest(lookAt, { device: 'head', target: '#3' })
+        .params,
+    ).toEqual({ device: 'head', target: '#3' });
+    expect(() =>
+      resolveRuntimeOperationRequest(lookAt, { device: 'head', target: 3 }),
+    ).toThrow();
+    const getTransform = getRuntimeOperationByToolName('xr_get_transform')!;
+    expect(
+      resolveRuntimeOperationRequest(getTransform, { device: 'head' }).params,
+    ).toEqual({ device: 'head' });
+    expect(getTransform.inputSchema.properties!.device.description).toContain(
+      'headset (or head)',
+    );
+  });
+
+  test('animate_to takes rotate, buttons and moves, with device or moves but not both', () => {
+    const animate = getRuntimeOperationByToolName('xr_animate_to')!;
+    const single = {
+      device: 'controller-right',
+      position: { x: 0.1, y: 1.5, z: -0.9 },
+      rotate: { axis: 'z', degrees: -120 },
+      duration: 0.2,
+      buttons: [{ index: 1, value: 0 }],
+    };
+    expect(resolveRuntimeOperationRequest(animate, single).params).toEqual(
+      single,
+    );
+    const together = {
+      moves: [
+        { device: 'hand-left', position: { x: -0.35, y: 1.2, z: -0.4 } },
+        {
+          device: 'hand-right',
+          position: 'jar',
+          rotate: { axis: [0, 1, 0], degrees: 270 },
+        },
+      ],
+      duration: 0.5,
+    };
+    expect(resolveRuntimeOperationRequest(animate, together).params).toEqual(
+      together,
+    );
+    for (const [params, message] of [
+      [{ duration: 1 }, 'either device'],
+      [{ ...together, device: 'hand-left' }, 'either device'],
+      [
+        { device: 'controller-right', rotate: { axis: 'w', degrees: 1 } },
+        'xr_animate_to.rotate.axis',
+      ],
+      [
+        { device: 'controller-right', buttons: [{ index: 6, value: 1 }] },
+        'xr_animate_to.buttons[0].index must be at most 5',
+      ],
+      [
+        { device: 'controller-right', buttons: [] },
+        'xr_animate_to.buttons requires at least 1 items',
+      ],
+      [
+        { moves: [{ position: 'jar' }] },
+        'xr_animate_to.moves[0].device is required',
+      ],
+    ] as const) {
+      expect(() => resolveRuntimeOperationRequest(animate, params)).toThrow(
+        message,
+      );
+    }
+  });
+});
+
+describe('requests are checked, never rewritten', () => {
+  test('a documented default fills an omitted parameter (xr get-transform reads the headset)', () => {
+    const operation = getRuntimeOperationByToolName('xr_get_transform')!;
+    expect(resolveRuntimeOperationRequest(operation, {}).params).toEqual({
+      device: 'headset',
+    });
+    expect(resolveRuntimeOperationRequest(operation, undefined).params).toEqual(
+      {
+        device: 'headset',
+      },
+    );
+    expect(
+      resolveRuntimeOperationRequest(operation, { device: 'player' }).params,
+    ).toEqual({ device: 'player' });
+  });
+
+  test('an out-of-range press is refused with the limit, not clamped', () => {
+    const operation = getRuntimeOperationByToolName('xr_run_sequence')!;
+    expect(() =>
+      resolveRuntimeOperationRequest(operation, {
+        device: 'hand-right',
+        steps: [{ target: 'button', press: { hold: 1 } }],
+      }),
+    ).toThrow('xr_run_sequence.steps[0].press.hold must be at most 0.2');
+  });
+
+  test('xr press-ui is one app-page operation: panel or entityIndex, a selector, a controller', () => {
+    const operation = getRuntimeOperationByToolName('xr_press_ui')!;
+    expect(operation).toMatchObject({
+      cliPath: ['xr', 'press-ui'],
+      wsMethod: 'press_ui',
+      target: { role: 'app' },
+    });
+    expect(
+      resolveRuntimeOperationRequest(operation, {
+        panel: 'Hud',
+        selector: '#play',
+      }).params,
+    ).toEqual({ panel: 'Hud', selector: '#play', device: 'controller-right' });
+    expect(() =>
+      resolveRuntimeOperationRequest(operation, {
+        panel: 'Hud',
+        selector: '#play',
+        device: 'hand-right',
+      }),
+    ).toThrow(
+      'xr_press_ui.device must be one of: controller-right, controller-left',
+    );
+  });
+
+  test('ecs set-component takes values for several fields at once', () => {
+    const operation = getRuntimeOperationByToolName('ecs_set_component')!;
+    expect(
+      resolveRuntimeOperationRequest(operation, {
+        entityIndex: 1,
+        componentId: 'Mover',
+        values: { speed: 2 },
+      }).params,
+    ).toEqual({ entityIndex: 1, componentId: 'Mover', values: { speed: 2 } });
+  });
+
+  test('didYouMean suggests a close or same-case name only', () => {
+    expect(didYouMean('Selector', ['selector', 'panel'])).toBe('selector');
+    expect(didYouMean('anchr', ['anchor', 'press'])).toBe('anchor');
+    expect(didYouMean('zzz', ['anchor', 'press'])).toBeNull();
   });
 });

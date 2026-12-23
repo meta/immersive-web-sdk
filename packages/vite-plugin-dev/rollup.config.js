@@ -48,6 +48,7 @@ const pluginConfig = {
     'ws',
     'playwright',
     'sharp',
+    '@iwsdk/runtime-node',
     'os',
     'crypto',
     '@iwsdk/core/project',

@@ -55,6 +55,7 @@ const ISSUE_CAUSES: Record<RuntimeIssueCause, true> = {
   browser_relaunched: true,
   tab_throttled: true,
   open_failed: true,
+  runtime_unavailable: true,
 };
 const KNOWN_ISSUE_CAUSES: ReadonlySet<string> = new Set(
   Object.keys(ISSUE_CAUSES),

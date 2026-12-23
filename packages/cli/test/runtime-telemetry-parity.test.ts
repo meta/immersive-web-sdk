@@ -404,18 +404,18 @@ describe('runtime operation telemetry from MCP and CLI', () => {
 
       try {
         const cli = await runCli(
-          ['xr', 'get-transform', '--input-json', '{}'],
+          ['xr', 'look-at', '--input-json', '{}'],
           appRoot,
         );
         expect(cli.exitCode).toBe(1);
         await waitForTelemetryCalls(1);
 
-        const mcp = await callMcpTool(appRoot, 'xr_get_transform');
+        const mcp = await callMcpTool(appRoot, 'xr_look_at');
         expect(mcp.isError).toBe(true);
 
         const [cliCall, mcpCall] = await waitForTelemetryCalls(2);
         const expected = toolCall(
-          'xr_get_transform',
+          'xr_look_at',
           '--failure',
           '--error=invalid_input',
         );

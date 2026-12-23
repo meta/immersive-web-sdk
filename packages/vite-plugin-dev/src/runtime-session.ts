@@ -39,6 +39,10 @@ interface RegisterRuntimeSessionInput {
   ownerSessionId?: string;
   /** Authorizes runtime commands; written apart from the session record. */
   commandToken: string;
+  /** Who started the server (`IWSDK_DEV_STARTED_BY`: `agent`, `foreground`; otherwise `vite`). */
+  startedBy?: string;
+  /** Idle stop after this long unused (null: never). */
+  idleMs?: number | null;
 }
 
 export class RuntimeSessionOwnershipError extends Error {
@@ -158,6 +162,10 @@ export async function registerRuntimeSession(
         registeredAt:
           existing?.sessionId === input.sessionId ? existing.registeredAt : now,
         updatedAt: now,
+        ...({
+          startedBy: input.startedBy ?? 'vite',
+          idleMs: input.idleMs ?? null,
+        } as object),
       };
       traceRuntimeSession('register', {
         workspaceRoot,

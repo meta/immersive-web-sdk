@@ -78,6 +78,9 @@
     "iwer": "^2.9.2",
     "vitest": "^4.1.10"
   },
+  "optionalDependencies": {
+    "@iwsdk/runtime-node": "workspace:*"
+  },
   "peerDependencies": {
     "vite": "^7.0.0"
   },

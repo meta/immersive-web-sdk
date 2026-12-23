@@ -20,7 +20,7 @@ test('prints fields nested inside array items in runtime help', () => {
   expect(help).toContain('keyUp');
   expect(help).toContain('steps[].durationMs [integer]');
   expect(help).toContain('steps[].locator.role [string]');
-  expect(help).toContain('scoped to this batch');
+  expect(help).toContain('released automatically at the end of the batch');
 });
 
 test('shows a working hand sequence example, not an empty step', () => {

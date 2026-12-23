@@ -231,7 +231,10 @@ describe('mcp stdio interface shaping', () => {
         tools.tools.find((tool) => tool.name === 'ui_inspect'),
       ).toMatchObject({
         inputSchema: {
-          required: ['entityIndex'],
+          properties: expect.objectContaining({
+            entityIndex: expect.any(Object),
+            panel: expect.any(Object),
+          }),
         },
       });
 

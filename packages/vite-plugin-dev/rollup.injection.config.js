@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { rmSync } from 'fs';
+import { readFileSync, rmSync } from 'fs';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 import replace from '@rollup/plugin-replace';
@@ -52,6 +52,22 @@ const cleanOutput = {
   },
 };
 
+// The IWER this injection bundles (node_modules/iwer, which `build-tgz.sh --local-iwer` relinks), for the
+// agent-time journal's `# versions:` line (agent-clock-options.ts bundledIwerVersion).
+const writeIwerVersion = {
+  name: 'iwsdk-iwer-version',
+  generateBundle() {
+    const { version } = JSON.parse(
+      readFileSync('node_modules/iwer/package.json', 'utf8'),
+    );
+    this.emitFile({
+      type: 'asset',
+      fileName: 'iwer-version.json',
+      source: `${JSON.stringify({ iwer: version })}\n`,
+    });
+  },
+};
+
 export default {
   input: { runtime: 'src/injection-template.ts' },
   output: {
@@ -72,6 +88,7 @@ export default {
   },
   plugins: [
     cleanOutput,
+    writeIwerVersion,
     omitLegacyCaptures,
     typescript({
       tsconfig: './tsconfig.json',
