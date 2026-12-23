@@ -100,10 +100,21 @@ interface SerializedShape {
 }
 
 interface BodyPoseSnapshot {
+  /** The pose one step before `previous`. */
+  olderPosition: Vector3;
   previousPosition: Vector3;
   currentPosition: Vector3;
+  olderQuaternion: Quaternion;
   previousQuaternion: Quaternion;
   currentQuaternion: Quaternion;
+}
+
+/** Makes a body's earlier poses its current one, so nothing interpolates into it. */
+function settleSnapshot(snapshot: BodyPoseSnapshot): void {
+  snapshot.olderPosition.copy(snapshot.currentPosition);
+  snapshot.olderQuaternion.copy(snapshot.currentQuaternion);
+  snapshot.previousPosition.copy(snapshot.currentPosition);
+  snapshot.previousQuaternion.copy(snapshot.currentQuaternion);
 }
 
 interface CompletedExchange {
@@ -321,6 +332,8 @@ export class PhysicsSystem extends createSystem(
 
   private inFlightExchangeCount = 0;
   private stepAccumulator = 0;
+  /** Fixed steps sent to the runtime whose poses have not been applied yet. */
+  private unappliedStepCount = 0;
   private pendingDebugStepDelta?: number;
   private debugFlushWaiters = new Set<() => void>();
 
@@ -523,10 +536,13 @@ export class PhysicsSystem extends createSystem(
       }
     }
 
+    // The poses of a step sent in this frame arrive after it, so the newest applied pose is one step older on a frame
+    // that steps than on one that does not. Rendering always two steps behind the clock covers both; interpolating
+    // with the remainder alone moved bodies backwards whenever the display is faster than the physics.
     const interpolationAlpha = this.config.interpolation.value
-      ? Math.min(this.stepAccumulator / stepInterval, 1)
+      ? this.stepAccumulator / stepInterval + this.unappliedStepCount - 1
       : 1;
-    this.renderInterpolatedTransforms(interpolationAlpha);
+    this.renderInterpolatedTransforms(Math.min(interpolationAlpha, 1));
   }
 
   /** Prepare one exact-delta physics tick for an ECS debugger step. */
@@ -561,8 +577,7 @@ export class PhysicsSystem extends createSystem(
 
     this.renderInterpolatedTransforms(1);
     for (const snapshot of this.bodySnapshots.values()) {
-      snapshot.previousPosition.copy(snapshot.currentPosition);
-      snapshot.previousQuaternion.copy(snapshot.currentQuaternion);
+      settleSnapshot(snapshot);
     }
   }
 
@@ -632,6 +647,7 @@ export class PhysicsSystem extends createSystem(
     this.transport?.terminate();
     this.transport = undefined;
     this.inFlightExchangeCount = 0;
+    this.unappliedStepCount = 0;
     this.pendingDebugStepDelta = undefined;
     this.resolveDebugFlushWaiters();
   }
@@ -685,6 +701,10 @@ export class PhysicsSystem extends createSystem(
     const resultCount = ints[PhysicsHeaderIndex.ResultCount];
     const sequence = ints[PhysicsHeaderIndex.Sequence];
     const stepCount = Math.max(1, ints[PhysicsHeaderIndex.StepCount]);
+    this.unappliedStepCount = Math.max(
+      0,
+      this.unappliedStepCount - ints[PhysicsHeaderIndex.StepCount],
+    );
 
     for (let index = 0; index < resultCount; index++) {
       const base = PHYSICS_HEADER_WORDS + index * PHYSICS_OUTPUT_RECORD_FLOATS;
@@ -728,6 +748,8 @@ export class PhysicsSystem extends createSystem(
         continue;
       }
       if (stepCount === 1) {
+        snapshot.olderPosition.copy(snapshot.previousPosition);
+        snapshot.olderQuaternion.copy(snapshot.previousQuaternion);
         snapshot.previousPosition.copy(snapshot.currentPosition);
         snapshot.previousQuaternion.copy(snapshot.currentQuaternion);
       }
@@ -743,13 +765,18 @@ export class PhysicsSystem extends createSystem(
         floats[base + PhysicsOutputOffset.QuaternionW],
       );
       if (stepCount > 1) {
-        snapshot.previousPosition.copy(snapshot.currentPosition);
-        snapshot.previousQuaternion.copy(snapshot.currentQuaternion);
+        settleSnapshot(snapshot);
       }
     }
   }
 
+  /**
+   * Writes the interpolated poses to the scene.
+   * @param alpha - 0 is the previous pose, 1 the current one and -1 the one before the previous.
+   */
   private renderInterpolatedTransforms(alpha: number): void {
+    const beforePrevious = alpha < 0;
+    const amount = beforePrevious ? Math.max(alpha + 1, 0) : alpha;
     for (const [handle, snapshot] of this.bodySnapshots) {
       const entity = this.bodyEntities.get(handle);
       if (
@@ -760,14 +787,16 @@ export class PhysicsSystem extends createSystem(
         continue;
       }
       posePosition.lerpVectors(
-        snapshot.previousPosition,
-        snapshot.currentPosition,
-        alpha,
+        beforePrevious ? snapshot.olderPosition : snapshot.previousPosition,
+        beforePrevious ? snapshot.previousPosition : snapshot.currentPosition,
+        amount,
       );
       poseQuaternion.slerpQuaternions(
-        snapshot.previousQuaternion,
-        snapshot.currentQuaternion,
-        alpha,
+        beforePrevious ? snapshot.olderQuaternion : snapshot.previousQuaternion,
+        beforePrevious
+          ? snapshot.previousQuaternion
+          : snapshot.currentQuaternion,
+        amount,
       );
       writeWorldPose(entity.object3D, posePosition, poseQuaternion);
     }
@@ -887,8 +916,7 @@ export class PhysicsSystem extends createSystem(
       snapshot.currentPosition,
       snapshot.currentQuaternion,
     );
-    snapshot.previousPosition.copy(snapshot.currentPosition);
-    snapshot.previousQuaternion.copy(snapshot.currentQuaternion);
+    settleSnapshot(snapshot);
   }
 
   private getStepInterval(): number {
@@ -940,6 +968,7 @@ export class PhysicsSystem extends createSystem(
         exchangeBuffer,
       ]);
       this.inFlightExchangeCount++;
+      this.unappliedStepCount += stepCount;
       this.releasePendingCommands();
       return true;
     } catch (error) {
@@ -1100,8 +1129,10 @@ export class PhysicsSystem extends createSystem(
     }
     if (message.state !== PhysicsState.Static) {
       this.bodySnapshots.set(handle, {
+        olderPosition: posePosition.clone(),
         previousPosition: posePosition.clone(),
         currentPosition: posePosition.clone(),
+        olderQuaternion: poseQuaternion.clone(),
         previousQuaternion: poseQuaternion.clone(),
         currentQuaternion: poseQuaternion.clone(),
       });

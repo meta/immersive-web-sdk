@@ -65,8 +65,10 @@ function setup(state: PhysicsStateValue = PhysicsState.Dynamic) {
   entity.setValue(PhysicsBody, '_engineBody', BODY_ID);
   (system as any).bodyEntities.set(BODY_ID, entity);
   (system as any).bodySnapshots.set(BODY_ID, {
+    olderPosition: new Vector3(),
     previousPosition: new Vector3(),
     currentPosition: new Vector3(),
+    olderQuaternion: new Quaternion(),
     previousQuaternion: new Quaternion(),
     currentQuaternion: new Quaternion(),
   });

@@ -66,8 +66,10 @@ function setup() {
   entity.setValue(PhysicsBody, '_engineBody', BODY_ID);
   (system as any).bodyEntities.set(BODY_ID, entity);
   (system as any).bodySnapshots.set(BODY_ID, {
+    olderPosition: new Vector3(),
     previousPosition: new Vector3(),
     currentPosition: new Vector3(),
+    olderQuaternion: new Quaternion(),
     previousQuaternion: new Quaternion(),
     currentQuaternion: new Quaternion(),
   });
@@ -368,6 +370,69 @@ describe('PhysicsSystem fixed-rate stepping', () => {
 });
 
 describe('PhysicsSystem render interpolation', () => {
+  // A body moving 1 m per physics step, with results that arrive `latency` frames after they were requested.
+  function renderPath(displayHz: number, latency = 1, frames = 60): number[] {
+    const { system, entity } = setup();
+    const inFlight: Array<{ due: number; buffer: ArrayBuffer }> = [];
+    let frame = 0;
+    let step = 0;
+    (system as any).transport = {
+      postMessage(message: { buffer: ArrayBuffer }) {
+        const sent = new Int32Array(message.buffer);
+        step += sent[PhysicsHeaderIndex.StepCount];
+        const buffer = createResultBuffer(
+          [step, 0, 0],
+          [0, 0, 0, 1],
+          sent[PhysicsHeaderIndex.Sequence],
+        );
+        new Int32Array(buffer)[PhysicsHeaderIndex.StepCount] =
+          sent[PhysicsHeaderIndex.StepCount];
+        inFlight.push({ due: frame + latency, buffer });
+      },
+    };
+    (system as any).transportReady = true;
+    (system as any).freeExchangeBuffers.push(
+      new ArrayBuffer(physicsExchangeByteLength(0, 1)),
+      new ArrayBuffer(physicsExchangeByteLength(0, 1)),
+    );
+    const path: number[] = [];
+    for (; frame < frames; frame++) {
+      while (inFlight.length > 0 && inFlight[0].due <= frame) {
+        (system as any).handleTransportMessage({
+          type: 'step-result',
+          buffer: inFlight.shift()!.buffer,
+        });
+      }
+      system.update(1 / displayHz);
+      path.push(entity.object3D!.position.x);
+    }
+    return path;
+  }
+
+  it.each([60, 72, 90, 120])(
+    'moves a body evenly on a %i Hz display with 60 Hz physics',
+    (displayHz) => {
+      const path = renderPath(displayHz);
+      // Two steps behind the clock, from the first frame that has a pose to show.
+      path.forEach((x, frame) => {
+        expect(x).toBeCloseTo(
+          Math.max(0, ((frame + 1) * 60) / displayHz - 2),
+          5,
+        );
+      });
+    },
+  );
+
+  it('never moves a body backwards when results arrive late', () => {
+    for (const displayHz of [60, 72, 90, 120]) {
+      const path = renderPath(displayHz, 2);
+      for (let frame = 1; frame < path.length; frame++) {
+        expect(path[frame]).toBeGreaterThanOrEqual(path[frame - 1] - 1e-9);
+      }
+      expect(path.at(-1)).toBeGreaterThan(25);
+    }
+  });
+
   it('interpolates position and rotation between worker snapshots', () => {
     const { system, entity } = setup();
     queueCompletedExchange(
