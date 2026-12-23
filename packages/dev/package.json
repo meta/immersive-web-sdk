@@ -1,7 +1,6 @@
 {
   "name": "@iwsdk/dev",
-  "version": "2.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "PREVIEW. The agent-first IWSDK CLI on the Node runtime only: create an app, run it on agent time, drive and screenshot it, build it. No browser automation, no editor.",
   "type": "module",
   "bin": {
@@ -19,6 +18,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
+    "prepublishOnly": "node scripts/refuse-publish.mjs",
     "test": "node scripts/build.mjs && node --test \"test/**/*.test.mjs\"",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true});require('fs').rmSync('build',{recursive:true,force:true})\""
   },
@@ -31,6 +31,14 @@
   ],
   "author": "Felix Zhang <fe1ix@meta.com>",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
+  "iwsdk": {
+    "guidance": "2.0.0",
+    "nativeNode": "2.11.0"
+  },
   "engines": {
     "node": ">=24.0.0 <25.0.0-0"
   },

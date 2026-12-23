@@ -134,6 +134,10 @@ export function previewPackageJson(pkg, set) {
     // `npx @iwsdk/dev reference …`: the API corpus, offline.
     devDependencies['@iwsdk/reference'] = spec('@iwsdk/reference');
   }
+  const released = set.mode === 'registry';
+  if (released) {
+    devDependencies['@iwer/native-node'] = spec('@iwer/native-node');
+  }
   const scripts = {
     // For a person: `npm run dev` plays the app in this terminal. Agents need no script (commands start the app).
     dev: 'iwsdk start --foreground',
@@ -148,8 +152,11 @@ export function previewPackageJson(pkg, set) {
     scripts,
     dependencies: sortKeys(dependencies),
     devDependencies: sortKeys(devDependencies),
-    // Every preview package resolves to this set wherever it appears in the tree.
-    overrides: sortKeys({ ...pkg.overrides, ...set.packages }),
+    // Every package of a packed set resolves to that set wherever it appears in the tree.
+    overrides: sortKeys({
+      ...pkg.overrides,
+      ...(released ? {} : set.packages),
+    }),
     engines: { node: '>=24.0.0 <25.0.0-0' },
   };
 }

@@ -182,7 +182,7 @@ if (command === 'install') {
         console.log(`  ${dir}: FAIL (exit ${install.code})`);
         return { dir, ok: false, reason: install.stderr };
       }
-      // The plugin's optional @iwsdk/runtime-node isn't on npm yet, so the example lacks it: add the local build,
+      // The plugin's optional @iwsdk/runtime-node must be this checkout's, not npm's: add the local build,
       // without touching the example's package.json.
       if (withRuntimeNode) {
         const runtime = await npm(

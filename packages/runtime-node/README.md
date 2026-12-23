@@ -102,8 +102,6 @@ bundles (Vulkan on lavapipe, a CPU driver), so no GPU and no system GL are neede
 package as an optional dependency (on Node 20/22 npm skips it and pnpm installs it, without engine warnings; the
 plugin loads it only on Node 24 when the Node runtime is selected).
 
-It also needs `@iwer/native-node` built for the running Node ABI, which is not on npm yet: install the tarballs that
-immersive-web-emulation-runtime's `scripts/build-tgz.sh --with-native-node` packs (`iwer-native-<version>.tgz` and
-`iwer-native-node-<version>.tgz`, both in the app's `devDependencies`), or point `IWSDK_NATIVE_NODE_PATH=<package
-dir>` at a local build. `checkNodeRuntimeSupport` names whichever is missing (and says so when the override path is
+It also needs `@iwer/native-node` for the running Node ABI in the app (`npm install --save-dev @iwer/native-node`), or
+`IWSDK_NATIVE_NODE_PATH=<package dir>` pointing at a local build. `checkNodeRuntimeSupport` names whichever is missing (and says so when the override path is
 the problem); `iwsdk dev up --runtime auto` then falls back to Chromium.

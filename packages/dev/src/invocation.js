@@ -7,16 +7,18 @@
 
 /**
  * Where the app is (DESIGN §3.7) and how the caller runs this CLI (§3.6). Inside an app the bin is local
- * (`npx @iwsdk/dev`). Outside the app, use the
- * preview set's full form (`npx -y <set>/iwsdk-dev.tgz …`).
+ * (`npx @iwsdk/dev`). Outside the app, use the full
+ * form: `npx -y @iwsdk/dev@<version> …` from npm, `npx -y <set>/iwsdk-dev.tgz …` from a packed set.
  */
 import { inProject } from '@iwsdk/cli';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isReleased } from './preview-set.js';
 
 const SELF = fileURLToPath(import.meta.url);
 const PREVIEW_FILE = fileURLToPath(new URL('../preview.json', import.meta.url));
+const PACKAGE_FILE = fileURLToPath(new URL('../package.json', import.meta.url));
 
 /** Whether this CLI runs from `<app>/node_modules/` (an app's own install) rather than the npx cache or a checkout. */
 export function isLocalInstall(self = SELF) {
@@ -30,8 +32,12 @@ export function isLocalInstall(self = SELF) {
   );
 }
 
-/** The full first-run form from the set's preview.json (`npx -y <spec>`), or null outside a packed set. */
+/** The full first-run form (`npx -y <spec>`), or null in a checkout. */
 export function fullForm(previewFile = PREVIEW_FILE) {
+  if (isReleased(previewFile)) {
+    const { version } = JSON.parse(readFileSync(PACKAGE_FILE, 'utf8'));
+    return `npx -y @iwsdk/dev@${version}`;
+  }
   try {
     const spec = JSON.parse(readFileSync(previewFile, 'utf8')).packages?.[
       '@iwsdk/dev'
@@ -56,5 +62,5 @@ export function hint(command, root = null, bin = callerBin()) {
 
 /** The first command a new user types: `create <dir>` in the full form. */
 export function createLine(dir = '<dir>', previewFile = PREVIEW_FILE) {
-  return `${fullForm(previewFile) ?? 'npx -y <set>/iwsdk-dev.tgz'} create ${dir}`;
+  return `${fullForm(previewFile) ?? 'npx -y @iwsdk/dev@next'} create ${dir}`;
 }

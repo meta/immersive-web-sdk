@@ -92,7 +92,7 @@ If any server fails to start within 60 seconds, the script reports which ones ar
 
 To run the same 9 suites on the Node runtime (`@iwsdk/runtime-node`) instead of Chromium, start the servers with
 `--runtime node` (Node 24, and `@iwer/native-node` installed in the examples or a local build exported as
-`IWSDK_NATIVE_NODE_PATH`). `@iwsdk/runtime-node` isn't on npm yet: `test-prep.mjs install` adds
+`IWSDK_NATIVE_NODE_PATH`). The examples test this checkout's build: `test-prep.mjs install` adds
 `packages/runtime-node/iwsdk-runtime-node.tgz` (from `scripts/build-tgz.sh`) to every example when it exists, and
 `install --runtime node` fails if it doesn't, so prepare with that:
 

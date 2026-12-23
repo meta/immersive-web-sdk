@@ -165,7 +165,7 @@ export async function checkNodeRuntimeSupport(
       supported: false,
       reason: override
         ? `${NATIVE_NODE_PATH_ENV}=${override} is not a loadable @iwer/native-node package directory (${detail}); point it at packages/native-node of an immersive-web-emulation-runtime checkout where \`pnpm --filter @iwer/native-node run build\` has run, or unset it to use the app's install`
-        : `@iwer/native-node is not installed (${detail}); it is not on npm yet: install the tarball from an immersive-web-emulation-runtime checkout (\`scripts/build-tgz.sh --with-native-node\` packs iwer-native-<version>.tgz and iwer-native-node-<version>.tgz; add both to the app's devDependencies), or set ${NATIVE_NODE_PATH_ENV} to a local build`,
+        : `@iwer/native-node is not installed (${detail}): run \`npm install --save-dev @iwer/native-node\` in the app, or set ${NATIVE_NODE_PATH_ENV} to a local build`,
     };
   }
   const support = nativeNode.nativeSupport();

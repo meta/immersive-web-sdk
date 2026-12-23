@@ -6,11 +6,12 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { runCheck } from '../src/check.js';
 import { onceDone } from '../src/child.js';
 import { bypassProxyFor, main, parseArgs, startArgv } from '../src/cli.js';
@@ -18,6 +19,7 @@ import { createArgs, previewPackageJson } from '../src/create.js';
 import { inProject, findNearestIwsdkAppRoot as findAppRoot } from '@iwsdk/cli';
 import { callerBin, hint, isLocalInstall } from '../src/invocation.js';
 import { nodeVersionProblem } from '../src/node-version.js';
+import { releasedPackageSet } from '../src/preview-set.js';
 import {
   LISTED_OPERATIONS,
   PREVIEW_OPERATIONS,
@@ -668,6 +670,52 @@ test('create: argv for @iwsdk/create, and the package.json rewrite (dev = start 
   assert.equal(pkg.scripts.stop, 'iwsdk stop');
   assert.equal(pkg.scripts['dev:down'], undefined);
   assert.equal(pkg.scripts.typecheck, 'tsc --noEmit');
+});
+
+test('from npm, create installs the released versions and the native addon, and pins nothing else', () => {
+  const own = { version: '0.1.0', iwsdk: { nativeNode: '2.11.0' } };
+  const pkg = previewPackageJson(
+    {
+      name: 'a',
+      dependencies: { '@iwsdk/core': '1.4.0', three: 'npm:some-three@1' },
+      devDependencies: { '@iwsdk/cli': '1.4.0', vite: '^7' },
+      overrides: { three: 'npm:some-three@1' },
+    },
+    releasedPackageSet(own, '1.4.0'),
+  );
+  assert.equal(pkg.dependencies['@iwsdk/core'], '1.4.0');
+  assert.deepEqual(pkg.devDependencies, {
+    '@iwer/native-node': '2.11.0',
+    '@iwsdk/dev': '0.1.0',
+    '@iwsdk/reference': '1.4.0',
+    '@iwsdk/vite-plugin-dev': '1.4.0',
+    vite: '^7',
+  });
+  assert.deepEqual(pkg.overrides, { three: 'npm:some-three@1' });
+  // The numbers this package ships.
+  const released = releasedPackageSet();
+  assert.match(released.packages['@iwsdk/core'], /^\d+\.\d+\.\d+/u);
+  assert.match(released.packages['@iwer/native-node'], /^\d+\.\d+\.\d+/u);
+});
+
+test('the preview cannot be published with the other packages, only by hand', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.publishConfig.tag, 'next');
+  const result = spawnSync('npm', ['run', '--silent', 'prepublishOnly'], {
+    cwd: root,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /is a preview/u);
+  const changesets = JSON.parse(
+    readFileSync(
+      path.join(root, '..', '..', '.changeset', 'config.json'),
+      'utf8',
+    ),
+  );
+  assert.ok(changesets.ignore.includes('@iwsdk/dev'));
 });
 
 test("create writes the set's lockfile with the set's own specs (relocatable, no stale integrity)", async () => {

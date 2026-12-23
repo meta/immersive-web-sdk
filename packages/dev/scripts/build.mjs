@@ -16,14 +16,15 @@ import { generatePreviewGuidance } from './guidance.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packages = path.dirname(root);
-// The builder renders `<root>/agent-guidance` with `<root>/package.json`'s version.
+// The builder renders `<root>/agent-guidance` with `<root>/package.json`'s version. The guidance has a version of its own
+// (`iwsdk.guidance`): apps compare it, and it did not restart when this package did.
 const stage = path.join(root, 'build', 'guidance');
 
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
-const { version } = JSON.parse(
+const { guidance: version } = JSON.parse(
   readFileSync(path.join(root, 'package.json'), 'utf8'),
-);
+).iwsdk;
 writeFileSync(
   path.join(stage, 'package.json'),
   `${JSON.stringify({ version })}\n`,

@@ -48,7 +48,7 @@ describe.skipIf(!supportedHost)('checkNodeRuntimeSupport', () => {
     // A checkout with @iwer/native-node linked next to this package resolves it; only check the message otherwise.
     if (!support.supported) {
       expect(support.reason).toMatch(
-        /@iwer\/native-node is not installed .*scripts\/build-tgz\.sh --with-native-node/,
+        /@iwer\/native-node is not installed .*`npm install --save-dev @iwer\/native-node`/,
       );
     }
   });

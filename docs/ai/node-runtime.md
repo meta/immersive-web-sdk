@@ -44,27 +44,29 @@ the runtime:
   warning or an install failure (also under `engine-strict`), and the plugin never loads it there; `--runtime node`
   answers with the Node version it needs. If an install left it out, add it with
   `npm install --save-dev @iwsdk/runtime-node`.
-- `@iwer/native-node` (the WebGL 2, image, Canvas 2D, audio and storage addon) is **not on npm yet**, so the starter
-  does not list it and `auto` picks Chromium until it is installed. Today it comes from an
-  immersive-web-emulation-runtime checkout, either as tarballs or as a local build:
+- `@iwer/native-node` (the WebGL 2, image, Canvas 2D, audio and storage addon) is not in the starter, so nobody downloads it who
+  does not use it. Add it to the app yourself; until then `auto` picks Chromium:
 
   ```bash
-  # in immersive-web-emulation-runtime: this platform's ANGLE bundle (built from public sources, or a published one),
-  # then the addon for the running Node, packed with @iwer/native and the bundle package @iwer/angle-<platform>
-  packages/angle/build.sh linux-x64        # or: node packages/angle/fetch-bundle.mjs
-  IWN_THIRD_PARTY_DIR=~/iwn-third-party scripts/build-tgz.sh --with-native-node
-  # in the app: the three tarballs (the addon package depends on that exact @iwer/native, and optionally on the bundle)
-  npm install --save-dev <iwer>/iwer-native-<version>.tgz <iwer>/iwer-native-node-<version>.tgz \
-    <iwer>/iwer-angle-<platform>-<version>.tgz
+  npm install --save-dev @iwer/native-node
   ```
 
-  or `IWSDK_NATIVE_NODE_PATH=<iwer>/packages/native-node` pointing at a checkout where
-  `pnpm --filter @iwer/native-node run build` has run (and `packages/angle-<platform>/bundle` holds the bundle). The
-  tarball carries one addon, for the Node ABI it was built with (`prebuilds/<platform>-<arch>/node-<abi>/`); another Node
-  major needs its own build. The package is private in IWER (no release job builds the per-ABI prebuilds yet), so this
-  tarball or local-build route is the only one today.
+  It has prebuilt binaries for the three platforms, and npm fetches the ANGLE package (`@iwer/angle-<platform>`) of
+  yours only. To use a build of your own, set `IWSDK_NATIVE_NODE_PATH=<iwer>/packages/native-node` to an
+  immersive-web-emulation-runtime checkout where `pnpm --filter @iwer/native-node run build` has run and
+  `packages/angle-<platform>/bundle` holds the bundle.
 
 `npx @iwsdk/cli dev status` shows the addon path it loaded under `session.browser.runtime`.
+
+### Preview: `@iwsdk/dev`
+
+`@iwsdk/dev` is a small command line for coding agents that uses only this runtime. It creates an app with everything
+installed, and its commands start the app by themselves. It is a preview: commands and output can change in any version.
+`@iwsdk/cli` stays the default.
+
+```bash
+npx @iwsdk/dev@next create my-app
+```
 
 ### A scratch app with IWER 2.11 before it is on npm
 
@@ -238,7 +240,7 @@ channel stays open for 24-100 ms, and a request written then is never read; nor 
   design): unset it in the shell that runs them. Outside the pnpm workspace (a standalone copy of the package, as on
   a Windows test host), `npm install` of the devDependencies trips npm 10's peer-resolution bug ("Cannot read
   properties of null (reading 'edgesOut')"): use `npm install --legacy-peer-deps`. The package has no
-  @iwer/native-node of its own (it is optional and not on npm yet), so `IWSDK_REQUIRE_NATIVE_NODE=1` goes with
+  @iwer/native-node of its own, so `IWSDK_REQUIRE_NATIVE_NODE=1` goes with
   `IWSDK_NATIVE_NODE_PATH=<IWER checkout>/packages/native-node` there.
 - **Benchmarks.** `packages/runtime-node/bench/`: `reload.sh <app>` (page-load cost) and `rounds.mjs` (serialized worker rounds). Usage is in each header.
 - **CLI end to end (opt-in).** `pnpm --filter @iwsdk/runtime-node test:dev-up` runs `iwsdk dev up --runtime node` on a
