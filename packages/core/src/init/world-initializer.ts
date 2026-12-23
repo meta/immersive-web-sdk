@@ -355,10 +355,14 @@ export async function initializeWorld(
   // Setup resize handling
   setupResizeHandling(world, camera, renderer);
 
-  // Setup MCP runtime for framework-specific tools (dev only). Production
-  // builds made with @iwsdk/vite-plugin-dev fold devToolsEnabled() to false
-  // and drop this code path; see runtime/build-flags.ts.
-  if (devToolsEnabled()) {
+  // Keep the literal import.meta.env.DEV check so plain Vite production
+  // builds can drop the runtime even without the IWSDK plugin. Optional
+  // chaining is lowered by tsc before Vite replaces the expression.
+  if (
+    (import.meta as any).env != null &&
+    (import.meta as any).env.DEV !== false &&
+    devToolsEnabled()
+  ) {
     setupMCPRuntime(world);
   }
 
