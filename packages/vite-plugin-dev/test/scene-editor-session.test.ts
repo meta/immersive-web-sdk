@@ -2454,22 +2454,23 @@ describe('SceneEditorSession', () => {
       valid: false,
       issues: expect.arrayContaining([
         expect.objectContaining({
-          message: 'value does not match Enum',
+          message:
+            'value "invalid" is not one of the allowed values: "center", "edge"',
           nodeId: 'panel-node',
           path: '$.nodes[0].components["com.iwsdk.components.PanelUI"].anchor',
         }),
         expect.objectContaining({
-          message: 'value does not match String',
+          message: 'value 7 does not match String',
           nodeId: 'panel-node',
           path: '$.nodes[0].components["com.iwsdk.components.PanelUI"].config',
         }),
         expect.objectContaining({
-          message: 'value does not match Float32',
+          message: 'value 4 is outside 0…2',
           nodeId: 'panel-node',
           path: '$.nodes[0].components["com.iwsdk.components.PanelUI"].maxWidth',
         }),
         expect.objectContaining({
-          message: 'value does not match Vec3',
+          message: 'value [1,2] does not match Vec3',
           nodeId: 'panel-node',
           path: '$.nodes[0].components["com.iwsdk.components.PanelUI"].offset',
         }),
@@ -2478,7 +2479,7 @@ describe('SceneEditorSession', () => {
     await expect(session.dispatch('scene_save')).rejects.toMatchObject({
       issues: expect.arrayContaining([
         expect.objectContaining({
-          message: expect.stringContaining('value does not match'),
+          message: expect.stringContaining('does not match'),
           nodeId: 'panel-node',
         }),
       ]),

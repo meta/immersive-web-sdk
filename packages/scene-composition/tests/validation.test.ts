@@ -248,3 +248,45 @@ describe('DomeFade range validation', () => {
     ]);
   });
 });
+
+describe('enum validation', () => {
+  it('names the value and the allowed values', () => {
+    const scene = makeAssetScene();
+    (scene.nodes[0] as { framingRole?: string }).framingRole = 'background';
+    const result = validateSceneDocument(scene);
+    expect(result.valid).toBe(false);
+    expect(
+      result.issues.map((issue) => `${issue.path}: ${issue.message}`),
+    ).toContain(
+      '$.nodes[0].framingRole: value "background" is not one of the allowed values: "content", "support"',
+    );
+  });
+
+  it('lists the allowed values of an Enum component field, and the bounds of a number out of range', () => {
+    const scene = makeAssetScene();
+    scene.nodes[0].components = {
+      Mover: { mode: 'fly', speed: 12, label: 3 },
+    };
+    const componentCatalog = createSceneComponentCatalog([
+      {
+        id: 'Mover',
+        source: 'app',
+        fields: {
+          mode: { type: 'Enum', enum: { Walk: 'walk', Run: 'run' } },
+          speed: { type: 'Float32', min: 0, max: 10 },
+          label: { type: 'String' },
+        },
+      },
+    ]);
+    const messages = validateSceneDocument(scene, {
+      componentCatalog,
+    }).issues.map((issue) => `${issue.path}: ${issue.message}`);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        '$.nodes[0].components.Mover.mode: value "fly" is not one of the allowed values: "walk", "run"',
+        '$.nodes[0].components.Mover.speed: value 12 is outside 0…10',
+        '$.nodes[0].components.Mover.label: value 3 does not match String',
+      ]),
+    );
+  });
+});

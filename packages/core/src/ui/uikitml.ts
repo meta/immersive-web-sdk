@@ -52,9 +52,71 @@ export function configureUIKitRenderer(renderer: WebGLRenderer): void {
   renderer.localClippingEnabled = true;
 }
 
+/** CSS values UIKit spells differently: property → value → what to write instead. */
+const UIKIT_VALUE_HINTS: Record<string, Record<string, string>> = {
+  'white-space': {
+    nowrap: 'to keep text on one line write word-break: keep-all',
+  },
+  overflow: { auto: 'write scroll' },
+  display: { block: 'write flex', inline: 'write flex', grid: 'write flex' },
+  'position-type': { fixed: 'write absolute' },
+};
+
+/** The enum values a refused property value allows, from the parser's union details (not its signal/initial arms). */
+function allowedValues(details: unknown): string[] {
+  const values: string[] = [];
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== 'object') {
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    const entry = node as { code?: string; values?: unknown; errors?: unknown };
+    if (entry.code === 'invalid_value' && Array.isArray(entry.values)) {
+      for (const value of entry.values) {
+        if (typeof value === 'string' && value !== 'initial') {
+          values.push(value);
+        }
+      }
+    }
+    visit(entry.errors);
+  };
+  visit(details);
+  return [...new Set(values)];
+}
+
+/**
+ * A refused enum value, said the way the file is written: `white-space: "nowrap" is not allowed on <div>; allowed
+ * values: normal | collapse | pre | pre-line`, plus the UIKit spelling for common CSS values. Null when it is not
+ * an enum refusal.
+ */
+function formatInvalidValue(error: UIKitMLError): string | null {
+  const match =
+    /^Invalid value for property "([^"]+)" on (.+?): value "([^"]*)"\./u.exec(
+      error.message,
+    );
+  const allowed = allowedValues((error as { details?: unknown }).details);
+  if (!match || allowed.length === 0) {
+    return null;
+  }
+  const [, camel, where, value] = match;
+  const property = camel.replace(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`);
+  const hint = UIKIT_VALUE_HINTS[property]?.[value];
+  const numbers = /Expected number/u.test(error.message) ? 'a number or ' : '';
+  return `${property}: "${value}" is not allowed on ${where}; allowed values: ${numbers}${allowed.join(' | ')}${hint ? ` (${hint})` : ''}`;
+}
+
 function formatParseError(error: UIKitMLError): string {
   const position = error.range?.start;
   const location = position ? ` at ${position.line}:${position.column}` : '';
+  if (error.code === 'invalid-property-value') {
+    const message = formatInvalidValue(error);
+    if (message) {
+      return `${message}${location}.`;
+    }
+  }
   // @iwsdk/vite-plugin-dev sets this marker when a production build keeps
   // only the Lucide icons used by the project's static UIKitML files.
   const trimmedIcon =

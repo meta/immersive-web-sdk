@@ -242,7 +242,14 @@ function validateSchemaValue(
     Array.isArray(schema.enum) &&
     !schema.enum.some((entry) => jsonEqual(value, entry))
   ) {
-    addIssue(issues, path, 'value is not one of the allowed values', 'schema');
+    addIssue(
+      issues,
+      path,
+      `value ${String(JSON.stringify(value)).slice(0, 80)} is not one of the allowed values: ${schema.enum
+        .map((entry) => JSON.stringify(entry))
+        .join(', ')}`,
+      'schema',
+    );
     return;
   }
 
@@ -2024,7 +2031,7 @@ function validateComponents(
         addIssue(
           issues,
           childPath(componentPath, fieldName),
-          `value does not match ${field.type}`,
+          describeFieldMismatch(fieldValue, field),
           'type',
         );
       }
@@ -2194,6 +2201,28 @@ function matchesComponentField(
       (field.max == null || value <= field.max);
   }
   return matches;
+}
+
+/** Why a component field value was refused: for an Enum the allowed values, for a number out of range its bounds. */
+function describeFieldMismatch(
+  value: unknown,
+  field: SceneComponentSchema['fields'][string],
+): string {
+  const shown = String(JSON.stringify(value)).slice(0, 80);
+  if (field.type === 'Enum' && field.enum != null) {
+    return `value ${shown} is not one of the allowed values: ${Object.values(
+      field.enum,
+    )
+      .map((entry) => JSON.stringify(entry))
+      .join(', ')}`;
+  }
+  if (
+    isFiniteNumber(value) &&
+    matchesComponentField(value, { ...field, min: undefined, max: undefined })
+  ) {
+    return `value ${shown} is outside ${field.min ?? '-∞'}…${field.max ?? '∞'}`;
+  }
+  return `value ${shown} does not match ${field.type}`;
 }
 
 function validateComponentLinks(

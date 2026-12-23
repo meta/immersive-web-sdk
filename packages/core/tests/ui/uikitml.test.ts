@@ -100,6 +100,28 @@ describe('runtime UIKitML loading', () => {
     expect(() => parseUIKitMLSource('<Unknown />')).not.toThrow(/Lucide/);
   });
 
+  it('lists the allowed values of a refused enum property, in CSS spelling', () => {
+    expect(() =>
+      parseUIKitMLSource(
+        '<Panel><div style="white-space: nowrap">Score</div></Panel>',
+      ),
+    ).toThrow(
+      /^white-space: "nowrap" is not allowed on element "<div>"; allowed values: normal \| collapse \| pre \| pre-line \(to keep text on one line write word-break: keep-all\) at \d+:\d+\.$/u,
+    );
+    expect(() =>
+      parseUIKitMLSource(
+        '<style>.a { flex-direction: vertical; }</style><Panel class="a"></Panel>',
+      ),
+    ).toThrow(
+      'flex-direction: "vertical" is not allowed on selector ".a"; allowed values: column | column-reverse | row | row-reverse',
+    );
+    expect(() =>
+      parseUIKitMLSource(
+        '<Panel><div style="font-weight: heavy">a</div></Panel>',
+      ),
+    ).toThrow('allowed values: a number or thin | extra-light');
+  });
+
   it('explains unknown components when production trimmed Lucide icons', () => {
     vi.stubGlobal('__IWSDK_LUCIDE_ICONS_TRIMMED__', true);
 

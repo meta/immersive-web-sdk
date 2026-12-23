@@ -179,7 +179,7 @@ describe('environment component schemas', () => {
       [
         '$.nodes[0].components["com.iwsdk.components.DomeFade"].start',
         'type',
-        'value does not match Float32',
+        'value -1 is outside 0…∞',
       ],
     ]);
   });
