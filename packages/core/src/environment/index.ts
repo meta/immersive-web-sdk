@@ -37,3 +37,5 @@ export {
   type DomeFadeMarker,
   type DomeFadeSpec,
 } from './dome-fade-binding.js';
+export { studioEnvironmentAssets } from './studio-environment.js';
+export type { StudioEnvironmentTheme } from './studio-environment.js';

@@ -30,11 +30,17 @@ export async function loadBlocks(): Promise<BlocksLibrary> {
  * target; `--plan` with no matching starter keeps the plain starting point.
  */
 export async function resolveStarterChoice(options: {
+  template?: string;
   starter?: string;
   plan?: string;
 }): Promise<StarterChoice | null> {
   if (options.starter === undefined && options.plan === undefined) {
     return null;
+  }
+  if (options.template === 'studio') {
+    throw new Error(
+      '--template studio cannot be combined with --starter or --plan.',
+    );
   }
   const blocks = await loadBlocks();
   const request = options.plan?.trim() || null;

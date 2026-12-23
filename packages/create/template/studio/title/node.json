@@ -1,0 +1,17 @@
+{
+  "id": "title-panel",
+  "name": "Title Panel",
+  "content": {
+    "type": "asset",
+    "asset": "title-panel"
+  },
+  "transform": {
+    "position": [0, 2.1, -3.2],
+    "rotationDeg": [0, 0, 0],
+    "scale": 0.4
+  },
+  "components": {
+    "PokeInteractable": {},
+    "RayInteractable": {}
+  }
+}

@@ -55,24 +55,79 @@ export async function buildStarterProjectFiles({
     templateRoot,
     language === 'ts' ? 'common' : 'common-js',
   );
-  const files = await readDirectoryFiles(sourceDirectory);
+  let files = await readDirectoryFiles(sourceDirectory);
+  const studio = configuration.template === 'studio';
+  const sceneFile =
+    configuration.target === 'ar'
+      ? 'ar.iwsdk.scene.json'
+      : 'immersive.iwsdk.scene.json';
+  let scene = await readFile(
+    path.join(templateRoot, studio ? 'studio' : '', 'scenes', sceneFile),
+  );
+  if (studio) {
+    const studioRoot = path.join(templateRoot, 'studio');
+    const manifest = await readStudioManifest(templateRoot);
+    const suffix = language === 'ts' ? 'files' : 'files-js';
+    const omitted = (file: string) =>
+      manifest.omit.some(
+        (entry) => file === entry || file.replace(/\.[jt]s$/u, '') === entry,
+      );
+    files = overlay(
+      files.filter((file) => !omitted(file.path)),
+      await readDirectoryFiles(path.join(studioRoot, suffix)),
+    );
+    const title = configuration.title?.trim();
+    if (title) {
+      const titleFiles = await readDirectoryFiles(
+        path.join(studioRoot, 'title', suffix),
+      );
+      for (const file of titleFiles) {
+        if (typeof file.contents === 'string') {
+          file.contents = file.contents.replaceAll(
+            '{{title}}',
+            escapeHtml(title),
+          );
+        }
+      }
+      files = overlay(files, titleFiles);
+      const document = JSON.parse(scene.toString('utf8'));
+      document.nodes.push(
+        JSON.parse(
+          await readFile(path.join(studioRoot, 'title', 'node.json'), 'utf8'),
+        ),
+      );
+      scene = Buffer.from(`${JSON.stringify(document, null, 2)}\n`);
+    }
+  }
   files.push(
     ...(await readGuidanceFiles(
       path.join(templateRoot, '..', 'guidance'),
       new Set(extraPackages),
     )),
   );
-  const sceneSource = path.join(
-    templateRoot,
-    'scenes',
-    configuration.target === 'ar'
-      ? 'ar.iwsdk.scene.json'
-      : 'immersive.iwsdk.scene.json',
-  );
   files.push({
     path: 'public/scenes/main.iwsdk.scene.json',
-    contents: await readFile(sceneSource),
+    contents: scene,
   });
+  if (configuration.localAssets && !studio) {
+    // The stock model the starter loads (src/assets stockAssetUrl), from public/ instead of the CDN.
+    files.push(
+      ...(
+        await readDirectoryFiles(
+          path.join(templateRoot, 'native', 'public', 'example-assets'),
+        )
+      ).map((file) => ({
+        ...file,
+        path: `public/example-assets/${file.path}`,
+      })),
+      {
+        path: '.env',
+        contents:
+          "# The starter's stock model, served from public/ (no CDN).\n" +
+          `VITE_IWSDK_EXAMPLE_ASSET_BASE_URL=${NATIVE_STOCK_ASSETS.baseUrl}\n`,
+      },
+    );
+  }
   const manifest = createProjectManifest(configuration);
   if (configuration.nativeAlpha) {
     manifest.native = createNativeTargetSection(appName);
@@ -189,6 +244,34 @@ async function readGuidanceFiles(
       }
       return { ...file, contents: `${JSON.stringify(settings, null, 2)}\n` };
     });
+}
+
+/** template/studio/template.json: what --template studio leaves out of the starter, and what `iwsdk check` reads. */
+export interface StudioTemplateManifest {
+  omit: string[];
+  environmentNodes: string[];
+  placeholderNodes: string[];
+  /** The --title panel's node: the app's own (check keeps it), but not app content yet. */
+  titleNode: string;
+  placeholderText: string[];
+  starterSystems: string[];
+}
+
+export async function readStudioManifest(
+  templateRoot = resolvePackagedTemplateRoot(),
+): Promise<StudioTemplateManifest> {
+  return JSON.parse(
+    await readFile(path.join(templateRoot, 'studio', 'template.json'), 'utf8'),
+  );
+}
+
+/** `base` with `extra`'s files added, replacing those at the same path. */
+function overlay(
+  base: ProjectFileInput[],
+  extra: ProjectFileInput[],
+): ProjectFileInput[] {
+  const replaced = new Set(extra.map((file) => file.path));
+  return [...base.filter((file) => !replaced.has(file.path)), ...extra];
 }
 
 function createProjectPackageJson(

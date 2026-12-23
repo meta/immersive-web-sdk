@@ -1,0 +1,93 @@
+{
+  "version": "iwsdk.scene.v1",
+  "units": "meters",
+  "components": {
+    "com.iwsdk.components.DomeGradient": {
+      "sky": [0.843, 0.796, 0.882, 1],
+      "equator": [0.808, 0.855, 0.91, 1],
+      "ground": [0.902, 0.855, 0.82, 1],
+      "elevationDeg": 24,
+      "azimuthDeg": -31,
+      "dither": true
+    },
+    "com.iwsdk.components.IBLGradient": {
+      "sky": [0.72, 0.7, 0.8, 1],
+      "equator": [0.78, 0.78, 0.84, 1],
+      "ground": [0.5, 0.52, 0.58, 1],
+      "intensity": 0.2025
+    }
+  },
+  "environment": {
+    "toneMapping": "aces",
+    "exposure": 1.2,
+    "shadows": true,
+    "shadowMapType": "pcf"
+  },
+  "resources": {},
+  "nodes": [
+    {
+      "id": "studio-floor",
+      "name": "Studio Floor",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "studio-floor",
+        "receiveShadow": true
+      },
+      "components": {
+        "LocomotionEnvironment": {},
+        "DomeFade": {
+          "start": 4,
+          "end": 10
+        }
+      }
+    },
+    {
+      "id": "stage",
+      "name": "Stage",
+      "framingRole": "support",
+      "content": {
+        "type": "asset",
+        "asset": "stage",
+        "castShadow": true,
+        "receiveShadow": true
+      },
+      "transform": {
+        "position": [0, 0, 0.1]
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [-2.3541, 11.2763, 1.762],
+        "rotationDeg": [-73.3982, -11.3134, 0]
+      },
+      "components": {
+        "DirectionalLight": {
+          "color": [1, 0.945, 0.87, 1],
+          "intensity": 2.3,
+          "castShadow": true,
+          "shadowMapSize": "2048",
+          "shadowCameraSize": 8,
+          "shadowCameraNear": 2,
+          "shadowCameraFar": 24,
+          "shadowRadius": 7,
+          "shadowBias": -0.0004,
+          "shadowNormalBias": 0.02
+        }
+      }
+    },
+    {
+      "id": "fill-light",
+      "name": "Fill Light",
+      "components": {
+        "HemisphereLight": {
+          "skyColor": [0.78, 0.83, 0.96, 1],
+          "groundColor": [0.592, 0.608, 0.651, 1],
+          "intensity": 1.15
+        }
+      }
+    }
+  ]
+}

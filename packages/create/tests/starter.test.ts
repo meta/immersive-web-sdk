@@ -82,6 +82,17 @@ describe('--starter and --plan', () => {
     expect(await resolveStarterChoice({})).toBeNull();
   });
 
+  it('keeps Studio separate from Blocks starters and plans', async () => {
+    await expect(
+      resolveStarterChoice({ template: 'studio' }),
+    ).resolves.toBeNull();
+    for (const options of [{ starter: 'sandbox' }, { plan: 'a ring toss' }]) {
+      await expect(
+        resolveStarterChoice({ template: 'studio', ...options }),
+      ).rejects.toThrow(/--template studio cannot be combined/);
+    }
+  });
+
   it('takes the target from the starter', async () => {
     expect(
       await resolveStarterChoice({ starter: 'ar-placement' }),

@@ -44,6 +44,17 @@ await emitJavaScriptTemplate(
   path.join(templateRoot, 'common'),
   path.join(outputRoot, 'common-js'),
 );
+// --template studio: its manifest, scenes and title node as they are; its files (and the --title files) in TS
+// and JS, like the common source.
+await cp(path.join(templateRoot, 'studio'), path.join(outputRoot, 'studio'), {
+  recursive: true,
+});
+for (const files of ['studio/files', 'studio/title/files']) {
+  await emitJavaScriptTemplate(
+    path.join(templateRoot, files),
+    path.join(outputRoot, `${files}-js`),
+  );
+}
 
 /**
  * --metavr-native starters bundle their controller and hand models and their

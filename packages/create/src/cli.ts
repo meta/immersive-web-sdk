@@ -22,7 +22,9 @@ import {
 import {
   EXPERIENCE_TARGETS,
   FEATURE_CATALOG,
+  STARTER_TEMPLATES,
   ScaffoldConfiguration,
+  StarterTemplate,
   getRecommendedConfiguration,
 } from './catalog.js';
 import {
@@ -84,6 +86,9 @@ type CliOptions = {
   metavrNative?: boolean;
   starter?: string;
   plan?: string;
+  template?: string;
+  title?: string;
+  localAssets?: boolean;
 };
 
 function hasFlag(args: string[], flag: string): boolean {
@@ -290,6 +295,18 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
       '(alpha) Add npm run build:metavr: a native Quest APK built with @iwer/native (VR or AR)',
     )
     .option(
+      '--template <name>',
+      'starter (default): demo stations to learn from; studio: a neutral environment and no app content',
+    )
+    .option(
+      '--title <text>',
+      '(--template studio) Add a small title panel showing this text, with an Enter XR button',
+    )
+    .option(
+      '--local-assets',
+      "Serve the starter's stock model from public/ instead of the CDN",
+    )
+    .option(
       '--skip-reference-warmup',
       'No effect; kept for older scripts (@iwsdk/reference bundles its corpus)',
     )
@@ -304,6 +321,7 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
     let explicitTarget = resolveExplicitTarget(cliOpts, process.argv.slice(2));
     // --starter / --plan: an @iwsdk/blocks starter decides the target.
     const starterChoice = await resolveStarterChoice({
+      template: cliOpts.template,
       starter: cliOpts.starter,
       plan: cliOpts.plan,
     });
@@ -334,6 +352,19 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
           `Invalid --language "${cliOpts.language}". Must be "ts" or "js".`,
         ),
       );
+      process.exit(1);
+    }
+    const template = (cliOpts.template ?? 'starter') as StarterTemplate;
+    if (!STARTER_TEMPLATES.includes(template)) {
+      console.error(
+        chalk.red(
+          `Invalid --template "${cliOpts.template}". Must be ${STARTER_TEMPLATES.join(' or ')}.`,
+        ),
+      );
+      process.exit(1);
+    }
+    if (cliOpts.title !== undefined && template !== 'studio') {
+      console.error(chalk.red('--title needs --template studio.'));
       process.exit(1);
     }
     if (typeof cliOpts.canary === 'string') {
@@ -568,6 +599,9 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
         featureFlags: res.featureFlags,
         xrFeatureStates: res.xrFeatureStates,
         nativeAlpha,
+        template,
+        title: cliOpts.title,
+        localAssets: cliOpts.localAssets === true,
       };
       const outDir = projectTarget.outDir;
       const projectFiles = await buildStarterProjectFiles({

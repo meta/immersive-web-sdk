@@ -137,7 +137,19 @@ export type ScaffoldConfiguration = {
   xrFeatureStates: Record<string, TriState>;
   /** Alpha: add the native Quest build (`npm run build:metavr`, @iwer/native). VR or AR, not browser. */
   nativeAlpha?: boolean;
+  /** `starter` (default): the demo stations; `studio`: a neutral environment and no app content (template/studio). */
+  template?: StarterTemplate;
+  /** studio only: a small title panel showing this text, with an Enter XR button (the app's to keep or delete). */
+  title?: string;
+  /** Serve the starter's stock model from public/ instead of the CDN (offline, or a network without the CDN). */
+  localAssets?: boolean;
 };
+
+export type StarterTemplate = 'starter' | 'studio';
+export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
+  'starter',
+  'studio',
+];
 
 export function deriveXRFeatureStates(
   target: ExperienceTarget,
