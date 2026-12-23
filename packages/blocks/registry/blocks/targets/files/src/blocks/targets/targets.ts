@@ -274,7 +274,9 @@ export class TargetSystem extends createSystem({
     });
     const track = (entity: Entity) => {
       targets.add(entity);
-      measure(entity);
+      if (!localCenter.has(entity)) measure(entity);
+      // Moving since before a reload: keep the origin its motion is based on.
+      if ((entity.getValue(Target, 'age') ?? 0) > 0) return;
       const p = entity.object3D?.position;
       if (p) {
         entity.setValue(Target, 'originX', p.x);
@@ -284,6 +286,7 @@ export class TargetSystem extends createSystem({
     };
     // Scene-authored targets can exist before this system registers.
     for (const entity of this.queries.targets.entities) track(entity);
+    for (const { object } of projectiles) this.scene.add(object);
     this.cleanupFuncs.push(
       // game.elapsed restarts each round, so the pacing clocks must too.
       on('reset', () => {
@@ -297,6 +300,11 @@ export class TargetSystem extends createSystem({
         localCenter.delete(entity);
         localHalfSpan.delete(entity);
       }),
+      () => {
+        targets.clear();
+        // Shots in flight carry on after a reload.
+        for (const { object } of projectiles) object.removeFromParent();
+      },
     );
   }
 

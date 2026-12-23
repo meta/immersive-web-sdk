@@ -14,6 +14,7 @@ import {
   createSystem,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   Quaternion,
   Raycaster,
   Types,
@@ -83,11 +84,28 @@ const options: BlasterOptions = {
 
 export function configureBlaster(next: Partial<BlasterOptions>): void {
   Object.assign(options, next);
+  system?.showModels();
 }
+
+/** The running BlasterSystem. */
+let system: BlasterSystem | null = null;
 
 interface Beam {
   mesh: Mesh;
   life: number;
+}
+
+/** Beams on screen. Kept outside the system, so they go on after a reload. */
+const beams: Beam[] = [];
+
+/** Take an object out of the scene and free its geometry and materials. */
+function remove(object: Object3D): void {
+  object.removeFromParent();
+  object.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    child.geometry.dispose();
+    child.material.dispose();
+  });
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -102,7 +120,6 @@ export class BlasterSystem extends createSystem(
   {},
   { enabled: { type: Types.Boolean, default: true } },
 ) {
-  private beams: Beam[] = [];
   private cooldown: Record<'left' | 'right', number> = { left: 0, right: 0 };
   private origin = new Vector3();
   private direction = new Vector3();
@@ -111,8 +128,10 @@ export class BlasterSystem extends createSystem(
   private pointer = new Vector2();
   private pendingClick: Vector2 | null = null;
   private sights: Partial<Record<'left' | 'right', Mesh>> = {};
+  private models: Group[] = [];
 
   init(): void {
+    for (const { mesh } of beams) this.scene.add(mesh);
     exposeDebug('blaster', {
       /** Fire from the camera at the nearest live target; returns true on a hit. */
       shootNearest: () => {
@@ -146,8 +165,9 @@ export class BlasterSystem extends createSystem(
       sight.raycast = () => {};
       this.player.raySpaces[hand].add(sight);
       this.sights[hand] = sight;
-      if (options.showModel) this.player.raySpaces[hand].add(blasterModel(options.color, options.modelColor));
     }
+    this.showModels();
+    system = this;
     const canvas = this.renderer.domElement;
     const onDown = (event: PointerEvent) => {
       if (this.world.renderer.xr.isPresenting || event.button !== 0) return;
@@ -158,7 +178,24 @@ export class BlasterSystem extends createSystem(
       );
     };
     canvas.addEventListener('pointerdown', onDown);
-    this.cleanupFuncs.push(() => canvas.removeEventListener('pointerdown', onDown));
+    this.cleanupFuncs.push(
+      () => canvas.removeEventListener('pointerdown', onDown),
+      () => {
+        if (system === this) system = null;
+        for (const object of [...Object.values(this.sights), ...this.models, ...beams.map(({ mesh }) => mesh)]) remove(object);
+      },
+    );
+  }
+
+  /** Put a blaster in each hand, in the configured colors. */
+  showModels(): void {
+    this.models.splice(0).forEach(remove);
+    if (!options.showModel) return;
+    for (const hand of ['left', 'right'] as const) {
+      const model = blasterModel(options.color, options.modelColor);
+      this.player.raySpaces[hand].add(model);
+      this.models.push(model);
+    }
   }
 
   /** Fire one shot from a world-space ray. Exposed for tests and custom input. */
@@ -198,19 +235,17 @@ export class BlasterSystem extends createSystem(
     mesh.quaternion.setFromUnitVectors(UP, this.direction.copy(to).sub(from).normalize());
     mesh.raycast = () => {};
     this.scene.add(mesh);
-    this.beams.push({ mesh, life: BEAM_TIME });
+    beams.push({ mesh, life: BEAM_TIME });
   }
 
   update(delta: number): void {
-    for (let i = this.beams.length - 1; i >= 0; i--) {
-      const beam = this.beams[i];
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const beam = beams[i];
       beam.life -= delta;
       (beam.mesh.material as MeshBasicMaterial).opacity = Math.max(0, beam.life / BEAM_TIME);
       if (beam.life <= 0) {
-        this.scene.remove(beam.mesh);
-        beam.mesh.geometry.dispose();
-        (beam.mesh.material as MeshBasicMaterial).dispose();
-        this.beams.splice(i, 1);
+        remove(beam.mesh);
+        beams.splice(i, 1);
       }
     }
     this.cooldown.left -= delta;

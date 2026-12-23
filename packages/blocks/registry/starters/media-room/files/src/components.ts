@@ -7,6 +7,6 @@
 
 import { defineComponents } from '@iwsdk/core';
 import { blockComponents } from './blocks/index.js';
-import { Speaker } from './media/components.js';
+import { RoomLight, Speaker, SpeakerPlayback, UiSound } from './media/components.js';
 
-export default defineComponents([...blockComponents, Speaker]);
+export default defineComponents([...blockComponents, Speaker, SpeakerPlayback, UiSound, RoomLight]);

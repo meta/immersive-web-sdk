@@ -27,6 +27,8 @@ import {
   XRQuadLayer,
 } from '@iwsdk/core';
 import { exposeDebug } from '../blocks/kit/debug.js';
+import { disposeTree } from './canvas-plane.js';
+import { RoomLight, UiSound } from './components.js';
 import { createPlaylist, PLAYLIST_ASPECT } from './playlist-layer.js';
 import { createFilm } from './screen-layer.js';
 import { SpeakerSystem } from './speakers.js';
@@ -48,51 +50,68 @@ export const PLAYLIST = { radius: 1.5, centralAngle: 0.95 };
 
 const LIGHT_COMPONENTS = [HemisphereLightComponent, DirectionalLightComponent, PointLightComponent, SpotLightComponent];
 
-export class MediaRoomSystem extends createSystem({}) {
+export class MediaRoomSystem extends createSystem({ uiSounds: { required: [UiSound] } }) {
   private uiSound?: Entity;
-  private lights: Array<{ entity: Entity; component: (typeof LIGHT_COMPONENTS)[number]; base: number }> = [];
+  private lights: Array<{ entity: Entity; component: (typeof LIGHT_COMPONENTS)[number] }> = [];
   private status?: UIKit.Text;
 
   init(): void {
     const config = requireConfig();
 
     // Non-positional UI sound: plays from the listener wherever you stand.
-    this.uiSound = this.world.createEntity();
-    this.uiSound.addComponent(AudioSource, {
-      src: soundUrl('click'),
-      positional: false,
-      volume: 0.6,
-      playbackMode: 'overlap',
-      maxInstances: 4,
-    });
+    this.uiSound = this.queries.uiSounds.entities.values().next().value;
+    if (!this.uiSound) {
+      this.uiSound = this.world.createEntity();
+      this.uiSound.addComponent(UiSound);
+      this.uiSound.addComponent(AudioSource, {
+        src: soundUrl('click'),
+        positional: false,
+        volume: 0.6,
+        playbackMode: 'overlap',
+        maxInstances: 4,
+      });
+    }
 
-    // Screen: a quad layer showing the film.
+    // Screen: a quad layer showing the film. The layers outlive a reload; their content is built again.
     const film = createFilm();
     const screen = this.world.getSceneEntity(NODES.screen);
-    screen?.addComponent(XRQuadLayer, {
-      width: SCREEN.width,
-      height: SCREEN.height,
-      pixelWidth: 1600,
-      pixelHeight: 900,
-      renderCallback: () => film.render(this.world.renderer),
-    });
+    if (!screen?.hasComponent(XRQuadLayer)) {
+      screen?.addComponent(XRQuadLayer, {
+        width: SCREEN.width,
+        height: SCREEN.height,
+        pixelWidth: 1600,
+        pixelHeight: 900,
+      });
+    }
+    screen?.setValue(XRQuadLayer, 'renderCallback', () => film.render(this.world.renderer));
 
     // Playlist: a cylinder layer curved around the viewing seat.
     const playlist = createPlaylist();
     const curved = this.world.getSceneEntity(NODES.playlist);
-    curved?.addComponent(XRCylinderLayer, {
-      radius: PLAYLIST.radius,
-      centralAngle: PLAYLIST.centralAngle,
-      aspectRatio: PLAYLIST_ASPECT,
-      pixelWidth: 1440,
-      pixelHeight: 600,
-      renderCallback: () => playlist.render(this.world.renderer),
+    if (!curved?.hasComponent(XRCylinderLayer)) {
+      curved?.addComponent(XRCylinderLayer, {
+        radius: PLAYLIST.radius,
+        centralAngle: PLAYLIST.centralAngle,
+        aspectRatio: PLAYLIST_ASPECT,
+        pixelWidth: 1440,
+        pixelHeight: 600,
+      });
+    }
+    curved?.setValue(XRCylinderLayer, 'renderCallback', () => playlist.render(this.world.renderer));
+    this.cleanupFuncs.push(() => {
+      screen?.setValue(XRQuadLayer, 'renderCallback', null);
+      curved?.setValue(XRCylinderLayer, 'renderCallback', null);
+      disposeTree(film.scene);
+      disposeTree(playlist.scene);
     });
 
     for (const id of NODES.lights) {
       const entity = this.world.getSceneEntity(id);
       const component = entity && LIGHT_COMPONENTS.find((c) => entity.hasComponent(c));
-      if (entity && component) this.lights.push({ entity, component, base: Number(entity.getValue(component, 'intensity')) });
+      if (!entity || !component) continue;
+      // Only once: after a reload the lights can be dimmed.
+      if (!entity.hasComponent(RoomLight)) entity.addComponent(RoomLight, { base: Number(entity.getValue(component, 'intensity')) });
+      this.lights.push({ entity, component });
     }
 
     this.wireWelcome();
@@ -124,14 +143,22 @@ export class MediaRoomSystem extends createSystem({}) {
     if (this.uiSound) AudioUtils.play(this.uiSound);
   }
 
+  /** Run `fn`, with a click sound, when a panel button is pressed. */
+  private onPress(panel: UIKitMLAsset, id: string, fn: () => void): void {
+    const button = panel.getElementById(id);
+    const press = () => (this.click(), fn());
+    button?.addEventListener('click', press);
+    this.cleanupFuncs.push(() => button?.removeEventListener('click', press));
+  }
+
   private wireWelcome(): void {
     const panel = this.world.getSceneObject<UIKitMLAsset>(NODES.welcome);
     if (!panel) return;
     panel.getElementById<UIKit.Text>('welcome-title')?.setProperties({ text: requireConfig().title });
     const enter = panel.getElementById('xr-button');
     const exit = panel.getElementById('exit-button');
-    enter?.addEventListener('click', () => (this.click(), this.world.launchXR()));
-    exit?.addEventListener('click', () => (this.click(), this.world.exitXR()));
+    this.onPress(panel, 'xr-button', () => this.world.launchXR());
+    this.onPress(panel, 'exit-button', () => this.world.exitXR());
     this.cleanupFuncs.push(
       this.world.visibilityState.subscribe((state) => {
         const is2D = state === VisibilityState.NonImmersive;
@@ -145,10 +172,9 @@ export class MediaRoomSystem extends createSystem({}) {
     const panel = this.world.getSceneObject<UIKitMLAsset>(NODES.remote);
     if (!panel) return;
     this.status = panel.getElementById<UIKit.Text>('remote-status') ?? undefined;
-    const on = (id: string, fn: () => void) => panel.getElementById(id)?.addEventListener('click', () => (this.click(), fn()));
-    on('film-toggle', () => this.toggleFilm());
-    on('lights-toggle', () => this.toggleLights());
-    on('stop-all', () => this.stopAll());
+    this.onPress(panel, 'film-toggle', () => this.toggleFilm());
+    this.onPress(panel, 'lights-toggle', () => this.toggleLights());
+    this.onPress(panel, 'stop-all', () => this.stopAll());
     this.refreshRemote();
   }
 
@@ -168,7 +194,7 @@ export class MediaRoomSystem extends createSystem({}) {
   toggleLights(): boolean {
     media.lightsDimmed = !media.lightsDimmed;
     const level = media.lightsDimmed ? requireConfig().dimLevel : 1;
-    for (const light of this.lights) light.entity.setValue(light.component, 'intensity', light.base * level);
+    for (const { entity, component } of this.lights) entity.setValue(component, 'intensity', entity.getValue(RoomLight, 'base')! * level);
     this.refreshRemote(media.lightsDimmed ? 'Lights dimmed for the screening.' : 'Lights up.');
     return media.lightsDimmed;
   }

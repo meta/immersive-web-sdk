@@ -504,13 +504,14 @@ function updateKicks(world: { player: { gripSpaces: Record<'left' | 'right', Obj
 
 const velocity = new Vector3();
 
+/** Which toy comes next when dispense() gets no name; outlives a reloaded system, as the toys do. */
+let spawnIndex = 0;
+
 export class ToyBoxSystem extends createSystem({
   resettable: { required: [Resettable] },
   toys: { required: [Toy] },
   bodies: { required: [Resettable, PhysicsBody], excluded: [Grabbed] },
 }) {
-  private spawnIndex = 0;
-
   init(): void {
     systemRef = this;
     // Scene entities can exist before this system registers.
@@ -532,7 +533,7 @@ export class ToyBoxSystem extends createSystem({
     if (this.queries.toys.entities.size >= maxToys) return null;
     const names = [...toys.keys()];
     if (names.length === 0) return null;
-    const kind = name ?? names[this.spawnIndex++ % names.length];
+    const kind = name ?? names[spawnIndex++ % names.length];
     const definition = toys.get(kind);
     if (!definition) return null;
     const object = definition.create();

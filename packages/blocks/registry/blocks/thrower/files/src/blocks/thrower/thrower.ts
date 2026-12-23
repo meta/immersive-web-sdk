@@ -209,8 +209,12 @@ export class ThrowerSystem extends createSystem({
       }),
       on('reset', () => this.restockAll()),
     );
-    // Racks come from the scene, which may load after systems init.
-    queueMicrotask(() => this.restockAll());
+    // Racks come from the scene, which may load after systems init. After a reload the balls are still where the
+    // player left them, in flight or in a hand: only find the rack slots again.
+    queueMicrotask(() => {
+      if (this.queries.projectiles.entities.size === 0) this.restockAll();
+      else this.slots = this.rackSlots();
+    });
   }
 
   private rackSlots(): Vector3[] {

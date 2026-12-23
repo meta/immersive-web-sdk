@@ -40,6 +40,15 @@ export const Spawned = createComponent(
   'Created by the spawner; removed on reset.',
 );
 
+/** Counts down to the next wave spawn. Lives on the `game-state` entity. */
+export const SpawnTimer = createComponent(
+  'SpawnTimer',
+  {
+    remaining: { type: Types.Float32, default: 0 },
+  },
+  'Seconds until the next wave spawn.',
+);
+
 export interface SpawnPoint {
   position: Vector3;
   /** Optional facing; defaults to facing the player. */
@@ -216,8 +225,18 @@ export function despawn(entity: Entity): void {
 export class SpawnerSystem extends createSystem({
   spawned: { required: [Spawned] },
 }) {
-  private timer = 0;
   private headPosition = new Vector3();
+
+  private get timer(): number {
+    const entity = game.entity;
+    return entity?.hasComponent(SpawnTimer) ? (entity.getValue(SpawnTimer, 'remaining') ?? 0) : 0;
+  }
+
+  private set timer(remaining: number) {
+    const entity = game.entity;
+    if (entity?.hasComponent(SpawnTimer)) entity.setValue(SpawnTimer, 'remaining', remaining);
+    else entity?.addComponent(SpawnTimer, { remaining });
+  }
 
   init(): void {
     worldRef = this.world;

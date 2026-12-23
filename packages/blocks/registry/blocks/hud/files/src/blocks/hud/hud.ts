@@ -112,6 +112,15 @@ function show(object: Object3D | undefined, visible: boolean): void {
   object.scale.setScalar(visible ? original : 0.0001);
 }
 
+/**
+ * Where the level puts a panel. Remembered on the panel, because following moves it and a reloaded HudSystem must not
+ * take that spot for the authored one.
+ */
+function authoredPosition(object: Object3D | undefined): Vector3 | undefined {
+  if (!object) return undefined;
+  return (object.userData.hudPosition ??= new Vector3().copy(object.position)) as Vector3;
+}
+
 /** Menu wording for GameState.endReason: built-in reasons, or a custom game.end('All cups sunk!'). */
 function endLabel(reason: string): string {
   if (reason === 'time') return "Time's up";
@@ -222,12 +231,12 @@ export class HudSystem extends createSystem({}) {
     if (!this.wired) this.wire();
     if (this.following()) {
       if (!this.offsets) {
-        const hudNode = this.world.getSceneEntity(HUD_NODE)?.object3D;
-        const menuNode = this.world.getSceneEntity(MENU_NODE)?.object3D;
+        const hud = authoredPosition(this.world.getSceneEntity(HUD_NODE)?.object3D);
+        const menu = authoredPosition(this.world.getSceneEntity(MENU_NODE)?.object3D);
         // Offsets relative to a 1.6 m head at the origin, the authoring pose.
         this.offsets = {
-          hud: new Vector3(0, (hudNode?.position.y ?? 2.75) - 1.6, hudNode?.position.z ?? -3.2),
-          menu: new Vector3(0, (menuNode?.position.y ?? 1.0) - 1.6, menuNode?.position.z ?? -1.25),
+          hud: new Vector3(0, (hud?.y ?? 2.75) - 1.6, hud?.z ?? -3.2),
+          menu: new Vector3(0, (menu?.y ?? 1.0) - 1.6, menu?.z ?? -1.25),
         };
       }
       this.place(HUD_NODE, this.offsets.hud, 1 - Math.exp(-delta * 3));

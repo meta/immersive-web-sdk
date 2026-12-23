@@ -8,6 +8,7 @@
 import {
   AudioUtils,
   createSystem,
+  Entity,
   InputComponent,
   LocomotionSystem,
   Quaternion,
@@ -15,6 +16,7 @@ import {
   Vector3,
 } from '@iwsdk/core';
 import { headPosition } from './blocks/kit/pose.js';
+import { SettingsPanel } from './store-components.js';
 
 type SettingKey = 'comfortAssist' | 'slidingSpeed' | 'rayGravity' | 'turningMethod' | 'turningAngle' | 'turningSpeed';
 
@@ -63,7 +65,6 @@ const TOGGLE_DEBOUNCE_MS = 400;
  */
 export class SettingsSystem extends createSystem({}) {
   private panel?: UIKitMLAsset;
-  private open = false;
   private lastToggle = -Infinity;
   private head = new Vector3();
   private forward = new Vector3();
@@ -73,14 +74,22 @@ export class SettingsSystem extends createSystem({}) {
     this.panel = this.world.getSceneObject<UIKitMLAsset>('locomotion-settings');
     if (!this.panel) return;
     this.panel.scale.setScalar(PANEL_WIDTH / 5.4);
-    this.hide();
+    if (!this.panelEntity()?.hasComponent(SettingsPanel)) {
+      this.panelEntity()?.addComponent(SettingsPanel);
+      this.hide();
+    }
+    const listen = (id: string, fn: () => void) => {
+      const button = this.panel?.getElementById(id);
+      button?.addEventListener('click', fn);
+      this.cleanupFuncs.push(() => button?.removeEventListener('click', fn));
+    };
     const locomotion = this.world.getSystem(LocomotionSystem);
     for (const [id, [key, value]] of Object.entries(OPTIONS)) {
-      this.panel.getElementById(id)?.addEventListener('click', () => this.choose(id));
+      listen(id, () => this.choose(id));
       // Show the values the locomotion system starts with.
       if (locomotion && Number(locomotion.config[key].value) === value) this.highlight(id);
     }
-    this.panel.getElementById('settings-close')?.addEventListener('click', () => {
+    listen('settings-close', () => {
       this.click();
       this.toggle(false);
     });
@@ -113,7 +122,11 @@ export class SettingsSystem extends createSystem({}) {
   }
 
   get isOpen(): boolean {
-    return this.open;
+    return this.panelEntity()?.getValue(SettingsPanel, 'open') ?? false;
+  }
+
+  private panelEntity(): Entity | undefined {
+    return this.world.getSceneEntity('locomotion-settings');
   }
 
   private highlight(id: string): void {
@@ -132,12 +145,12 @@ export class SettingsSystem extends createSystem({}) {
   }
 
   /** Open (in front of the head) or close the panel; no argument flips it. */
-  toggle(open = !this.open): void {
+  toggle(open = !this.isOpen): void {
     if (!this.panel) return;
     const now = performance.now();
     if (now - this.lastToggle < TOGGLE_DEBOUNCE_MS) return;
     this.lastToggle = now;
-    this.open = open;
+    this.panelEntity()?.setValue(SettingsPanel, 'open', open);
     if (!open) return this.hide();
     headPosition(this.player.head, this.head);
     this.forward.set(0, 0, -1).applyQuaternion(this.player.head.getWorldQuaternion(this.quat));

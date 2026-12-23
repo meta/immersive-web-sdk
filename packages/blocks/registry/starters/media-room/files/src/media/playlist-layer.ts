@@ -52,7 +52,7 @@ function roundedShape(w: number, h: number, r: number): Shape {
   return s;
 }
 
-export function createPlaylist(): Playlist {
+export function createPlaylist(): Playlist & { scene: Scene } {
   const config = requireConfig();
   const W = PLAYLIST_ASPECT;
   const H = 1;
@@ -107,6 +107,7 @@ export function createPlaylist(): Playlist {
   let clock = 0;
 
   return {
+    scene,
     render(renderer) {
       const now = performance.now();
       const dt = Math.min(0.1, (now - last) / 1000);

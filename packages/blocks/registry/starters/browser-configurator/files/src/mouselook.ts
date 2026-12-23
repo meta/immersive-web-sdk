@@ -26,7 +26,8 @@
  * ends, then the desktop view resumes.
  */
 
-import { Box3, createSystem, LocomotionSystem, Object3D, Pressed, Sphere, Vector3 } from '@iwsdk/core';
+import { Box3, createSystem, Entity, LocomotionSystem, Object3D, Pressed, Sphere, Vector3 } from '@iwsdk/core';
+import { CameraSettings, CameraView } from './components.js';
 
 export type CameraMode = 'orbit' | 'walk';
 
@@ -81,11 +82,28 @@ const DEFAULTS: Required<OrbitSettings> = {
   autoRotateAfterSec: 6,
 };
 
+/** Fields kept in components, so a reloaded system goes on with the same view. */
+const SETTING_KEYS = [
+  'distance',
+  'minDistance',
+  'maxDistance',
+  'yawDeg',
+  'pitchDeg',
+  'minPitchDeg',
+  'maxPitchDeg',
+  'autoRotateDegPerSec',
+  'autoRotateAfterSec',
+] as const;
+const VIEW_KEYS = ['yawGoal', 'pitchGoal', 'distanceGoal', 'yaw', 'pitch', 'distance', 'walkPitch', 'idleSeconds'] as const;
+
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export class DesktopCameraSystem extends createSystem({
   pressed: { required: [Pressed] },
+  cameras: { required: [CameraSettings, CameraView] },
 }) {
+  /** Holds CameraSettings and CameraView. */
+  private store!: Entity;
   private mode: CameraMode = 'orbit';
   private settings: Required<OrbitSettings> = { ...DEFAULTS, target: [...DEFAULTS.target] };
   private readonly target = new Vector3();
@@ -115,18 +133,31 @@ export class DesktopCameraSystem extends createSystem({
   private rightLook = false;
   private locked = false;
   private walkPitch = WALK_START_PITCH;
+  /** Walking key bindings taken away by orbit mode. */
+  private removedBindings: ReturnType<typeof this.input.actions.getBindings> = [];
 
   private readonly tmpWorld = new Vector3();
   private readonly tmpBox = new Box3();
   private readonly tmpSphere = new Sphere();
 
   init(): void {
-    this.setWalkControls(false);
-    this.applySettings();
-    this.snap();
+    const store = this.queries.cameras.entities.values().next().value;
+    if (store) {
+      // Reloaded: the view stays where the player turned it.
+      this.store = store;
+      this.load();
+      this.setWalkControls(this.mode === 'walk');
+    } else {
+      this.store = this.world.createEntity();
+      this.store.addComponent(CameraSettings).addComponent(CameraView);
+      this.setWalkControls(false);
+      this.applySettings();
+      this.snap();
+    }
 
     const canvas = this.renderer.domElement as HTMLCanvasElement;
     // Touch drags must reach us instead of scrolling or zooming the page.
+    const touchAction = canvas.style.touchAction;
     canvas.style.touchAction = 'none';
     const presenting = () => this.renderer.xr.isPresenting;
 
@@ -266,6 +297,8 @@ export class DesktopCameraSystem extends createSystem({
     this.renderer.xr.addEventListener('sessionend', onSessionEnd);
 
     this.cleanupFuncs.push(() => {
+      canvas.style.touchAction = touchAction;
+      this.input.actions.addBindings(this.removedBindings);
       for (const root of roots) root.removeEventListener('pointerdown', onTargetPointerDown);
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
@@ -281,6 +314,24 @@ export class DesktopCameraSystem extends createSystem({
       this.renderer.xr.removeEventListener('sessionend', onSessionEnd);
       if (document.pointerLockElement === canvas) document.exitPointerLock();
     });
+  }
+
+  private load(): void {
+    this.mode = this.store.getValue(CameraSettings, 'mode') as CameraMode;
+    for (const key of SETTING_KEYS) this.settings[key] = this.store.getValue(CameraSettings, key)!;
+    this.settings.target = [...this.store.getVectorView(CameraSettings, 'target')] as [number, number, number];
+    this.target.fromArray(this.settings.target);
+    for (const key of VIEW_KEYS) this[key] = this.store.getValue(CameraView, key)!;
+  }
+
+  private saveSettings(): void {
+    this.store.setValue(CameraSettings, 'mode', this.mode);
+    for (const key of SETTING_KEYS) this.store.setValue(CameraSettings, key, this.settings[key]);
+    this.store.getVectorView(CameraSettings, 'target').set(this.settings.target);
+  }
+
+  private saveView(): void {
+    for (const key of VIEW_KEYS) this.store.setValue(CameraView, key, this[key]);
   }
 
   get cameraMode(): CameraMode {
@@ -337,6 +388,7 @@ export class DesktopCameraSystem extends createSystem({
     this.applySettings();
     // Take the short way round.
     this.yaw -= Math.round((this.yaw - this.yawGoal) / (Math.PI * 2)) * Math.PI * 2;
+    this.saveView();
   }
 
   /** Turn the orbit by a drag in pixels (also a test hook). */
@@ -350,6 +402,7 @@ export class DesktopCameraSystem extends createSystem({
       this.settings.minPitchDeg * DEG,
       this.settings.maxPitchDeg * DEG,
     );
+    this.saveView();
   }
 
   /** Multiply the orbit distance (factor < 1 zooms in; also a test hook). */
@@ -357,6 +410,7 @@ export class DesktopCameraSystem extends createSystem({
     if (!Number.isFinite(factor) || factor <= 0) return;
     this.idleSeconds = 0;
     this.distanceGoal = clamp(this.distanceGoal * factor, this.settings.minDistance, this.settings.maxDistance);
+    this.saveView();
   }
 
   /** Walk mode: turn by a mouse movement in pixels (also a test hook). */
@@ -393,6 +447,7 @@ export class DesktopCameraSystem extends createSystem({
     this.yaw += (this.yawGoal - this.yaw) * k;
     this.pitch += (this.pitchGoal - this.pitch) * k;
     this.distance += (this.distanceGoal - this.distance) * k;
+    this.saveView();
     this.applyOrbit();
   }
 
@@ -410,7 +465,8 @@ export class DesktopCameraSystem extends createSystem({
     const s = this.settings;
     s.minDistance = Math.max(0.05, Math.min(s.minDistance, s.maxDistance));
     s.distance = clamp(s.distance, s.minDistance, s.maxDistance);
-    this.target.fromArray(s.target);
+    this.saveSettings();
+    this.target.fromArray(this.store.getVectorView(CameraSettings, 'target'));
     this.yawGoal = s.yawDeg * DEG;
     this.pitchGoal = clamp(s.pitchDeg * DEG, s.minPitchDeg * DEG, s.maxPitchDeg * DEG);
     this.distanceGoal = s.distance;
@@ -421,6 +477,7 @@ export class DesktopCameraSystem extends createSystem({
     this.yaw = this.yawGoal;
     this.pitch = this.pitchGoal;
     this.distance = this.distanceGoal;
+    this.saveView();
     if (this.mode === 'orbit') this.applyOrbit();
     else this.applyWalk();
   }
@@ -445,10 +502,13 @@ export class DesktopCameraSystem extends createSystem({
     const actions = this.world.input.actions;
     if (on) {
       actions.enableDefaultBindings('browser-first-person');
+      this.removedBindings = [];
       return;
     }
     for (const binding of actions.getBindings()) {
-      if (binding.source === 'keyboard' || binding.source === 'browserGamepad') actions.removeBinding(binding);
+      if (binding.source !== 'keyboard' && binding.source !== 'browserGamepad') continue;
+      actions.removeBinding(binding);
+      this.removedBindings.push(binding);
     }
   }
 
@@ -470,6 +530,7 @@ export class DesktopCameraSystem extends createSystem({
   }
 
   private applyWalk(): void {
+    this.saveView();
     if (this.renderer.xr.isPresenting) return;
     this.camera.position.set(0, EYE_HEIGHT, 0);
     this.camera.rotation.set(this.walkPitch, 0, 0);

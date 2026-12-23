@@ -1372,32 +1372,55 @@ interface TextSlot {
 const MAX_TEXT = 16;
 const MAX_RIPPLES = 16;
 
+/** Effects on screen and their clock. Kept outside the system, like the streams, so they go on after a reload. */
+const live = {
+  add: null as ParticlePool | null,
+  normal: null as ParticlePool | null,
+  ripples: [] as RippleSlot[],
+  texts: [] as TextSlot[],
+  trails: [] as Trail[],
+  freeTrails: [] as Trail[],
+  clock: 0,
+};
+
 /** Drives every fx call. Register once: `world.registerSystem(FxSystem)`. */
 export class FxSystem extends createSystem({}) {
   add!: ParticlePool;
   normal!: ParticlePool;
-  private ripples: RippleSlot[] = [];
-  private texts: TextSlot[] = [];
-  private trails: Trail[] = [];
-  private freeTrails: Trail[] = [];
-  private ringGeometry!: RingGeometry;
-  private clock = 0;
+  private readonly ripples = live.ripples;
+  private readonly texts = live.texts;
+  private readonly trails = live.trails;
+  private readonly freeTrails = live.freeTrails;
+  private ringGeometry!: BufferGeometry;
   /** @internal Effect clock (seconds, scaled by timeScale). */
   get time(): number {
-    return this.clock;
+    return live.clock;
   }
   private cameraPos = new Vector3();
 
   init(): void {
-    this.add = new ParticlePool(3000, AdditiveBlending);
-    this.normal = new ParticlePool(2500, NormalBlending);
-    this.scene.add(this.add.mesh, this.normal.mesh);
-    this.ringGeometry = new RingGeometry(0.82, 1, 48);
+    this.add = live.add ??= new ParticlePool(3000, AdditiveBlending);
+    this.normal = live.normal ??= new ParticlePool(2500, NormalBlending);
+    this.ringGeometry = this.ripples[0]?.mesh.geometry ?? new RingGeometry(0.82, 1, 48);
+    this.scene.add(...this.objects());
     system = this;
     this.cleanupFuncs.push(() => {
       if (system === this) system = null;
-      this.scene.remove(this.add.mesh, this.normal.mesh);
+      // Three.js uploads them again if a reloaded system goes on with them.
+      for (const object of this.objects()) {
+        object.removeFromParent();
+        if (object instanceof Sprite) object.material.map?.dispose();
+        else object.geometry.dispose();
+        (object.material as Material).dispose();
+      }
+      this.ringGeometry.dispose();
     });
+  }
+
+  /** Everything this system keeps in the scene. */
+  private objects(): Array<Mesh | Sprite> {
+    const meshes = [this.add, this.normal, ...this.ripples, ...this.trails, ...this.freeTrails].map((owner) => owner.mesh);
+    return [...meshes, ...this.texts.map((slot) => slot.sprite)];
   }
 
   /** @internal */
@@ -1489,7 +1512,7 @@ export class FxSystem extends createSystem({}) {
 
   update(delta: number): void {
     const dt = Math.min(delta, 0.1) * options.timeScale;
-    this.clock += dt;
+    live.clock += dt;
     for (const tick of tickers) {
       try {
         tick(dt, this);
@@ -1555,7 +1578,7 @@ export class FxSystem extends createSystem({}) {
       this.camera.getWorldPosition(this.cameraPos);
       for (let i = this.trails.length - 1; i >= 0; i--) {
         const t = this.trails[i];
-        if (!t.update(this.clock, this.cameraPos)) {
+        if (!t.update(live.clock, this.cameraPos)) {
           t.mesh.visible = false;
           t.obj = null;
           this.trails.splice(i, 1);

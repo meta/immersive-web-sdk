@@ -19,3 +19,16 @@ export const Speaker = createComponent(
   },
   'Pressable speaker that plays its AudioSource and shows its playback mode',
 );
+
+/** Playback state of a speaker (a Playback object); added by SpeakerSystem. */
+export const SpeakerPlayback = createComponent('SpeakerPlayback', {
+  state: { type: Types.Object, default: null },
+});
+
+/** Marks the entity that plays the remote's click; added by MediaRoomSystem. */
+export const UiSound = createComponent('UiSound', {});
+
+/** Light level while the lights are up; added by MediaRoomSystem. */
+export const RoomLight = createComponent('RoomLight', {
+  base: { type: Types.Float32, default: 1 },
+});

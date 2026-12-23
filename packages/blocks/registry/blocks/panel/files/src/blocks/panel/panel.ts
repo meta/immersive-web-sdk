@@ -109,15 +109,15 @@ export interface PanelSpec {
 export interface PanelHandle {
   entity: Entity;
   object: UIKitMLAsset;
-  /** Run `fn` when the button with this id is pressed (ray, pinch or poke). */
-  on(id: string, fn: () => void): void;
+  /** Run `fn` when the button with this id is pressed (ray, pinch or poke). Returns an unsubscribe function. */
+  on(id: string, fn: () => void): () => void;
   /** Change the text of a text/stat row or the label of a button. */
   set(id: string, text: string): void;
   setBar(id: string, fraction: number, color?: string): void;
   setChart(id: string, values: number[]): void;
   setList(id: string, lines: string[]): void;
-  /** Called with the new value whenever the user changes a slider row. */
-  onChange(id: string, fn: (value: number) => void): void;
+  /** Called with the new value whenever the user changes a slider row. Returns an unsubscribe function. */
+  onChange(id: string, fn: (value: number) => void): () => void;
   setSlider(id: string, value: number): void;
   getSlider(id: string): number;
   /** Show one button of a group as selected (primary) and the others as secondary. */
@@ -748,6 +748,10 @@ export async function createPanel(world: World, spec: PanelSpec): Promise<PanelH
       const node = el(id);
       node?.addEventListener('pointerdown', fire);
       node?.addEventListener('click', fire);
+      return () => {
+        node?.removeEventListener('pointerdown', fire);
+        node?.removeEventListener('click', fire);
+      };
     },
     set(id, text) {
       // Only touch the element when the text changes: apps often set timers and readouts every frame, and each
@@ -779,7 +783,12 @@ export async function createPanel(world: World, spec: PanelSpec): Promise<PanelH
       }
     },
     onChange(id, fn) {
-      sliders.get(id)?.listeners.push(fn);
+      const listeners = sliders.get(id)?.listeners;
+      listeners?.push(fn);
+      return () => {
+        const i = listeners?.indexOf(fn) ?? -1;
+        if (i >= 0) listeners?.splice(i, 1);
+      };
     },
     setSlider(id, value) {
       changeSlider(id, value, false);

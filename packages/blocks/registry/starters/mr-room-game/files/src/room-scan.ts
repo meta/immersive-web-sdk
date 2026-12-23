@@ -28,6 +28,7 @@ import {
 } from '@iwsdk/core';
 import { game } from './blocks/game-state/game-state.js';
 import { on } from './blocks/kit/events.js';
+import { RoomScan } from './components.js';
 
 type MeshMaterial = Material | Material[];
 
@@ -75,13 +76,12 @@ export class RoomScanSystem extends createSystem({
     side: DoubleSide,
     depthWrite: false,
   });
-  /** The "Show room scan" toggle. */
-  private wanted = false;
-  /** wanted, and not in a round: reveal never distracts during play. */
+  /** shown, and not in a round: reveal never distracts during play. */
   private active = false;
   private hovered: Entity | null = null;
 
   init(): void {
+    this.active = this.shown && !game.playing;
     this.cleanupFuncs.push(
       this.queries.planes.subscribe('qualify', (entity) => this.track(entity, 'plane'), true),
       this.queries.planes.subscribe('disqualify', (entity) => this.untrack(entity)),
@@ -100,12 +100,14 @@ export class RoomScanSystem extends createSystem({
 
   /** Turn the room scan reveal on or off (it pauses itself during rounds). */
   setShown(value: boolean): void {
-    this.wanted = value;
+    const entity = game.entity;
+    if (entity?.hasComponent(RoomScan)) entity.setValue(RoomScan, 'shown', value);
+    else entity?.addComponent(RoomScan, { shown: value });
     this.sync();
   }
 
   get shown(): boolean {
-    return this.wanted;
+    return !!game.entity?.hasComponent(RoomScan) && game.entity.getValue(RoomScan, 'shown')!;
   }
 
   stats(): RoomScanStats {
@@ -119,7 +121,7 @@ export class RoomScanSystem extends createSystem({
       planes,
       objects,
       pointing: this.hovered && this.active ? this.label(this.hovered) : '',
-      shown: this.wanted,
+      shown: this.shown,
     };
   }
 
@@ -139,7 +141,7 @@ export class RoomScanSystem extends createSystem({
   }
 
   private sync(): void {
-    const next = this.wanted && !game.playing;
+    const next = this.shown && !game.playing;
     if (next === this.active) return;
     this.active = next;
     for (const [entity, state] of this.states) this.applyRay(entity, state);

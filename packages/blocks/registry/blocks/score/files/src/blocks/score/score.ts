@@ -138,10 +138,19 @@ interface Popup {
   age: number;
 }
 
-export class ScoreSystem extends createSystem({}) {
-  private popups: Popup[] = [];
+/** Popups on screen. Kept outside the system, so they go on after a reload. */
+const popups: Popup[] = [];
 
+/** Take a popup out of the scene and free it (three.js uploads it again if it comes back). */
+function removeSprite(sprite: Sprite): void {
+  sprite.removeFromParent();
+  sprite.material.map?.dispose();
+  sprite.material.dispose();
+}
+
+export class ScoreSystem extends createSystem({}) {
   init(): void {
+    for (const { sprite } of popups) this.scene.add(sprite);
     exposeDebug('score', getScore);
     const attach = () => {
       const entity = game.entity;
@@ -178,6 +187,7 @@ export class ScoreSystem extends createSystem({}) {
           }
         }
       }),
+      () => popups.forEach(({ sprite }) => removeSprite(sprite)),
     );
   }
 
@@ -194,19 +204,17 @@ export class ScoreSystem extends createSystem({}) {
       const sprite = createTextSprite(text, { color, height: Math.max(0.2, head.distanceTo(at) * 0.04), onTop: true });
       sprite.position.copy(at);
       this.scene.add(sprite);
-      this.popups.push({ sprite, age: 0 });
+      popups.push({ sprite, age: 0 });
     }
-    for (let i = this.popups.length - 1; i >= 0; i--) {
-      const popup = this.popups[i];
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const popup = popups[i];
       popup.age += delta;
       popup.sprite.position.y += delta * 0.45;
       const material = popup.sprite.material as SpriteMaterial;
       material.opacity = Math.max(0, 1 - popup.age / 0.9);
       if (popup.age > 0.9) {
-        this.scene.remove(popup.sprite);
-        material.map?.dispose();
-        material.dispose();
-        this.popups.splice(i, 1);
+        removeSprite(popup.sprite);
+        popups.splice(i, 1);
       }
     }
   }

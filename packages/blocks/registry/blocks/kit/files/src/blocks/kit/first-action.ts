@@ -41,6 +41,9 @@ export function isUIObject(object: Object3D | null | undefined): boolean {
   return false;
 }
 
+/** Pending callbacks per world (each fires once), kept outside the system so they outlive a reload. */
+const pending = new WeakMap<World, Array<() => void>>();
+
 /** Runs the first-action callbacks of one world. Registered by `onFirstAction` (priority -0.5, see there). */
 export class FirstActionSystem extends createSystem({ grabbed: { required: [Grabbed] } }) {
   /** Pending callbacks (each fires once). */
@@ -49,6 +52,8 @@ export class FirstActionSystem extends createSystem({ grabbed: { required: [Grab
   private seen = false;
 
   init(): void {
+    this.callbacks = pending.get(this.world) ?? this.callbacks;
+    pending.set(this.world, this.callbacks);
     // A grab or a throw is a real action too (a ball taken off the rack, a bowling ball let go). They are noted here
     // and handled in update(): never while the grab system is still iterating its handles.
     const note = () => {

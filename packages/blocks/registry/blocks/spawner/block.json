@@ -15,7 +15,8 @@
       ],
       "components": [
         "SpawnArea",
-        "Spawned"
+        "Spawned",
+        "SpawnTimer"
       ]
     }
   ],

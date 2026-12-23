@@ -34,20 +34,27 @@ export class ElevatorSystem extends createSystem({
   private states = new Map<Entity, LiftState>();
 
   init(): void {
-    this.queries.lifts.subscribe(
-      'qualify',
-      (entity) => {
-        const object = entity.object3D!;
-        entity.setValue(Elevator, '_baseY', object.position.y);
-        const lamps: MeshStandardMaterial[] = [];
-        object.traverse((child) => {
-          const material = (child as Mesh).material as MeshStandardMaterial | undefined;
-          if (material?.userData?.liftLamp && !lamps.includes(material)) lamps.push(material);
-        });
-        object.userData.liftLamps = lamps;
-      },
-      true);
-    this.queries.lifts.subscribe('disqualify', (entity) => this.states.delete(entity));
+    this.cleanupFuncs.push(
+      this.queries.lifts.subscribe(
+        'qualify',
+        (entity) => {
+          const object = entity.object3D!;
+          // Only once: after a reload the lift can be anywhere on its way.
+          if (!entity.getValue(Elevator, '_captured')) {
+            entity.setValue(Elevator, '_baseY', object.position.y);
+            entity.setValue(Elevator, '_captured', true);
+          }
+          const lamps: MeshStandardMaterial[] = [];
+          object.traverse((child) => {
+            const material = (child as Mesh).material as MeshStandardMaterial | undefined;
+            if (material?.userData?.liftLamp && !lamps.includes(material)) lamps.push(material);
+          });
+          object.userData.liftLamps = lamps;
+        },
+        true,
+      ),
+      this.queries.lifts.subscribe('disqualify', (entity) => this.states.delete(entity)),
+    );
   }
 
   /** Current state of the first lift (debug and tests). */
@@ -78,7 +85,8 @@ export class ElevatorSystem extends createSystem({
       const object = entity.object3D!;
       object.position.y = baseY + level * deltaY;
       let state = this.states.get(entity);
-      if (!state) this.states.set(entity, (state = { level, moving: false, y: object.position.y }));
+      // Not `moving` yet, so the lamp gets its color on the first frame.
+      if (!state) this.states.set(entity, (state = { level, moving: !moving, y: object.position.y }));
       if (state.moving !== moving) {
         for (const lamp of object.userData.liftLamps as MeshStandardMaterial[]) {
           lamp.emissive.copy(moving ? MOVING : DOCKED);

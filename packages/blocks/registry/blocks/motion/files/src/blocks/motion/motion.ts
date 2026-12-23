@@ -523,13 +523,14 @@ function updateRides(dt: number): void {
   }
 }
 
+/** Behaviour clock in seconds. The behaviours outlive a reloaded MotionSystem, so their clock does too. */
+let elapsed = 0;
+
 /**
  * The single system that advances every motion behaviour and tween.
  * Register once: `world.registerSystem(MotionSystem)`.
  */
 export class MotionSystem extends createSystem({}) {
-  private elapsed = 0;
-
   init(): void {
     motionWorld = this.world as unknown as typeof motionWorld;
   }
@@ -538,14 +539,14 @@ export class MotionSystem extends createSystem({}) {
     systemTicked = true;
     // Clamp so a tab switch or a long load does not teleport things.
     const dt = Math.min(Math.max(delta, 0), 0.1);
-    this.elapsed += dt;
+    elapsed += dt;
     // v96: movers see their own path (the keep-out push of the last frame is taken off first), then large movers are
     // pushed out of the space around the player's eyes; tweens (deliberate moves) and pulses come after.
     releaseKeepOut();
-    runList(movers, dt, this.elapsed);
+    runList(movers, dt, elapsed);
     applyKeepOut(dt);
-    runList(tweens, dt, this.elapsed);
-    runList(pulses, dt, this.elapsed);
+    runList(tweens, dt, elapsed);
+    runList(pulses, dt, elapsed);
     updateRides(dt);
   }
 }

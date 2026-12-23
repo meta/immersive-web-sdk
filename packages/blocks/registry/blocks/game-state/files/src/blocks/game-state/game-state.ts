@@ -135,11 +135,17 @@ export class GameStateSystem extends createSystem(
   private autoStarted = false;
 
   init(): void {
-    gameEntity = this.world.createTransformEntity(undefined, {
-      persistent: true,
-    });
-    gameEntity.object3D!.name = 'game-state';
-    gameEntity.addComponent(GameState);
+    // After a reload the entity is still there: carry on with its round.
+    gameEntity = this.queries.states.entities.values().next().value ?? null;
+    if (!gameEntity) {
+      gameEntity = this.world.createTransformEntity(undefined, {
+        persistent: true,
+      });
+      gameEntity.object3D!.name = 'game-state';
+      gameEntity.addComponent(GameState);
+    }
+    this.lastPhase = game.phase;
+    this.autoStarted = (gameEntity.getValue(GameState, 'round') ?? 0) > 0;
     (globalThis as Record<string, unknown>).__iwsdkGame = game;
     exposeDebug('game', game);
 

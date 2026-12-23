@@ -129,12 +129,14 @@ function show(object: Object3D | undefined, visible: boolean): void {
   object.scale.setScalar(visible ? original : 0.0001);
 }
 
+/** Seconds without scanned surfaces, kept outside the system so a reload does not start the wait again. */
+let noSurfaceTime = 0;
+
 export class PlayAreaSystem extends createSystem({}) {
   private panel?: UIKitMLAsset;
   private wired = false;
   private texts = new Map<string, string>();
   private refresh = 0;
-  private noSurfaceTime = 0;
   private wasGrabbed = false;
   private message = '';
   private messageTime = 0;
@@ -146,7 +148,7 @@ export class PlayAreaSystem extends createSystem({}) {
   private floorHitTime = -Infinity;
   private floorY = 0;
   private clock = 0;
-  private reticle!: Mesh;
+  private reticle!: Mesh<RingGeometry, MeshBasicMaterial>;
   private matrix = new Matrix4();
   private lastPhase = '';
 
@@ -168,7 +170,11 @@ export class PlayAreaSystem extends createSystem({}) {
     this.cleanupFuncs.push(
       () => xr.removeEventListener('sessionend', onEnd),
       () => this.stopHitTest(),
-      () => this.reticle.removeFromParent(),
+      () => {
+        this.reticle.removeFromParent();
+        this.reticle.geometry.dispose();
+        this.reticle.material.dispose();
+      },
       addSpawnPointProvider(() => this.virtualRing()),
       on('phase', ({ phase }) => {
         if (phase === 'playing') this.say('');
@@ -229,6 +235,12 @@ export class PlayAreaSystem extends createSystem({}) {
       this.hitSource = undefined;
     }
     if (this.world.session !== session) return;
+    if (this.hitTest !== 'pending') {
+      // The system stopped in the meantime.
+      this.hitSource?.cancel();
+      this.hitSource = undefined;
+      return;
+    }
     if (!this.hitSource) {
       this.hitTest = 'unavailable';
       return;
@@ -300,7 +312,7 @@ export class PlayAreaSystem extends createSystem({}) {
   /** Virtual room: a ring around the beacon while no real surfaces exist. */
   private virtualRing(): SpawnPoint[] {
     const room = this.world.getSystem(RoomSpawnSystem);
-    if ((room?.surfaces().length ?? 0) > 0 || this.noSurfaceTime < options.fallbackAfter) return [];
+    if ((room?.surfaces().length ?? 0) > 0 || noSurfaceTime < options.fallbackAfter) return [];
     this.player.head.getWorldPosition(tmpHead);
     const center = playAreaCenter() ?? tmpHead.clone();
     // Spread the ring on the far side of the beacon so critters face you across it.
@@ -406,20 +418,20 @@ export class PlayAreaSystem extends createSystem({}) {
     this.text('scan-label', `Show room scan: ${scan?.shown ? 'On' : 'Off'}`);
   }
 
-  update(delta: number): void {
+  update(delta: number, time: number): void {
     this.clock += delta;
     if (!this.wired) this.wire();
     if (this.hitTest === 'off' && this.world.session && this.renderer.xr.isPresenting) void this.startHitTest();
     const room = this.world.getSystem(RoomSpawnSystem);
-    if ((room?.surfaces().length ?? 0) === 0) this.noSurfaceTime += delta;
-    else this.noSurfaceTime = 0;
+    if ((room?.surfaces().length ?? 0) === 0) noSurfaceTime += delta;
+    else noSurfaceTime = 0;
 
     const beacon = beaconEntity();
     const object = beacon?.object3D;
     const crystal = object?.getObjectByName('beacon-crystal');
     if (crystal) {
       crystal.rotation.y += delta * 1.2;
-      crystal.position.y = 0.96 + Math.sin(this.clock * 2) * 0.02;
+      crystal.position.y = 0.96 + Math.sin(time * 2) * 0.02;
     }
     // Grab feedback: a pop and a status line when you let go, and the beacon settles on the floor.
     const grabbed = Boolean(beacon?.hasComponent(Grabbed));

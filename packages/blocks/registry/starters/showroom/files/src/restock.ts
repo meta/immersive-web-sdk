@@ -14,21 +14,17 @@ import {
   TwoHandsGrabbable,
   Vector3,
 } from '@iwsdk/core';
-import { Product } from './store-components.js';
+import { Product, ShelfSpot } from './store-components.js';
 
 /** Seconds a product may sit where it was dropped before it goes back. */
 const RESTOCK_DELAY = 4;
 /** Seconds the glide back to the display takes. */
 const RESTOCK_GLIDE = 0.8;
 
-interface Home {
-  position: Vector3;
-  quaternion: Quaternion;
-  scale: Vector3;
-  /** Seconds since release; negative while held or at home. */
-  idle: number;
-  from?: { position: Vector3; quaternion: Quaternion; scale: Vector3 };
-}
+const from = new Vector3();
+const to = new Vector3();
+const fromTurn = new Quaternion();
+const toTurn = new Quaternion();
 
 /**
  * Keeps the shop tidy: a product you picked up with a near grab (one or two
@@ -39,51 +35,52 @@ interface Home {
 export class RestockSystem extends createSystem({
   shelved: { required: [Product], excluded: [Grabbed] },
   held: { required: [Product, Grabbed] },
+  homes: { required: [ShelfSpot] },
 }) {
-  private homes = new Map<Entity, Home>();
-
   init(): void {
     const remember = (entity: Entity) => {
       const nearGrab = entity.hasComponent(OneHandGrabbable) || entity.hasComponent(TwoHandsGrabbable);
       const object = entity.object3D;
-      if (!nearGrab || !object || this.homes.has(entity)) return;
-      this.homes.set(entity, {
-        position: object.position.clone(),
-        quaternion: object.quaternion.clone(),
-        scale: object.scale.clone(),
-        idle: -1,
+      if (!nearGrab || !object || entity.hasComponent(ShelfSpot)) return;
+      entity.addComponent(ShelfSpot, {
+        position: object.position.toArray(),
+        quaternion: object.quaternion.toArray(),
+        scale: object.scale.toArray(),
       });
     };
     for (const entity of this.queries.shelved.entities) remember(entity);
-    this.queries.shelved.subscribe('qualify', remember);
-    this.queries.held.subscribe('qualify', (entity) => {
-      const home = this.homes.get(entity);
-      if (!home) return;
-      home.idle = -1;
-      home.from = undefined;
-    });
-    this.queries.held.subscribe('disqualify', (entity) => {
-      const home = this.homes.get(entity);
-      if (home) home.idle = 0;
-    });
+    this.cleanupFuncs.push(
+      this.queries.shelved.subscribe('qualify', remember),
+      this.queries.held.subscribe('qualify', (entity) => {
+        if (entity.hasComponent(ShelfSpot)) entity.setValue(ShelfSpot, 'idle', -1);
+      }),
+      this.queries.held.subscribe('disqualify', (entity) => {
+        if (entity.hasComponent(ShelfSpot)) entity.setValue(ShelfSpot, 'idle', 0);
+      }),
+    );
   }
 
   update(delta: number): void {
-    for (const [entity, home] of this.homes) {
-      if (home.idle < 0 || !entity.active) continue;
+    for (const entity of this.queries.homes.entities) {
+      const before = entity.getValue(ShelfSpot, 'idle')!;
+      if (before < 0) continue;
       const object = entity.object3D!;
-      home.idle += delta;
-      if (home.idle < RESTOCK_DELAY) continue;
-      home.from ??= { position: object.position.clone(), quaternion: object.quaternion.clone(), scale: object.scale.clone() };
-      const t = Math.min(1, (home.idle - RESTOCK_DELAY) / RESTOCK_GLIDE);
-      const k = t * t * (3 - 2 * t);
-      object.position.lerpVectors(home.from.position, home.position, k);
-      object.quaternion.slerpQuaternions(home.from.quaternion, home.quaternion, k);
-      object.scale.lerpVectors(home.from.scale, home.scale, k);
-      if (t >= 1) {
-        home.idle = -1;
-        home.from = undefined;
+      const idle = before + delta;
+      entity.setValue(ShelfSpot, 'idle', idle);
+      if (idle < RESTOCK_DELAY) continue;
+      const spot = (key: 'position' | 'scale' | 'fromPosition' | 'fromScale') => entity.getVectorView(ShelfSpot, key);
+      const turn = (key: 'quaternion' | 'fromQuaternion') => entity.getVectorView(ShelfSpot, key);
+      if (before < RESTOCK_DELAY) {
+        object.position.toArray(spot('fromPosition'));
+        object.quaternion.toArray(turn('fromQuaternion'));
+        object.scale.toArray(spot('fromScale'));
       }
+      const t = Math.min(1, (idle - RESTOCK_DELAY) / RESTOCK_GLIDE);
+      const k = t * t * (3 - 2 * t);
+      object.position.lerpVectors(from.fromArray(spot('fromPosition')), to.fromArray(spot('position')), k);
+      object.quaternion.slerpQuaternions(fromTurn.fromArray(turn('fromQuaternion')), toTurn.fromArray(turn('quaternion')), k);
+      object.scale.lerpVectors(from.fromArray(spot('fromScale')), to.fromArray(spot('scale')), k);
+      if (t >= 1) entity.setValue(ShelfSpot, 'idle', -1);
     }
   }
 }

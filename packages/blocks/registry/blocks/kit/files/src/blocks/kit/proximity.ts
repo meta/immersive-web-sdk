@@ -482,15 +482,20 @@ function handPoints(world: World, side: HandSide, out: Vector3[]): Vector3[] {
   return out;
 }
 
+/** Watchers per world, kept outside the system so they outlive a reload. */
+const watchersOf = new WeakMap<World, Ticking[]>();
+
 /** Measures every watcher once per frame. Registered by the first `proximity()` call (priority -0.4, see there). */
 export class ProximitySystem extends createSystem({}) {
-  readonly watchers: Ticking[] = [];
+  watchers: Ticking[] = [];
   private readonly points: Points = { head: new Vector3(), hands: { left: [], right: [] } };
   private readonly lastHead = new Vector3();
   private hasHead = false;
   private presenting: boolean | null = null;
 
   init(): void {
+    this.watchers = watchersOf.get(this.world) ?? this.watchers;
+    watchersOf.set(this.world, this.watchers);
     const system = this;
     exposeDebug('proximity', {
       get watchers() {

@@ -7,6 +7,6 @@
 
 import { defineComponents } from '@iwsdk/core';
 import { blockComponents } from './blocks/index.js';
-import { Elevator, Product } from './store-components.js';
+import { Elevator, Product, ProductCard, SettingsPanel, ShelfSpot } from './store-components.js';
 
-export default defineComponents([...blockComponents, Elevator, Product]);
+export default defineComponents([...blockComponents, Elevator, Product, ProductCard, SettingsPanel, ShelfSpot]);

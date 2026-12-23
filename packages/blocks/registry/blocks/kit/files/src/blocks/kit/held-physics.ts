@@ -47,6 +47,8 @@ const TRAIL_SECONDS = LATE_RELEASE_SECONDS + 0.25;
 
 /** Recent hand-driven positions of a held body (system clock time). */
 const heldTrail = new WeakMap<Entity, Array<{ t: number; p: Vector3 }>>();
+/** Seconds of updates so far; timestamps heldTrail, so it outlives a reloaded system just like the trails. */
+let clock = 0;
 const pendingThrow = new Map<Entity, Vector3>();
 const position = new Vector3();
 
@@ -91,9 +93,6 @@ export function setMinThrowSpeed(entity: Entity, speed: number): void {
 export class HeldPhysicsSystem extends createSystem({
   held: { required: [PhysicsBody, Grabbed] },
 }) {
-  /** Seconds of updates so far; timestamps trails. */
-  private clock = 0;
-
   init(): void {
     this.cleanupFuncs.push(this.queries.held.subscribe('disqualify', (entity) => this.release(entity)));
   }
@@ -129,7 +128,7 @@ export class HeldPhysicsSystem extends createSystem({
   }
 
   update(delta: number): void {
-    this.clock += delta;
+    clock += delta;
     for (const [entity, velocity] of pendingThrow) {
       pendingThrow.delete(entity);
       if (!entity.active || entity.hasComponent(Grabbed)) continue;
@@ -145,8 +144,8 @@ export class HeldPhysicsSystem extends createSystem({
       if (!object || !isDynamic(entity)) continue;
       let trail = heldTrail.get(entity);
       if (!trail) heldTrail.set(entity, (trail = []));
-      trail.push({ t: this.clock, p: object.getWorldPosition(position).clone() });
-      while (trail.length > 2 && this.clock - trail[0].t > TRAIL_SECONDS) trail.shift();
+      trail.push({ t: clock, p: object.getWorldPosition(position).clone() });
+      while (trail.length > 2 && clock - trail[0].t > TRAIL_SECONDS) trail.shift();
       physics.setBodyTransform(entity, { position: object.position, quaternion: object.quaternion });
     }
   }

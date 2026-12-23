@@ -63,6 +63,9 @@ function classify(entity: Entity): Surface {
   return 'table';
 }
 
+/** Seconds without detected planes, kept outside the system so a reload does not start the wait again. */
+let waited = 0;
+
 /**
  * Turns detected room planes into spawn points for the spawner, so things can
  * pop out of your real walls, floor or tables. Falls back to a virtual ring
@@ -71,7 +74,6 @@ function classify(entity: Entity): Surface {
 export class RoomSpawnSystem extends createSystem({
   planes: { required: [XRPlane] },
 }) {
-  private waited = 0;
   private head = new Vector3();
 
   init(): void {
@@ -79,7 +81,7 @@ export class RoomSpawnSystem extends createSystem({
   }
 
   update(delta: number): void {
-    if (this.queries.planes.entities.size === 0) this.waited += delta;
+    if (this.queries.planes.entities.size === 0) waited += delta;
   }
 
   /** Planes currently usable as spawn surfaces. */
@@ -97,7 +99,7 @@ export class RoomSpawnSystem extends createSystem({
   private points(): SpawnPoint[] {
     const surfaces = this.surfaces();
     if (surfaces.length === 0) {
-      return this.waited >= options.fallbackAfter ? this.fallback() : [];
+      return waited >= options.fallbackAfter ? this.fallback() : [];
     }
     const points: SpawnPoint[] = [];
     for (const { entity, surface } of surfaces) {

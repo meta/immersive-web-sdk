@@ -91,27 +91,39 @@ function createSign(text: string, height: number, color = '#2d3036'): Mesh {
 /** Wires the store guide panel, puts up the signs and exposes test hooks. */
 export class ShowroomSystem extends createSystem({}) {
   init(): void {
+    const signs: Mesh[] = [];
     for (const sign of CONFIG.signs) {
       const mesh = createSign(sign.text, sign.height, sign.color);
       mesh.position.set(...sign.at);
       mesh.rotation.y = (sign.yaw * Math.PI) / 180;
       this.scene.add(mesh);
+      signs.push(mesh);
     }
+    this.cleanupFuncs.push(() => {
+      for (const sign of signs) {
+        const material = sign.material as MeshBasicMaterial;
+        sign.removeFromParent();
+        sign.geometry.dispose();
+        material.map?.dispose();
+        material.dispose();
+      }
+    });
     this.wireGuide();
-    const settings = this.world.getSystem(SettingsSystem);
-    const info = this.world.getSystem(ProductInfoSystem);
+    // Looked up on every call: a reload replaces the systems.
+    const settings = () => this.world.getSystem(SettingsSystem);
+    const info = () => this.world.getSystem(ProductInfoSystem);
     exposeDebug('showroom', {
       /** Move the player (feet) to a point, e.g. goTo(3.2, 0, -7.4) in front of the lift. */
       goTo: (x: number, y: number, z: number) => this.world.getSystem(LocomotionSystem)?.setPlayerPosition(new Vector3(x, y, z)),
-      toggleSettings: (open?: boolean) => settings?.toggle(open),
-      choose: (id: string) => settings?.choose(id),
-      inspect: (id?: string) => info?.inspect(id ? this.world.getSceneEntity(id) : undefined),
+      toggleSettings: (open?: boolean) => settings()?.toggle(open),
+      choose: (id: string) => settings()?.choose(id),
+      inspect: (id?: string) => info()?.inspect(id ? this.world.getSceneEntity(id) : undefined),
       state: () => ({
         player: this.player.position.toArray().map((v) => Number(v.toFixed(3))),
-        settingsOpen: settings?.isOpen ?? false,
-        locomotion: settings?.values(),
+        settingsOpen: settings()?.isOpen ?? false,
+        locomotion: settings()?.values(),
         lift: this.world.getSystem(ElevatorSystem)?.state(),
-        card: info?.current ? info.current.getValue(Product, 'name') : null,
+        card: info()?.current?.getValue(Product, 'name') ?? null,
       }),
     });
   }
@@ -121,13 +133,17 @@ export class ShowroomSystem extends createSystem({}) {
     if (!guide) return;
     guide.scale.setScalar(CONFIG.guideWidth / 4.4);
     guide.getElementById<UIKit.Text>('guide-title')?.setProperties({ text: CONFIG.guideTitle });
-    const settings = this.world.getSystem(SettingsSystem);
-    const on = (id: string, fn: () => void) =>
-      guide.getElementById(id)?.addEventListener('click', () => {
-        settings?.click();
+    const settings = () => this.world.getSystem(SettingsSystem);
+    const on = (id: string, fn: () => void) => {
+      const button = guide.getElementById(id);
+      const press = () => {
+        settings()?.click();
         fn();
-      });
-    on('guide-settings', () => settings?.toggle());
+      };
+      button?.addEventListener('click', press);
+      this.cleanupFuncs.push(() => button?.removeEventListener('click', press));
+    };
+    on('guide-settings', () => settings()?.toggle());
     on('guide-xr', () => this.world.launchXR());
     on('guide-exit', () => this.world.exitXR());
     const xr = guide.getElementById('guide-xr');

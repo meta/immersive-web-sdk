@@ -28,4 +28,33 @@ export const Elevator = createComponent('Elevator', {
   dwell: { type: Types.Float32, default: 4 },
   /** Floor height of the lower stop; captured from the node at load. */
   _baseY: { type: Types.Float32, default: 0 },
+  _captured: { type: Types.Boolean, default: false },
+});
+
+/** The settings panel; added by SettingsSystem. */
+export const SettingsPanel = createComponent('SettingsPanel', {
+  open: { type: Types.Boolean, default: false },
+});
+
+/** The product card; added by ProductInfoSystem. */
+export const ProductCard = createComponent('ProductCard', {
+  /** The product it shows, if any. */
+  shown: { type: Types.Entity, default: null },
+  /** The product it is told to show without pointing (debug). */
+  forced: { type: Types.Entity, default: null },
+  /** Seconds it stays up after the ray leaves. */
+  linger: { type: Types.Float32, default: 0 },
+});
+
+/** Display spot of a near-grab product and its way back there; added by RestockSystem. */
+export const ShelfSpot = createComponent('ShelfSpot', {
+  position: { type: Types.Vec3, default: [0, 0, 0] },
+  quaternion: { type: Types.Vec4, default: [0, 0, 0, 1] },
+  scale: { type: Types.Vec3, default: [1, 1, 1] },
+  /** Seconds since release; negative while held or at home. */
+  idle: { type: Types.Float32, default: -1 },
+  /** Where the glide home started. */
+  fromPosition: { type: Types.Vec3, default: [0, 0, 0] },
+  fromQuaternion: { type: Types.Vec4, default: [0, 0, 0, 1] },
+  fromScale: { type: Types.Vec3, default: [1, 1, 1] },
 });

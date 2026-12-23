@@ -30,6 +30,7 @@ import {
   Hovered,
   LineBasicMaterial,
   LineSegments,
+  Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -42,11 +43,12 @@ import {
   Vector3,
   World,
 } from '@iwsdk/core';
-import { AssistantSystem } from './assistant.js';
+import { AssistantSystem, onAssistantReply } from './assistant.js';
 import { WIDGET_THEMES } from './content.js';
 import { exposeDebug } from './blocks/kit/debug.js';
 import { createDataPanels } from './data-panels.js';
 import { playCue } from './blocks/kit/sfx.js';
+import { Card, Dashboard, FocusWidget } from './components.js';
 import { configurePanels } from './panels.js';
 
 interface CardInfo {
@@ -55,32 +57,37 @@ interface CardInfo {
   detail: string;
 }
 
-/** Per-card state, resolved once when the card enters the query. */
+/** A card's model, resolved once when the card enters the query. Its state is in the Card component. */
 interface CardState {
+  entity: Entity;
   info: CardInfo;
   /** Cloned per instance: prototypes share materials across every clone. */
   materials: MeshStandardMaterial[];
   pin?: MeshBasicMaterial;
-  rest: Vector3;
-  restScale: Vector3;
   /** Card-local +Z (its face) in parent space: the pop direction. */
   forward: Vector3;
-  emissive: number;
-  pinned: boolean;
+  /** Put the prototype's materials back. */
+  release(): void;
 }
 
+/** The widget's model. Its state is in the FocusWidget component. */
 interface WidgetState {
   core: MeshStandardMaterial;
   cage: LineBasicMaterial;
   halo: MeshBasicMaterial;
   haloObject: Mesh;
-  haloStrength: number;
-  rest: Vector3;
-  grabOrigin: Vector3;
-  returnStart: Vector3;
-  returnElapsed: number;
-  returning: boolean;
-  wasGrabbed: boolean;
+  release(): void;
+}
+
+/** Give a mesh its own copy of its material; `undo` takes the function that puts the shared one back. */
+function ownMaterial<T extends Material>(mesh: Mesh | LineSegments, material: T, undo: Array<() => void>): T {
+  const copy = material.clone();
+  mesh.material = copy;
+  undo.push(() => {
+    mesh.material = material;
+    copy.dispose();
+  });
+  return copy;
 }
 
 type Status = [text: string, color: string];
@@ -109,33 +116,38 @@ export class DashboardSystem extends createSystem(
   private widgetStates = new Map<number, WidgetState>();
   private target = new Vector3();
   private targetScale = new Vector3();
+  private rest = new Vector3();
+  private returnStart = new Vector3();
   private status?: UIKit.Text;
   private lastStatus = '';
-  /** A short message (pin, reply, reset) shown over the live status for a moment. */
-  private message: Status | null = null;
-  private messageSeconds = 0;
-  theme = 0;
+  /** The welcome panel; its Dashboard component holds what the panels show. */
+  private panel!: Entity;
 
   init(): void {
+    this.panel = this.world.requireSceneEntity('welcome-panel');
+    if (!this.panel.hasComponent(Dashboard)) this.panel.addComponent(Dashboard);
     this.status = this.world.getSceneObject<UIKitMLAsset>('welcome-panel')?.getElementById<UIKit.Text>('interaction-status') ?? undefined;
     this.cleanupFuncs.push(
       this.queries.cards.subscribe('qualify', (entity) => this.addCard(entity), true),
       this.queries.cards.subscribe('disqualify', (entity) => {
-        const state = this.cards.get(entity.index);
-        state?.materials.forEach((m) => m.dispose());
-        state?.pin?.dispose();
+        this.cards.get(entity.index)?.release();
         this.cards.delete(entity.index);
       }),
       this.queries.pressedCards.subscribe('qualify', (entity) => this.togglePin(entity)),
       this.queries.widgets.subscribe('qualify', (entity) => this.addWidget(entity), true),
       this.queries.widgets.subscribe('disqualify', (entity) => {
-        const state = this.widgetStates.get(entity.index);
-        state?.core.dispose();
-        state?.cage.dispose();
-        state?.halo.dispose();
+        this.widgetStates.get(entity.index)?.release();
         this.widgetStates.delete(entity.index);
       }),
+      () => {
+        for (const state of [...this.cards.values(), ...this.widgetStates.values()]) state.release();
+      },
     );
+    configurePanels(this.world, this, this.cleanupFuncs);
+  }
+
+  get theme(): number {
+    return this.panel.getValue(Dashboard, 'theme')!;
   }
 
   private addCard(entity: Entity): void {
@@ -144,6 +156,7 @@ export class DashboardSystem extends createSystem(
     let info: CardInfo | undefined;
     const materials: MeshStandardMaterial[] = [];
     let pin: MeshBasicMaterial | undefined;
+    const undo: Array<() => void> = [];
     object.traverse((child) => {
       if (child.userData.card) info = child.userData.card as CardInfo;
       if (!(child instanceof Mesh)) return;
@@ -151,24 +164,30 @@ export class DashboardSystem extends createSystem(
       // its face may win ray/gaze targeting.
       if (child.name === 'card-deco' || child.name === 'card-pin') child.raycast = () => {};
       if (['card-face', 'card-accent', 'card-icon'].includes(child.name) && child.material instanceof MeshStandardMaterial) {
-        child.material = child.material.clone();
-        materials.push(child.material);
+        materials.push(ownMaterial(child, child.material, undo));
       }
       if (child.name === 'card-pin' && child.material instanceof MeshBasicMaterial) {
-        pin = child.material = child.material.clone();
+        pin = ownMaterial(child, child.material, undo);
       }
     });
     if (!info) return; // A ray target that is not a dashboard card.
-    this.cards.set(entity.index, {
+    // Only once: after a reload the card can be popped out.
+    if (!entity.hasComponent(Card)) entity.addComponent(Card, { rest: object.position.toArray(), restScale: object.scale.toArray() });
+    const card: CardState = {
+      entity,
       info,
       materials,
       pin,
-      rest: object.position.clone(),
-      restScale: object.scale.clone(),
       forward: new Vector3(0, 0, 1).applyQuaternion(object.quaternion),
-      emissive: 0,
-      pinned: false,
-    });
+      release: () => undo.forEach((fn) => fn()),
+    };
+    this.cards.set(entity.index, card);
+    this.drawCard(card);
+  }
+
+  private drawCard({ entity, materials, pin }: CardState): void {
+    for (const material of materials) material.emissiveIntensity = 0.04 + entity.getValue(Card, 'emissive')!;
+    if (pin) pin.opacity = entity.getValue(Card, 'pinOpacity')!;
   }
 
   private addWidget(entity: Entity): void {
@@ -178,49 +197,51 @@ export class DashboardSystem extends createSystem(
     let cage: LineBasicMaterial | undefined;
     let halo: MeshBasicMaterial | undefined;
     let haloObject: Mesh | undefined;
+    const undo: Array<() => void> = [];
     object.traverse((child) => {
       if (child instanceof Mesh && child.name === 'widget-core' && child.material instanceof MeshStandardMaterial) {
-        core = child.material = child.material.clone();
+        core = ownMaterial(child, child.material, undo);
       } else if (child instanceof Mesh && child.name === 'widget-halo' && child.material instanceof MeshBasicMaterial) {
-        halo = child.material = child.material.clone();
+        halo = ownMaterial(child, child.material, undo);
         haloObject = child;
         child.raycast = () => {};
       } else if (child instanceof LineSegments && child.name === 'widget-cage' && child.material instanceof LineBasicMaterial) {
-        cage = child.material = child.material.clone();
+        cage = ownMaterial(child, child.material, undo);
         child.raycast = () => {};
       } else if (child.name === 'widget-dial') {
         child.raycast = () => {};
       }
     });
     if (!core || !cage || !halo || !haloObject) return;
-    this.widgetStates.set(entity.index, {
-      core,
-      cage,
-      halo,
-      haloObject,
-      haloStrength: 0,
-      rest: object.position.clone(),
-      grabOrigin: object.position.clone(),
-      returnStart: object.position.clone(),
-      returnElapsed: 0,
-      returning: false,
-      wasGrabbed: false,
-    });
+    if (!entity.hasComponent(FocusWidget)) entity.addComponent(FocusWidget, { rest: object.position.toArray() });
+    const state: WidgetState = { core, cage, halo, haloObject, release: () => undo.forEach((fn) => fn()) };
+    this.widgetStates.set(entity.index, state);
     this.applyTheme();
+    this.drawHalo(state, entity.getValue(FocusWidget, 'haloStrength')!);
+  }
+
+  private drawHalo(state: WidgetState, strength: number): void {
+    state.halo.opacity = strength;
+    state.haloObject.visible = strength > 0.01;
+    state.haloObject.scale.setScalar(0.92 + strength * 0.12);
+    state.cage.opacity = 0.22 + strength * 0.58;
+    state.core.emissiveIntensity = 0.08 + strength * 0.72;
   }
 
   private togglePin(entity: Entity): void {
     const card = this.cards.get(entity.index);
     if (!card) return;
-    card.pinned = !card.pinned;
-    playCue(card.pinned ? 'pop' : 'tick');
-    this.say(card.pinned ? [`${card.info.title} pinned: ${card.info.detail}`, '#9bc53d'] : [`${card.info.title} unpinned`, '#a7b0c0']);
+    const pinned = !entity.getValue(Card, 'pinned');
+    entity.setValue(Card, 'pinned', pinned);
+    playCue(pinned ? 'pop' : 'tick');
+    this.say(pinned ? [`${card.info.title} pinned: ${card.info.detail}`, '#9bc53d'] : [`${card.info.title} unpinned`, '#a7b0c0']);
   }
 
   /** Show a message on the welcome panel for a couple of seconds. */
-  say(status: Status, seconds = 2.2): void {
-    this.message = status;
-    this.messageSeconds = seconds;
+  say([text, color]: Status, seconds = 2.2): void {
+    this.panel.setValue(Dashboard, 'message', text);
+    this.panel.setValue(Dashboard, 'messageColor', color);
+    this.panel.setValue(Dashboard, 'messageSeconds', seconds);
   }
 
   /** Pin or unpin a card by its asset id (debug / tests). */
@@ -235,7 +256,7 @@ export class DashboardSystem extends createSystem(
   }
 
   setTheme(index: number): void {
-    this.theme = Math.max(0, Math.min(WIDGET_THEMES.length - 1, index));
+    this.panel.setValue(Dashboard, 'theme', Math.max(0, Math.min(WIDGET_THEMES.length - 1, index)));
     this.applyTheme();
   }
 
@@ -254,26 +275,26 @@ export class DashboardSystem extends createSystem(
     const grab = this.world.getSystem(GrabSystem);
     for (const entity of this.queries.widgets.entities) {
       grab?.forceRelease(entity);
-      const state = this.widgetStates.get(entity.index);
-      if (!state || !entity.object3D) continue;
-      entity.object3D.position.copy(state.rest);
-      state.returning = false;
-      state.wasGrabbed = false;
+      if (!this.widgetStates.has(entity.index) || !entity.object3D) continue;
+      entity.object3D.position.fromArray(entity.getVectorView(FocusWidget, 'rest'));
+      entity.setValue(FocusWidget, 'returning', false);
+      entity.setValue(FocusWidget, 'wasGrabbed', false);
     }
     this.setTheme(0);
   }
 
   state() {
     return {
-      cards: [...this.cards.entries()].map(([index, c]) => ({ index, id: c.info.id, pinned: c.pinned, emissive: +c.emissive.toFixed(2) })),
+      cards: [...this.cards.entries()].map(([index, c]) => ({ index, id: c.info.id, pinned: c.entity.getValue(Card, 'pinned'), emissive: +c.entity.getValue(Card, 'emissive')!.toFixed(2) })),
       widgets: [...this.queries.widgets.entities].map((e) => ({
         index: e.index,
         position: e.object3D?.position.toArray().map((v) => +v.toFixed(3)),
         grabbed: e.hasComponent(Grabbed),
-        returning: this.widgetStates.get(e.index)?.returning ?? false,
+        returning: this.widgetStates.has(e.index) && e.getValue(FocusWidget, 'returning'),
         theme: WIDGET_THEMES[this.theme].label,
       })),
       status: this.lastStatus,
+      counter: this.panel.getValue(Dashboard, 'done')!,
     };
   }
 
@@ -296,16 +317,19 @@ export class DashboardSystem extends createSystem(
       const pressed = entity.hasComponent(Pressed);
       const hovered = entity.hasComponent(Hovered);
       if (hovered) hoveredCard = card;
-      let glow = card.pinned ? maxEmissive * 0.25 : 0;
+      const pinned = entity.getValue(Card, 'pinned')!;
+      let glow = pinned ? maxEmissive * 0.25 : 0;
       if (pressed) glow = maxEmissive;
       else if (hovered) glow = Math.max(glow, maxEmissive * (0.35 + 0.65 * pinch));
-      card.emissive += (glow - card.emissive) * fade;
-      for (const material of card.materials) material.emissiveIntensity = 0.04 + card.emissive;
-      if (card.pin) card.pin.opacity += ((card.pinned ? 1 : 0) - card.pin.opacity) * fade;
+      const emissive = entity.getValue(Card, 'emissive')!;
+      const pinOpacity = entity.getValue(Card, 'pinOpacity')!;
+      entity.setValue(Card, 'emissive', emissive + (glow - emissive) * fade);
+      entity.setValue(Card, 'pinOpacity', pinOpacity + ((pinned ? 1 : 0) - pinOpacity) * fade);
+      this.drawCard(card);
       // Pop along the card's own face direction so every card in the arc moves toward the user.
-      this.target.copy(card.forward).multiplyScalar(pressed ? selectOffset : 0).add(card.rest);
+      this.target.copy(card.forward).multiplyScalar(pressed ? selectOffset : 0).add(this.rest.fromArray(entity.getVectorView(Card, 'rest')));
       object.position.lerp(this.target, fade);
-      this.targetScale.copy(card.restScale).multiplyScalar(pressed ? 0.96 : hovered ? 1.035 : 1);
+      this.targetScale.fromArray(entity.getVectorView(Card, 'restScale')).multiplyScalar(pressed ? 0.96 : hovered ? 1.035 : 1);
       object.scale.lerp(this.targetScale, fade);
     }
 
@@ -316,53 +340,60 @@ export class DashboardSystem extends createSystem(
       if (!state || !object) continue;
       const grabbed = entity.hasComponent(Grabbed);
       const hovered = entity.hasComponent(Hovered);
-      if (grabbed && !state.wasGrabbed) {
-        state.returning = false;
-        state.grabOrigin.copy(object.position);
+      const wasGrabbed = entity.getValue(FocusWidget, 'wasGrabbed')!;
+      let returning = entity.getValue(FocusWidget, 'returning')!;
+      this.rest.fromArray(entity.getVectorView(FocusWidget, 'rest'));
+      if (grabbed && !wasGrabbed) {
+        returning = false;
+        object.position.toArray(entity.getVectorView(FocusWidget, 'grabOrigin'));
         playCue('spawn');
-      } else if (!grabbed && state.wasGrabbed) {
+      } else if (!grabbed && wasGrabbed) {
         // Released: fly back to the dock along an eased arc.
-        state.returnStart.copy(object.position);
-        state.returnElapsed = 0;
-        state.returning = state.returnStart.distanceTo(state.rest) > 0.01;
-        if (!state.returning) object.position.copy(state.rest);
+        object.position.toArray(entity.getVectorView(FocusWidget, 'returnStart'));
+        entity.setValue(FocusWidget, 'returnElapsed', 0);
+        returning = object.position.distanceTo(this.rest) > 0.01;
+        if (!returning) object.position.copy(this.rest);
         else playCue('pop', 0.6);
       }
-      if (!grabbed && state.returning) {
-        state.returnElapsed = Math.min(returnDuration, state.returnElapsed + delta);
-        const progress = state.returnElapsed / returnDuration;
+      if (!grabbed && returning) {
+        const elapsed = Math.min(returnDuration, entity.getValue(FocusWidget, 'returnElapsed')! + delta);
+        entity.setValue(FocusWidget, 'returnElapsed', elapsed);
+        const progress = elapsed / returnDuration;
         const eased = 1 - (1 - progress) ** 3;
-        this.target.lerpVectors(state.returnStart, state.rest, eased);
-        this.target.y += Math.sin(Math.PI * eased) * Math.min(returnArcHeight, state.returnStart.distanceTo(state.rest) * 0.5);
+        this.returnStart.fromArray(entity.getVectorView(FocusWidget, 'returnStart'));
+        this.target.lerpVectors(this.returnStart, this.rest, eased);
+        this.target.y += Math.sin(Math.PI * eased) * Math.min(returnArcHeight, this.returnStart.distanceTo(this.rest) * 0.5);
         object.position.copy(this.target);
         if (progress >= 1) {
-          object.position.copy(state.rest);
-          state.returning = false;
+          object.position.copy(this.rest);
+          returning = false;
         }
       }
-      state.wasGrabbed = grabbed;
+      entity.setValue(FocusWidget, 'returning', returning);
+      entity.setValue(FocusWidget, 'wasGrabbed', grabbed);
 
-      const haloTarget = grabbed ? 1 : Math.max(state.returning ? 0.38 : 0, hovered ? 0.62 : 0);
-      state.haloStrength += (haloTarget - state.haloStrength) * fade;
-      state.halo.opacity = state.haloStrength;
-      state.haloObject.visible = state.haloStrength > 0.01;
-      state.haloObject.scale.setScalar(0.92 + state.haloStrength * 0.12);
-      if (grabbed || state.returning) state.haloObject.rotation.z += delta * 1.8;
-      state.cage.opacity = 0.22 + state.haloStrength * 0.58;
-      state.core.emissiveIntensity = 0.08 + state.haloStrength * 0.72;
+      const haloTarget = grabbed ? 1 : Math.max(returning ? 0.38 : 0, hovered ? 0.62 : 0);
+      const strength = entity.getValue(FocusWidget, 'haloStrength')!;
+      entity.setValue(FocusWidget, 'haloStrength', strength + (haloTarget - strength) * fade);
+      this.drawHalo(state, entity.getValue(FocusWidget, 'haloStrength')!);
+      if (grabbed || returning) state.haloObject.rotation.z += delta * 1.8;
 
-      if (grabbed) widgetStatus = [`Moving focus cube: ${Math.round(object.position.distanceTo(state.grabOrigin) * 100)} cm`, '#ffb36b'];
-      else if (state.returning) widgetStatus ??= ['Focus cube returning to its dock', '#5bc0eb'];
+      if (grabbed) {
+        const moved = object.position.distanceTo(this.target.fromArray(entity.getVectorView(FocusWidget, 'grabOrigin')));
+        widgetStatus = [`Moving focus cube: ${Math.round(moved * 100)} cm`, '#ffb36b'];
+      } else if (returning) widgetStatus ??= ['Focus cube returning to its dock', '#5bc0eb'];
       else if (hovered) widgetStatus ??= ['Focus cube: pinch and move your hand', '#ffb36b'];
     }
 
-    this.messageSeconds = Math.max(0, this.messageSeconds - delta);
-    if (this.messageSeconds === 0) this.message = null;
+    const messageSeconds = Math.max(0, this.panel.getValue(Dashboard, 'messageSeconds')! - delta);
+    this.panel.setValue(Dashboard, 'messageSeconds', messageSeconds);
+    const message: Status | null =
+      messageSeconds > 0 ? [this.panel.getValue(Dashboard, 'message')!, this.panel.getValue(Dashboard, 'messageColor')!] : null;
     const status: Status =
       widgetStatus ??
-      this.message ??
+      message ??
       (hoveredCard
-        ? [`${hoveredCard.info.title}: pinch to ${hoveredCard.pinned ? 'unpin' : 'pin'}`, '#5bc0eb']
+        ? [`${hoveredCard.info.title}: pinch to ${hoveredCard.entity.getValue(Card, 'pinned') ? 'unpin' : 'pin'}`, '#5bc0eb']
         : ['Ready. Look at a card or the focus cube.', '#a7b0c0']);
     const key = status.join('|');
     if (key !== this.lastStatus) {
@@ -376,14 +407,13 @@ export function setupApp(world: World): void {
   void createDataPanels(world).then((data) => exposeDebug('dataPanels', { resetLayout: () => data.resetLayout(), ids: () => [...data.panels.keys()] }));
   world.registerSystem(DashboardSystem);
   world.registerSystem(AssistantSystem);
-  const dashboard = world.getSystem(DashboardSystem)!;
-  const assistant = world.getSystem(AssistantSystem)!;
-  assistant.onReply = (text) => dashboard.say([`Assistant: ${text}`, '#74d8f1'], 3);
-  const panels = configurePanels(world, dashboard);
+  // Looked up on every call: a reload replaces the systems.
+  const dashboard = () => world.getSystem(DashboardSystem)!;
+  onAssistantReply((text) => dashboard().say([`Assistant: ${text}`, '#74d8f1'], 3));
   exposeDebug('dashboard', {
-    state: () => ({ ...dashboard.state(), counter: panels.count(), assistantTaps: assistant.taps }),
-    pressCard: (id: string) => dashboard.pressCard(id),
-    setTheme: (i: number) => dashboard.setTheme(i),
-    resetWidget: () => dashboard.resetWidget(),
+    state: () => ({ ...dashboard().state(), assistantTaps: world.getSystem(AssistantSystem)!.taps }),
+    pressCard: (id: string) => dashboard().pressCard(id),
+    setTheme: (i: number) => dashboard().setTheme(i),
+    resetWidget: () => dashboard().resetWidget(),
   });
 }

@@ -46,6 +46,7 @@ import {
   RayInteractable,
   SphereGeometry,
   TorusGeometry,
+  Transform,
   DoubleSide,
   UIKit,
   UIKitMLAsset,
@@ -53,6 +54,7 @@ import {
   World,
 } from '@iwsdk/core';
 import { exposeDebug } from './blocks/kit/debug.js';
+import { ColorSwatch, Configurator } from './components.js';
 import { type CameraMode, DesktopCameraSystem } from './mouselook.js';
 import { createBulb } from './scene-assets/showroom.scene-asset.js';
 
@@ -147,6 +149,15 @@ function createProduct(): Group {
   return product;
 }
 
+/** Free the geometries and materials under `root`. */
+function disposeTree(root: Object3D): void {
+  root.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    child.geometry.dispose();
+    child.material.dispose();
+  });
+}
+
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
 /** A colour button on the swatch board. */
@@ -160,31 +171,43 @@ interface Swatch {
 export class ConfiguratorSystem extends createSystem({
   pressed: { required: [Pressed] },
   grabbables: { required: [OneHandGrabbable] },
+  configurators: { required: [Configurator] },
+  colorSwatches: { required: [ColorSwatch] },
 }) {
-  private style = 0;
-  private color = 0;
+  /** The product's entity; its Configurator component holds the player's choices. */
+  private configurator!: Entity;
   private product!: Group;
   private swatches: Swatch[] = [];
   private selectionRing?: Mesh;
   private status?: UIKit.Text;
   private price?: UIKit.Text;
-  private message = '';
   /** Click sounds requested so far (test hook). */
   private clicks = 0;
-  /** Frames until the reset pose is applied once more (see resetSample). */
-  private resetFrames = 0;
 
   init(): void {
-    // Product on its plinth.
+    // Product on its plinth. The entity, with the player's choices, outlives a reload; the model is built again.
     this.product = createProduct();
-    const spot = this.world.getSceneEntity(NODES.productSpot);
-    this.world.createTransformEntity(this.product, spot ? { parent: spot } : undefined);
+    const reloaded = this.queries.configurators.entities.values().next().value;
+    if (reloaded) this.configurator = reloaded;
+    else {
+      const spot = this.world.getSceneEntity(NODES.productSpot);
+      this.configurator = this.world.createTransformEntity(new Group(), spot ? { parent: spot } : undefined);
+      this.configurator.addComponent(Configurator);
+    }
+    this.configurator.object3D!.add(this.product);
+    this.cleanupFuncs.push(() => {
+      this.product.removeFromParent();
+      disposeTree(this.product);
+    });
 
-    this.setupCamera();
+    // After a reload the camera stays where the player turned it.
+    if (!reloaded) this.setupCamera();
 
     this.createSwatches();
     this.wirePanel();
     this.applySelection();
+    if (reloaded) this.status?.setProperties({ text: this.message });
+    else this.saySelection();
 
     // A press on any swatch picks its colour.
     this.cleanupFuncs.push(
@@ -228,6 +251,18 @@ export class ConfiguratorSystem extends createSystem({
     });
   }
 
+  private get style(): number {
+    return this.configurator.getValue(Configurator, 'style')!;
+  }
+
+  private get color(): number {
+    return this.configurator.getValue(Configurator, 'color')!;
+  }
+
+  private get message(): string {
+    return this.configurator.getValue(Configurator, 'message')!;
+  }
+
   private cameraSystem(): DesktopCameraSystem | undefined {
     return this.world.getSystem(DesktopCameraSystem);
   }
@@ -254,18 +289,28 @@ export class ConfiguratorSystem extends createSystem({
     const boardEntity = this.world.getSceneEntity(NODES.swatchBoard);
     const face = boardEntity?.object3D?.getObjectByName('board-face');
     if (!boardEntity || !face) return;
+    // Entities from before a reload are used again, with new meshes.
+    const existing = new Map([...this.queries.colorSwatches.entities].map((e) => [e.getValue(ColorSwatch, 'index'), e]));
     // Entity children must sit directly under an entity's object, so the slanted face gets one.
-    const faceEntity = this.world.createTransformEntity(face, { parent: boardEntity });
+    const faceEntity =
+      (existing.values().next().value?.getValue(Transform, 'parent') as Entity | undefined) ??
+      this.world.createTransformEntity(face, { parent: boardEntity });
     const geometry = new CylinderGeometry(0.05, 0.05, 0.03, 32).rotateX(Math.PI / 2);
     CONFIG.colors.forEach((option, index) => {
       const material = new MeshStandardMaterial({ color: option.color, roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0 });
-      const mesh = new Mesh(geometry, material);
+      let entity = existing.get(index);
+      if (!entity) {
+        entity = this.world.createTransformEntity(new Mesh(geometry, material), { parent: faceEntity });
+        entity.object3D!.position.set(((index % 3) - 1) * 0.13, index < 3 ? 0.06 : -0.06, 0.015);
+        entity.addComponent(RayInteractable);
+        entity.addComponent(PokeInteractable);
+        entity.addComponent(ColorSwatch, { index });
+      }
+      const mesh = entity.object3D as unknown as Mesh;
+      mesh.geometry = geometry;
+      mesh.material = material;
       mesh.name = `swatch-${index}`;
       mesh.castShadow = true;
-      const entity = this.world.createTransformEntity(mesh, { parent: faceEntity });
-      mesh.position.set(((index % 3) - 1) * 0.13, index < 3 ? 0.06 : -0.06, 0.015);
-      entity.addComponent(RayInteractable);
-      entity.addComponent(PokeInteractable);
       this.swatches.push({ entity, mesh, material, index });
     });
     this.selectionRing = new Mesh(
@@ -274,6 +319,12 @@ export class ConfiguratorSystem extends createSystem({
     );
     this.selectionRing.raycast = () => {};
     face.add(this.selectionRing);
+    this.cleanupFuncs.push(() => {
+      geometry.dispose();
+      for (const swatch of this.swatches) swatch.material.dispose();
+      this.selectionRing!.removeFromParent();
+      disposeTree(this.selectionRing!);
+    });
   }
 
   private panel(): UIKitMLAsset | undefined {
@@ -286,7 +337,11 @@ export class ConfiguratorSystem extends createSystem({
     panel.getElementById<UIKit.Text>('cfg-title')?.setProperties({ text: CONFIG.title });
     this.status = panel.getElementById<UIKit.Text>('cfg-status') ?? undefined;
     this.price = panel.getElementById<UIKit.Text>('cfg-price') ?? undefined;
-    const on = (id: string, fn: () => void) => panel.getElementById(id)?.addEventListener('click', fn);
+    const on = (id: string, fn: () => void) => {
+      const button = panel.getElementById(id);
+      button?.addEventListener('click', fn);
+      this.cleanupFuncs.push(() => button?.removeEventListener('click', fn));
+    };
     CONFIG.styles.forEach((style, i) => {
       on(`style-${i}`, () => this.setStyle(i));
     });
@@ -314,9 +369,9 @@ export class ConfiguratorSystem extends createSystem({
     const xr = panel.getElementById('enter-xr');
     // v90: a fixed page-level Enter VR button too. Builds that add a DOM side panel pushed the 3D view (and the
     // panel's own Enter VR corner) off-screen, leaving no way into VR (round 32 wedding planner b, round 30 kitchen a).
-    let pageXr = document.getElementById('enter-vr-page') as HTMLButtonElement | null;
-    if (!pageXr) {
-      pageXr = document.createElement('button');
+    const ownPageXr = document.getElementById('enter-vr-page') as HTMLButtonElement | null;
+    const pageXr = ownPageXr ?? document.createElement('button');
+    if (!ownPageXr) {
       pageXr.id = 'enter-vr-page';
       pageXr.textContent = 'Enter VR';
       pageXr.style.cssText =
@@ -331,8 +386,12 @@ export class ConfiguratorSystem extends createSystem({
       this.world.visibilityState.subscribe((state) => {
         const show = this.world.xrEnabled && state === VisibilityState.NonImmersive;
         xr?.setProperties({ display: show ? 'flex' : 'none' });
-        if (pageXr) pageXr.style.display = show ? 'block' : 'none';
+        pageXr.style.display = show ? 'block' : 'none';
       }),
+      () => {
+        pageXr.onclick = null;
+        if (!ownPageXr) pageXr.remove();
+      },
     );
   }
 
@@ -345,20 +404,22 @@ export class ConfiguratorSystem extends createSystem({
   }
 
   private say(text: string): void {
-    this.message = text;
+    this.configurator.setValue(Configurator, 'message', text);
     this.status?.setProperties({ text });
   }
 
   setStyle(i: number): void {
-    this.style = Math.max(0, Math.min(CONFIG.styles.length - 1, i));
+    this.configurator.setValue(Configurator, 'style', Math.max(0, Math.min(CONFIG.styles.length - 1, i)));
     this.click();
     this.applySelection();
+    this.saySelection();
   }
 
   setColor(i: number): void {
-    this.color = Math.max(0, Math.min(CONFIG.colors.length - 1, i));
+    this.configurator.setValue(Configurator, 'color', Math.max(0, Math.min(CONFIG.colors.length - 1, i)));
     this.click();
     this.applySelection();
+    this.saySelection();
   }
 
   private applySelection(): void {
@@ -385,7 +446,10 @@ export class ConfiguratorSystem extends createSystem({
       panel?.getElementById(`color-${i}`)?.setProperties({ borderColor: i === this.color ? '#ffffff' : '#6b6f7a' }),
     );
     this.price?.setProperties({ text: `${style.price} ${CONFIG.currency}` });
-    this.say(`${style.name} ${CONFIG.productName} in ${option.name}.`);
+  }
+
+  private saySelection(): void {
+    this.say(`${CONFIG.styles[this.style].name} ${CONFIG.productName} in ${CONFIG.colors[this.color].name}.`);
   }
 
   /** Back to the start view (orbit: front of the product at the start distance). */
@@ -407,15 +471,17 @@ export class ConfiguratorSystem extends createSystem({
     this.world.getSystem(PhysicsSystem)?.setBodyTransform(sample, pose);
     // A release from the hand turns into a throw a frame later (kit's HeldPhysicsSystem);
     // apply the pose again once that has happened so the sample stays put.
-    this.resetFrames = 4;
+    this.configurator.setValue(Configurator, 'resetFrames', 4);
     this.say('Sample is back on its stand.');
   }
 
   private settleReset(): void {
-    if (this.resetFrames <= 0) return;
+    const frames = this.configurator.getValue(Configurator, 'resetFrames')!;
+    if (frames <= 0) return;
     const sample = this.world.getSceneEntity(NODES.sample);
     if (!sample || sample.hasComponent(Grabbed)) return;
-    if (--this.resetFrames > 0) return;
+    this.configurator.setValue(Configurator, 'resetFrames', frames - 1);
+    if (frames > 1) return;
     const pose = sample.object3D?.userData.iwsdkSceneMetadata?.[RESET_POSE_KEY] as ResetPose | undefined;
     if (pose) this.world.getSystem(PhysicsSystem)?.setBodyTransform(sample, pose);
   }

@@ -155,8 +155,11 @@ export class HandTeleportSystem extends createSystem({}) {
       this.world.scene.add(mesh);
     }
     this.cleanupFuncs.push(() => {
-      this.arc.removeFromParent();
-      this.ring.removeFromParent();
+      for (const mesh of [this.arc, this.ring]) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+      }
     });
     const system = this;
     exposeDebug('handTeleport', {

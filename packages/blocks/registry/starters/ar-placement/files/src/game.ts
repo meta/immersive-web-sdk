@@ -79,6 +79,7 @@ import {
 import { exposeDebug } from './blocks/kit/debug.js';
 import { headPosition } from './blocks/kit/pose.js';
 import { playCue } from './blocks/kit/sfx.js';
+import { PlacedProduct, Placement } from './components.js';
 
 type TapHandler = (product: { group: Group; entity: Entity }) => void;
 const tapHandlers: TapHandler[] = [];
@@ -254,17 +255,16 @@ function settleCue(group: Group, delta: number): void {
   }
 }
 
-/** A placed product: its entity, its Object3D and the state the panel edits. */
+/** A placed product: its entity and its Object3D. PlacedProduct on the entity holds the state the panel edits. */
 interface Placed {
   entity: Entity;
   group: Group;
-  variant: number;
-  /** Height of the surface it stands on; floor products settle back to it after a nudge. */
-  surfaceY: number;
 }
 
 export class PlacementSystem extends createSystem({
   grabbed: { required: [Grabbed, DistanceGrabbable] },
+  previews: { required: [Placement, EnvironmentRaycastTarget] },
+  placed: { required: [PlacedProduct] },
 }) {
   /** Product template: never in the scene, every placement is a copy of it. */
   private template!: Group;
@@ -280,8 +280,6 @@ export class PlacementSystem extends createSystem({
   /** Fallback target on the floor plane when there is no hit-test result. */
   private reticle!: Mesh;
   private yawDeg = 0;
-  private variant = 0;
-  private occlusion = 0;
   private reticleValid = false;
   private previewValid = false;
   private aimingAtPanel = false;
@@ -317,10 +315,16 @@ export class PlacementSystem extends createSystem({
     previewRing.rotation.x = -Math.PI / 2;
     previewRing.position.y = 0.003;
     previewRing.raycast = noRaycast;
-    const previewRoot = new Group();
-    previewRoot.add(this.ghost, previewRing);
-    this.preview = this.world.createTransformEntity(previewRoot);
-    this.preview.addComponent(EnvironmentRaycastTarget, { space: RaycastSpace.Right, maxDistance: CONFIG.maxDistance });
+    // After a reload the entity, with the panel's choices, is still there: only its content is built again.
+    const reloaded = this.queries.previews.entities.values().next().value;
+    if (reloaded) this.preview = reloaded;
+    else {
+      this.preview = this.world.createTransformEntity(new Group());
+      this.preview.addComponent(EnvironmentRaycastTarget, { space: RaycastSpace.Right, maxDistance: CONFIG.maxDistance });
+      this.preview.addComponent(Placement);
+    }
+    this.ghost.visible = previewRing.visible = false; // until update() finds a surface
+    this.preview.object3D!.add(this.ghost, previewRing);
 
     this.reticle = new Mesh(
       new RingGeometry(0.11, 0.14, 40),
@@ -330,6 +334,18 @@ export class PlacementSystem extends createSystem({
     this.reticle.visible = false;
     this.reticle.raycast = noRaycast;
     this.scene.add(this.reticle);
+
+    // Products placed before a reload.
+    for (const entity of this.queries.placed.entities) this.placedList.push({ entity, group: entity.object3D as unknown as Group });
+    this.cleanupFuncs.push(() => {
+      for (const object of [this.ghost, previewRing, this.reticle]) object.removeFromParent();
+      // Placed products share the template's geometries.
+      const inUse = new Set(this.placedList.flatMap(({ group }) => meshes(group)).map((mesh) => mesh.geometry));
+      for (const mesh of [this.template, this.ghost, previewRing, this.reticle].flatMap(meshes)) {
+        if (!inUse.has(mesh.geometry)) mesh.geometry.dispose();
+        (mesh.material as Material).dispose();
+      }
+    });
 
     // Nudging: grabbing a product selects it; floor products settle back onto their surface on release.
     this.cleanupFuncs.push(
@@ -355,7 +371,7 @@ export class PlacementSystem extends createSystem({
         }
         if (CONFIG.surface === 'floor') {
           product.group.getWorldPosition(tmp);
-          setWorldPosition(product.group, tmp.setY(product.surfaceY));
+          setWorldPosition(product.group, tmp.setY(product.entity.getValue(PlacedProduct, 'surfaceY')!));
         }
         // Keep the panel's Turn buttons in step with a turn made by hand.
         this.select(product);
@@ -376,7 +392,12 @@ export class PlacementSystem extends createSystem({
     canvas.addEventListener('pointerdown', onDown);
     this.cleanupFuncs.push(() => canvas.removeEventListener('pointerdown', onDown));
     this.wirePanel();
+    const selected = this.placedList.find(({ entity }) => entity.getValue(PlacedProduct, 'selected'));
+    if (selected) this.select(selected);
+    else if (!reloaded) this.say(`Point at the ${CONFIG.surface} and pull the trigger to place.`);
+    paint(this.ghost, this.variant);
     // Desktop preview: a light backdrop so the dark panel reads. Cleared in AR so passthrough shows.
+    const background = this.scene.background;
     const previewBackground = new Color(0xb8bec6);
     const setBackdrop = () => {
       this.scene.background = this.renderer.xr.isPresenting ? null : previewBackground;
@@ -387,6 +408,7 @@ export class PlacementSystem extends createSystem({
     this.cleanupFuncs.push(() => {
       this.renderer.xr.removeEventListener('sessionstart', setBackdrop);
       this.renderer.xr.removeEventListener('sessionend', setBackdrop);
+      this.scene.background = background;
     });
     exposeDebug('placement', {
       placeAt: (x: number, z: number, y = 0) => this.placeAt(new Vector3(x, y, z)),
@@ -400,6 +422,19 @@ export class PlacementSystem extends createSystem({
     });
   }
 
+  /** The color new placements use: the selected product's, or the last one picked. */
+  private get variant(): number {
+    return this.preview.getValue(Placement, 'variant')!;
+  }
+
+  private set variant(i: number) {
+    this.preview.setValue(Placement, 'variant', i);
+  }
+
+  private get occlusion(): number {
+    return this.preview.getValue(Placement, 'occlusion')!;
+  }
+
   private state() {
     const depth = this.world.getSystem(DepthSensingSystem);
     const session = this.renderer.xr.getSession();
@@ -408,7 +443,7 @@ export class PlacementSystem extends createSystem({
       placed: Boolean(product),
       count: this.placedList.length,
       yawDeg: this.yawDeg,
-      variant: CONFIG.variants[product?.variant ?? this.variant].name,
+      variant: CONFIG.variants[this.variant].name,
       position: product ? product.group.getWorldPosition(new Vector3()).toArray() : null,
       reticle: this.reticle.visible ? this.reticle.position.toArray() : null,
       preview: this.previewValid ? this.preview.object3D!.getWorldPosition(new Vector3()).toArray() : null,
@@ -445,8 +480,12 @@ export class PlacementSystem extends createSystem({
     panel.getElementById<UIKit.Text>('place-title')?.setProperties({ text: CONFIG.title });
     this.status = panel.getElementById<UIKit.Text>('place-status') ?? undefined;
     this.sensing = panel.getElementById<UIKit.Text>('place-sensing') ?? undefined;
-    if (!this.selected) this.say(`Point at the ${CONFIG.surface} and pull the trigger to place.`);
-    const on = (id: string, fn: () => void) => panel.getElementById(id)?.addEventListener('click', () => (playCue('click'), fn()));
+    const on = (id: string, fn: () => void) => {
+      const button = panel.getElementById(id);
+      const press = () => (playCue('click'), fn());
+      button?.addEventListener('click', press);
+      this.cleanupFuncs.push(() => button?.removeEventListener('click', press));
+    };
     on('rotate-left', () => this.rotate(CONFIG.rotateStepDeg));
     on('rotate-right', () => this.rotate(-CONFIG.rotateStepDeg));
     on('place-front', () => this.placeInFront());
@@ -454,9 +493,8 @@ export class PlacementSystem extends createSystem({
     on('remove', () => this.remove());
     on('place-xr', () => this.world.launchXR());
     CONFIG.variants.forEach((variant, i) => {
-      const swatch = panel.getElementById(`variant-${i}`);
-      swatch?.setProperties({ backgroundColor: `#${variant.color.toString(16).padStart(6, '0')}` });
-      swatch?.addEventListener('click', () => (playCue('click'), this.setVariant(i)));
+      panel.getElementById(`variant-${i}`)?.setProperties({ backgroundColor: `#${variant.color.toString(16).padStart(6, '0')}` });
+      on(`variant-${i}`, () => this.setVariant(i));
     });
     for (let i = CONFIG.variants.length; i < 6; i++) panel.getElementById(`variant-${i}`)?.setProperties({ display: 'none' });
     this.highlightVariant();
@@ -511,10 +549,11 @@ export class PlacementSystem extends createSystem({
 
   private select(product: Placed): void {
     this.selected = product;
-    this.variant = product.variant;
+    this.variant = product.entity.getValue(PlacedProduct, 'variant')!;
     tmp.set(0, 0, 1).applyQuaternion(product.group.getWorldQuaternion(quat));
     this.yawDeg = ((((Math.atan2(tmp.x, tmp.z) * 180) / Math.PI) % 360) + 360) % 360;
     for (const p of this.placedList) {
+      p.entity.setValue(PlacedProduct, 'selected', p === product);
       // Only the selected product shows its rotation cue.
       for (const child of p.group.children) if (child.userData.rotationCue) child.visible = p === product;
     }
@@ -542,7 +581,8 @@ export class PlacementSystem extends createSystem({
     // clone() does not copy per-object raycast overrides: keep the floor cue out of pointer hits.
     for (const child of group.children) if (child.userData.rotationCue) child.traverse((c) => (c.raycast = noRaycast));
     const entity = this.world.createTransformEntity(group);
-    const product: Placed = { entity, group, variant: this.variant, surfaceY: 0 };
+    entity.addComponent(PlacedProduct, { variant: this.variant });
+    const product: Placed = { entity, group };
     this.placedList.push(product);
     return product;
   }
@@ -572,13 +612,13 @@ export class PlacementSystem extends createSystem({
       product.entity.removeComponent(DepthOccludable);
       // The occlusion shader is injected when a material first compiles and
       // three.js caches the compiled program, so a new mode needs fresh materials.
-      freshMaterials(product.group, product.variant, true);
+      freshMaterials(product.group, product.entity.getValue(PlacedProduct, 'variant')!, true);
     }
     if (mode !== 'off') product.entity.addComponent(DepthOccludable, { mode: OcclusionShadersMode[mode] });
   }
 
   cycleOcclusion(): void {
-    this.occlusion = (this.occlusion + 1) % CONFIG.occlusionModes.length;
+    this.preview.setValue(Placement, 'occlusion', (this.occlusion + 1) % CONFIG.occlusionModes.length);
     for (const product of this.placedList) this.applyOcclusion(product);
     this.showOcclusion();
     const mode = CONFIG.occlusionModes[this.occlusion];
@@ -602,14 +642,14 @@ export class PlacementSystem extends createSystem({
     this.yawDeg = this.placementRotation(point, wallNormal, desired);
     setWorldPosition(product.group, point);
     setWorldQuaternion(product.group, desired);
-    product.surfaceY = point.y;
+    product.entity.setValue(PlacedProduct, 'surfaceY', point.y);
     if (fresh) this.equip(product);
     while (this.placedList.length > CONFIG.maxPlaced) this.discard(this.placedList[0]);
     this.select(product);
     flashCue(product.group);
     playCue('pop');
     const count = CONFIG.multiple ? ` (${this.placedList.length} placed)` : '';
-    this.say(`${CONFIG.variants[product.variant].name} ${CONFIG.productName} placed${count}. Rotate it or pick a color.`);
+    this.say(`${CONFIG.variants[this.variant].name} ${CONFIG.productName} placed${count}. Rotate it or pick a color.`);
   }
 
   placeInFront(): void {
@@ -646,7 +686,7 @@ export class PlacementSystem extends createSystem({
   setVariant(i: number): void {
     this.variant = Math.max(0, Math.min(CONFIG.variants.length - 1, i));
     if (this.selected) {
-      this.selected.variant = this.variant;
+      this.selected.entity.setValue(PlacedProduct, 'variant', this.variant);
       paint(this.selected.group, this.variant);
     }
     this.highlightVariant();

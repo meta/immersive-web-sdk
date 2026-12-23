@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from '@iwsdk/core';
+import { CanvasTexture, Mesh, MeshBasicMaterial, Object3D, PlaneGeometry, Points, SRGBColorSpace } from '@iwsdk/core';
 
 /**
  * A flat plane textured with a 2D canvas: labels in the room and the text
@@ -52,6 +52,16 @@ export function createCanvasPlane(
       texture.needsUpdate = true;
     },
   };
+}
+
+/** Free the geometries, materials and textures under `root`. */
+export function disposeTree(root: Object3D): void {
+  root.traverse((child) => {
+    if (!(child instanceof Mesh || child instanceof Points)) return;
+    child.geometry.dispose();
+    child.material.map?.dispose();
+    child.material.dispose();
+  });
 }
 
 /** Rounded rectangle path helper for canvas painters. */

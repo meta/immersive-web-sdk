@@ -20,7 +20,7 @@ import {
 } from '@iwsdk/core';
 import { headPosition } from './blocks/kit/pose.js';
 import { playCue } from './blocks/kit/sfx.js';
-import { Product } from './store-components.js';
+import { Product, ProductCard } from './store-components.js';
 
 /**
  * Card width in meters (the markup is 360 px wide; UIKit units are cm): it
@@ -62,9 +62,8 @@ export class ProductInfoSystem extends createSystem({
   private nameText?: UIKit.Text;
   private priceText?: UIKit.Text;
   private blurbText?: UIKit.Text;
-  private shown?: Entity;
-  private forced?: Entity;
-  private linger = 0;
+  /** The card's entity; its ProductCard component says what it shows. */
+  private cardEntity!: Entity;
   private hoverOrder: Entity[] = [];
   private box = new Box3();
   private center = new Vector3();
@@ -84,27 +83,34 @@ export class ProductInfoSystem extends createSystem({
     this.nameText = this.card.getElementById<UIKit.Text>('card-name') ?? undefined;
     this.priceText = this.card.getElementById<UIKit.Text>('card-price') ?? undefined;
     this.blurbText = this.card.getElementById<UIKit.Text>('card-blurb') ?? undefined;
-    this.hide();
+    this.cardEntity = this.world.requireSceneEntity('product-card');
+    if (!this.cardEntity.hasComponent(ProductCard)) {
+      this.cardEntity.addComponent(ProductCard);
+      this.hide();
+    }
     this.raycaster.far = POINT_RANGE;
-    this.queries.hovered.subscribe('qualify', (entity) => {
-      this.hoverOrder = this.hoverOrder.filter((e) => e !== entity);
-      this.hoverOrder.push(entity);
-    });
-    this.queries.hovered.subscribe('disqualify', (entity) => {
-      this.hoverOrder = this.hoverOrder.filter((e) => e !== entity);
-    });
-    this.queries.grabbed.subscribe('qualify', () => playCue('pop'));
-    this.queries.grabbed.subscribe('disqualify', () => playCue('click', 2));
+    this.hoverOrder = [...this.queries.hovered.entities];
+    this.cleanupFuncs.push(
+      this.queries.hovered.subscribe('qualify', (entity) => {
+        this.hoverOrder = this.hoverOrder.filter((e) => e !== entity);
+        this.hoverOrder.push(entity);
+      }),
+      this.queries.hovered.subscribe('disqualify', (entity) => {
+        this.hoverOrder = this.hoverOrder.filter((e) => e !== entity);
+      }),
+      this.queries.grabbed.subscribe('qualify', () => playCue('pop')),
+      this.queries.grabbed.subscribe('disqualify', () => playCue('click', 2)),
+    );
   }
 
   /** The product the card shows now (debug and tests). */
   get current(): Entity | undefined {
-    return this.shown;
+    return this.card && (this.cardEntity.getValue(ProductCard, 'shown') ?? undefined);
   }
 
   /** Show the card for a product without pointing at it (debug); pass undefined to stop. */
   inspect(entity: Entity | undefined): void {
-    this.forced = entity;
+    if (this.card) this.cardEntity.setValue(ProductCard, 'forced', entity ?? null);
   }
 
   /**
@@ -169,8 +175,8 @@ export class ProductInfoSystem extends createSystem({
   }
 
   private show(entity: Entity): void {
-    if (this.shown === entity) return;
-    this.shown = entity;
+    if (this.current === entity) return;
+    this.cardEntity.setValue(ProductCard, 'shown', entity);
     playCue('tick', 0.5);
     this.nameText?.setProperties({ text: entity.getValue(Product, 'name') ?? '' });
     this.priceText?.setProperties({ text: entity.getValue(Product, 'price') ?? '' });
@@ -179,23 +185,24 @@ export class ProductInfoSystem extends createSystem({
   }
 
   private hide(): void {
-    this.shown = undefined;
     if (!this.card) return;
+    this.cardEntity.setValue(ProductCard, 'shown', null);
     this.card.visible = false;
     this.card.position.set(0, HIDDEN_Y, 0);
   }
 
   update(delta: number): void {
     if (!this.card) return;
-    const target = this.forced ?? this.rayPick() ?? this.pick();
+    const target = this.cardEntity.getValue(ProductCard, 'forced') ?? this.rayPick() ?? this.pick();
     if (target) {
-      this.linger = LINGER;
+      this.cardEntity.setValue(ProductCard, 'linger', LINGER);
       this.show(target);
-    } else if (this.shown) {
-      this.linger -= delta;
-      if (this.linger <= 0 || this.shown.hasComponent(Grabbed)) return this.hide();
+    } else if (this.card.visible) {
+      const linger = this.cardEntity.getValue(ProductCard, 'linger')! - delta;
+      this.cardEntity.setValue(ProductCard, 'linger', linger);
+      if (linger <= 0 || this.current?.hasComponent(Grabbed)) return this.hide();
     }
-    const object = this.shown?.object3D;
+    const object = this.current?.object3D;
     if (!object) return;
     // Beside the product on the right as you look at it, its lower edge level
     // with the product's top so it covers neither the product nor its

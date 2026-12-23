@@ -55,6 +55,7 @@ export class RoundTimerSystem extends createSystem({}) {
   private lastWholeSecond = -1;
 
   init(): void {
+    if (game.entity?.hasComponent(RoundTimer)) this.lastWholeSecond = Math.ceil(timeRemaining());
     this.cleanupFuncs.push(
       on('reset', () => {
         const entity = game.entity;

@@ -107,6 +107,7 @@ export class SceneTagSystem extends createSystem({
     this.cleanupFuncs.push(
       this.queries.tagged.subscribe('qualify', reindex),
       this.queries.tagged.subscribe('disqualify', unindex),
+      () => index.clear(),
     );
   }
 }

@@ -13,6 +13,7 @@ import {
   CanvasTexture,
   Color,
   createSystem,
+  Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -80,14 +81,30 @@ function dot(): CanvasTexture {
 }
 const GRAVITY = -3.5;
 
+/** Effects on screen. Kept outside the system, so they go on after a reload. */
+const live = {
+  bursts: [] as Burst[],
+  flashes: [] as Flash[],
+  damage: null as Mesh | null,
+  damageAge: DAMAGE_TIME,
+};
+
+/** Take an effect out of the scene and free it (three.js uploads it again if it comes back). */
+function remove(object: Mesh | Points): void {
+  object.removeFromParent();
+  object.geometry.dispose();
+  (object.material as Material).dispose();
+}
+
 /** Particle bursts, sound cues and haptics for hits, misses and spawns. */
 export class HitFeedbackSystem extends createSystem({}) {
-  private bursts: Burst[] = [];
-  private flashes: Flash[] = [];
-  private damage: Mesh | null = null;
-  private damageAge = DAMAGE_TIME;
+  private readonly bursts = live.bursts;
+  private readonly flashes = live.flashes;
 
   init(): void {
+    for (const { points } of this.bursts) this.scene.add(points);
+    for (const { mesh } of this.flashes) this.scene.add(mesh);
+    if (live.damage) this.player.head.add(live.damage);
     this.cleanupFuncs.push(
       on('hit', ({ target, points, at, hand }) => {
         const destroyed = (target.object3D && points !== 0) || points < 0;
@@ -105,6 +122,12 @@ export class HitFeedbackSystem extends createSystem({}) {
       on('spawn', () => {
         if (options.sound) playCue('spawn', 0.5);
       }),
+      () => {
+        for (const { points } of this.bursts) remove(points);
+        for (const { mesh } of this.flashes) remove(mesh);
+        if (live.damage) remove(live.damage);
+        dotTexture?.dispose();
+      },
     );
   }
 
@@ -125,17 +148,17 @@ export class HitFeedbackSystem extends createSystem({}) {
       pulse(this.world, 'right', 0.9, 120);
     }
     if (!options.damageFlash) return;
-    if (!this.damage) {
-      this.damage = new Mesh(
+    if (!live.damage) {
+      live.damage = new Mesh(
         new SphereGeometry(0.3, 16, 12),
         new MeshBasicMaterial({ color: 0xff2020, side: BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false }),
       );
-      this.damage.renderOrder = 999;
-      this.damage.raycast = () => {};
-      this.player.head.add(this.damage);
+      live.damage.renderOrder = 999;
+      live.damage.raycast = () => {};
+      this.player.head.add(live.damage);
     }
-    this.damage.visible = true;
-    this.damageAge = 0;
+    live.damage.visible = true;
+    live.damageAge = 0;
   }
 
   /** A quick expanding, fading shell at `at`. */
@@ -191,11 +214,11 @@ export class HitFeedbackSystem extends createSystem({}) {
   }
 
   update(delta: number): void {
-    if (this.damage?.visible) {
-      this.damageAge += delta;
-      const t = Math.min(1, this.damageAge / DAMAGE_TIME);
-      (this.damage.material as MeshBasicMaterial).opacity = 0.45 * (1 - t);
-      if (t >= 1) this.damage.visible = false;
+    if (live.damage?.visible) {
+      live.damageAge += delta;
+      const t = Math.min(1, live.damageAge / DAMAGE_TIME);
+      (live.damage.material as MeshBasicMaterial).opacity = 0.45 * (1 - t);
+      if (t >= 1) live.damage.visible = false;
     }
     for (let f = this.flashes.length - 1; f >= 0; f--) {
       const flash = this.flashes[f];
@@ -204,9 +227,7 @@ export class HitFeedbackSystem extends createSystem({}) {
       flash.mesh.scale.setScalar(1 + t * 2.5);
       (flash.mesh.material as MeshBasicMaterial).opacity = Math.max(0, 0.6 * (1 - t));
       if (t >= 1) {
-        this.scene.remove(flash.mesh);
-        flash.mesh.geometry.dispose();
-        (flash.mesh.material as MeshBasicMaterial).dispose();
+        remove(flash.mesh);
         this.flashes.splice(f, 1);
       }
     }
@@ -225,9 +246,7 @@ export class HitFeedbackSystem extends createSystem({}) {
       const material = burst.points.material as PointsMaterial;
       material.opacity = Math.max(0, 1 - burst.age / LIFETIME);
       if (burst.age >= LIFETIME) {
-        this.scene.remove(burst.points);
-        burst.points.geometry.dispose();
-        material.dispose();
+        remove(burst.points);
         this.bursts.splice(b, 1);
       }
     }
