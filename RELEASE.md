@@ -44,6 +44,7 @@ must not install `@iwsdk/example-assets` or use its copy plugin.
 Notes
 
 - You can create multiple changesets across PRs; they’ll be combined when we cut a release.
+- IWSDK 2.0 work goes to the `iwsdk-2.0` branch. `main` stays on 1.x.
 
 ## Cutting a Release (Maintainer)
 
