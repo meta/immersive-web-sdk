@@ -43,7 +43,7 @@ export class MySystem extends createSystem(
 
   init() {
     this.temp = new Vector3();
-    this.queries.items.subscribe('qualify', (entity) => { /* matched */ });
+    this.cleanupFuncs.push(this.queries.items.subscribe('qualify', (entity) => { /* matched */ }));
     this.cleanupFuncs.push(this.config.speed.subscribe((v) => { /* … */ }));
   }
 

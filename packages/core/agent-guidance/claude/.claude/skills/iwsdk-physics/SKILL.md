@@ -162,7 +162,7 @@ export class FrameSystem extends createSystem({
   private still = 0;
 
   init(): void {
-    this.queries.held.subscribe('disqualify', () => (this.since = 0)); // released: the roll starts
+    this.cleanupFuncs.push(this.queries.held.subscribe('disqualify', () => (this.since = 0))); // released: the roll starts
   }
 
   update(delta: number): void {

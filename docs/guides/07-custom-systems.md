@@ -99,13 +99,14 @@ this.queries.myQuery.entities.forEach((entity) => {
 });
 
 // React to entities entering/leaving queries
-this.queries.regenerating.subscribe('qualify', (entity) => {
-  // Called when entity newly matches query
-});
-
-this.queries.regenerating.subscribe('disqualify', (entity) => {
-  // Called when entity stops matching query
-});
+this.cleanupFuncs.push(
+  this.queries.regenerating.subscribe('qualify', (entity) => {
+    // Called when entity newly matches query
+  }),
+  this.queries.regenerating.subscribe('disqualify', (entity) => {
+    // Called when entity stops matching query
+  }),
+);
 ```
 
 **Config values** are converted to signals accessible via `this.config.propertyName.value`:
@@ -132,13 +133,14 @@ init() {
   this.tempVector = new Vector3();
 
   // Set up reactive subscriptions
-  this.queries.myQuery.subscribe('qualify', (entity) => {
-    // Called when an entity newly matches the query
-  });
-
-  this.queries.myQuery.subscribe('disqualify', (entity) => {
-    // Called when an entity stops matching the query
-  });
+  this.cleanupFuncs.push(
+    this.queries.myQuery.subscribe('qualify', (entity) => {
+      // Called when an entity newly matches the query
+    }),
+    this.queries.myQuery.subscribe('disqualify', (entity) => {
+      // Called when an entity stops matching the query
+    }),
+  );
 }
 ```
 
@@ -228,9 +230,11 @@ export class RobotSystem extends createSystem({
     this.vec3 = new Vector3();
 
     // Audio integration: Subscribe to click events
-    this.queries.robotClicked.subscribe('qualify', (entity) => {
-      AudioUtils.play(entity);
-    });
+    this.cleanupFuncs.push(
+      this.queries.robotClicked.subscribe('qualify', (entity) => {
+        AudioUtils.play(entity);
+      }),
+    );
   }
 
   // 4. update() - called every frame

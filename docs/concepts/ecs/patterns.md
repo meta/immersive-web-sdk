@@ -19,13 +19,95 @@ player.addComponent(Locomotion, { mode: MovementMode.Walk });
 Use query events to perform expensive setup once:
 
 ```ts
-this.queries.panels.subscribe('qualify', (e) => {
-  /* load UI config, attach */
-});
-this.queries.panels.subscribe('disqualify', (e) => {
-  /* cleanup */
-});
+this.cleanupFuncs.push(
+  this.queries.panels.subscribe('qualify', (e) => {
+    /* load UI config, attach */
+  }),
+  this.queries.panels.subscribe('disqualify', (e) => {
+    /* cleanup */
+  }),
+);
 ```
+
+## Rebuildable systems
+
+Do anything you want in Three.js, as long as your system can rebuild it from components.
+
+- Keep everything that must survive in components: score, timers, phase, velocity, random seed. Three.js objects are a
+  view of them.
+- Set up from current component values, for entities that already exist as well as new ones. After a hot reload no
+  change event fires. `subscribe('qualify', fn, true)` also calls `fn` for the entities that match already.
+- Clean up everything the system created or changed: listeners, objects, materials, and any property it replaced on an
+  imported model. Push each undo into `this.cleanupFuncs`. If you override `destroy()`, call `super.destroy()`.
+- If a transition must resume part-way, store its progress or start time in a component.
+- Play sounds and other one-time outputs when something happens during play, not during setup.
+- Purely cosmetic state may be lost if the system says so.
+
+Think of React effects: set up, update, clean up. A system written this way can be replaced while the app runs, and
+its scene can be restored later from the components alone.
+
+```ts
+export class LampSystem extends createSystem({ lamps: { required: [Lamp] } }) {
+  private views = new Map<
+    Entity,
+    { glow: MeshStandardMaterial; undo: () => void }
+  >();
+
+  init() {
+    const add = (lamp: Entity) => {
+      const mesh = lamp.object3D as Mesh;
+      const original = mesh.material;
+      const glow = new MeshStandardMaterial({ emissive: 0x0066ff });
+      mesh.material = glow;
+      const undo = () => {
+        mesh.material = original;
+        glow.dispose();
+      };
+      this.views.set(lamp, { glow, undo });
+    };
+    const remove = (lamp: Entity) => {
+      this.views.get(lamp)?.undo();
+      this.views.delete(lamp);
+    };
+    this.cleanupFuncs.push(
+      // `true`: also called for the lamps that exist already
+      this.queries.lamps.subscribe('qualify', add, true),
+      this.queries.lamps.subscribe('disqualify', remove),
+      () => this.views.forEach(({ undo }) => undo()),
+    );
+  }
+
+  update(delta: number) {
+    for (const [lamp, { glow }] of this.views) {
+      const elapsed = lamp.getValue(Lamp, 'elapsed')! + delta; // progress lives in the component
+      lamp.setValue(Lamp, 'elapsed', elapsed);
+      glow.emissiveIntensity = 1 + Math.sin(elapsed * 3);
+    }
+  }
+}
+```
+
+### Edit systems while the app runs
+
+New projects have `"dev": { "hotSystems": true }` in `iwsdk.config.json`. When you save a file whose exports are all
+systems, IWSDK replaces those systems in the running app. Entities, components, physics and the XR session stay as
+they are. Every other edit reloads the page.
+
+Existing projects reload the page for every edit until you add the setting. Before you do, start the app with it and
+run:
+
+```bash
+npx @iwsdk/cli ecs check-reload
+```
+
+It rebuilds each system and reports component values or pixels that changed, and entities, objects, listeners,
+subscriptions and GPU resources that were left behind. If it finds any, it exits with 1. It compares one moment, so it does not notice a private field
+that only matters to later frames.
+
+If an edit reloads the page when you expected it not to, the same command lists the file and the reason under
+`notReplaceable`. Usually the file also exports a constant or defines a component; move that to its own file.
+
+On the Node runtime started with `@iwsdk/cli`, edits wait for `npx @iwsdk/cli browser reload`, which loads a fresh page.
 
 ## Avoid O(N²)
 

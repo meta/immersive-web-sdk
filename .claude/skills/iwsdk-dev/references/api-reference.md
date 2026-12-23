@@ -58,9 +58,11 @@ export class BadSystem extends createSystem({
   private myEntities: Entity[] = []; // DON'T DO THIS
 
   init() {
-    this.queries.items.subscribe('qualify', (entity) => {
-      this.myEntities.push(entity); // BAD: manually tracking entities
-    });
+    this.cleanupFuncs.push(
+      this.queries.items.subscribe('qualify', (entity) => {
+        this.myEntities.push(entity); // BAD: manually tracking entities
+      }),
+    );
   }
 }
 
@@ -89,14 +91,18 @@ export class ReactiveSystem extends createSystem({
 }) {
   init() {
     // React when entities enter the query
-    this.queries.interactables.subscribe('qualify', (entity) => {
-      this.setupEventListeners(entity);
-    });
+    this.cleanupFuncs.push(
+      this.queries.interactables.subscribe('qualify', (entity) => {
+        this.setupEventListeners(entity);
+      }),
+    );
 
     // React when entities leave the query
-    this.queries.interactables.subscribe('disqualify', (entity) => {
-      this.cleanupEventListeners(entity);
-    });
+    this.cleanupFuncs.push(
+      this.queries.interactables.subscribe('disqualify', (entity) => {
+        this.cleanupEventListeners(entity);
+      }),
+    );
   }
 }
 ```
@@ -883,10 +889,12 @@ export class MyARSystem extends createSystem({
   anchors: { required: [XRAnchor] },
 }) {
   init() {
-    this.queries.planes.subscribe('qualify', (entity) => {
-      // New plane detected
-      const plane = entity.object3D;
-    });
+    this.cleanupFuncs.push(
+      this.queries.planes.subscribe('qualify', (entity) => {
+        // New plane detected
+        const plane = entity.object3D;
+      }),
+    );
   }
 }
 ```
@@ -1585,9 +1593,11 @@ export class MyInteractionSystem extends createSystem({
   pressed: { required: [MyComponent, Pressed] },
 }) {
   init() {
-    this.queries.pressed.subscribe('qualify', (entity) => {
-      // Entity was just clicked/selected
-    });
+    this.cleanupFuncs.push(
+      this.queries.pressed.subscribe('qualify', (entity) => {
+        // Entity was just clicked/selected
+      }),
+    );
   }
 }
 ```

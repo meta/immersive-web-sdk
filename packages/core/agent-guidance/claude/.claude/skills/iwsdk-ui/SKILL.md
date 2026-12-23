@@ -145,7 +145,7 @@ class PanelSystem extends createSystem({
   activated: { required: [ActionMarker, Pressed] },
 }) {
   init(): void {
-    this.queries.activated.subscribe('qualify', () => this.advance());
+    this.cleanupFuncs.push(this.queries.activated.subscribe('qualify', () => this.advance()));
   }
 
   private advance(): void {

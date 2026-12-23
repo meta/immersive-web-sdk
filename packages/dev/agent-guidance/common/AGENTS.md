@@ -19,6 +19,25 @@ npx @iwsdk/dev reference search "thumbstick axes"     # keywords; then:
 npx @iwsdk/dev reference api PhysicsManipulation     # one API, with its signature and docs
 ```
 
+## Systems that can be rebuilt
+
+Do anything you want in Three.js, as long as your system can rebuild it from components.
+
+- Keep everything that must survive in components: score, timers, phase, velocity, random seed. Three.js objects are a
+  view of them.
+- Set up from current component values, for entities that already exist as well as new ones. After a hot reload no
+  change event fires. `subscribe('qualify', fn, true)` also calls `fn` for the entities that match already.
+- Clean up everything the system created or changed: listeners, objects, materials, and any property it replaced on an
+  imported model. Push each undo into `this.cleanupFuncs`. If you override `destroy()`, call `super.destroy()`.
+- If a transition must resume part-way, store its progress or start time in a component.
+- Play sounds and other one-time outputs when something happens during play, not during setup.
+- Purely cosmetic state may be lost if the system says so in a comment.
+
+Give each system its own file that exports only systems, and declare components in another file. Then an edit to it is
+applied in the running app, with the game state kept (`dev.hotSystems` in `iwsdk.config.json`). Any other edit loads a
+fresh page. If an edit left duplicates or lost state, run `npx @iwsdk/dev ecs check-reload`; it is not needed after
+every edit.
+
 ## What create made, and what you replace
 
 A neutral **studio environment** and no app content. The environment is declarative: the floor and the low stage
@@ -65,14 +84,16 @@ panel by this rule, then confirm it with `npx @iwsdk/dev ui placement` (or `npx 
 ```bash
 npx @iwsdk/dev clock advance 3s       # starts the app (once, 5-20 s); exit 0 = it ran with no app error
 # write code, then:
-npx @iwsdk/dev clock advance 3s       # applies your edit first (a fresh page); the summary says what happened
+npx @iwsdk/dev clock advance 3s       # applies your edit first; the summary says what happened
 npx @iwsdk/dev page screenshot --output-file artifacts/after.png
 npx @iwsdk/dev check                  # before you finish
 ```
 
 - Nothing to start or stop. The first command that needs the app starts it; after you edit code, the next command
-  loads a fresh page with the new code first (`session.event: "reloaded"`) and re-enters XR if the old page was in
-  XR; an unused session stops itself 15 min after its last command. `npx @iwsdk/dev help session` has the details.
+  applies it first. An edit to a systems file replaces those systems on the same page (`session.event: "updated"`).
+  Any other edit loads a fresh page (`"reloaded"`) and re-enters XR if the old page was in XR; an unused session stops itself 15 min after its last command. `npx @iwsdk/dev help session` has the details.
+- A systems edit that fails answers `app_update_failed`: the previous version still runs. Fix the file and run the same
+  command again.
 - A fresh page that does not load answers `clock_app_not_ready` with the errors (`error.details.errors`): fix the
   code and run the same command again.
 - Reads and edits (ecs, ui inspect, screenshot) never move time. Inputs (xr, page interact) take
@@ -102,7 +123,7 @@ progress goes to stderr only on a terminal or a separate stderr. `--raw` is acce
 - `summary` says what happened in one sentence (for `clock advance`: the stop reason, frames, the last image and the
   first app error with file:line). Read it first.
 - `session` is on every reply that talks to the app. `session.event` says when this command started the app
-  (`started`), applied your edits (`reloaded`, with `because`, `xr`, `droppedInputs`) or restarted the server
+  (`started`), applied your edits (`updated`: same page; `reloaded`: a fresh one, with `because`, `xr`, `droppedInputs`) or restarted the server
   (`restarted`). A `page` that changed since your last command means the page was replaced.
 - Exit 0: the command ran and its answer is in the JSON (also "the condition did not hold" and `check` findings).
   Exit 1: it failed (`error.next` has runnable commands). `clock advance` adds 4 (the app stalled or crashed) and 5

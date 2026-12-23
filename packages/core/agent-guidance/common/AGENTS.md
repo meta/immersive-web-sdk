@@ -125,6 +125,24 @@ never declares URLs, geometry or materials — only manifest IDs.
 imports that same manifest to build its inspector, so a component that is not in
 it cannot be authored in scenes.
 
+**Systems can be rebuilt from components.** Do anything you want in Three.js, as long as your system can rebuild it from components.
+
+- Keep everything that must survive in components: score, timers, phase, velocity, random seed. Three.js objects are a
+  view of them.
+- Set up from current component values, for entities that already exist as well as new ones. After a hot reload no
+  change event fires. `subscribe('qualify', fn, true)` also calls `fn` for the entities that match already.
+- Clean up everything the system created or changed: listeners, objects, materials, and any property it replaced on an
+  imported model. Push each undo into `this.cleanupFuncs`. If you override `destroy()`, call `super.destroy()`.
+- If a transition must resume part-way, store its progress or start time in a component.
+- Play sounds and other one-time outputs when something happens during play, not during setup.
+- Purely cosmetic state may be lost if the system says so in a comment.
+
+Give each system its own file that exports only systems. With `"dev": { "hotSystems": true }` in `iwsdk.config.json`
+(new projects have it), saving that file replaces the system in the running app and keeps the game state and the XR
+session. Any other edit reloads the page. On the Node runtime, edits wait for `npx @iwsdk/cli browser reload`, which
+loads a fresh page. If an edit left duplicates or lost state, or before you turn this on in an older project, run
+`npx @iwsdk/cli ecs check-reload`; it is not needed after every edit.
+
 **Import Three.js from `@iwsdk/core`, never from `three`.** `@iwsdk/core`
 re-exports all of Three; importing `three` directly creates a duplicate instance
 and subtle breakage. Exception: `import type { GLTF } from 'three/addons/...'`.

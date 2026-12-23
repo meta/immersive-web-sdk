@@ -126,6 +126,11 @@ origin in the virtual environment.
 environment, IWER, activation, and build injection. The managed editor and
 command session are always available for manifest-first development servers.
 
+`dev.hotSystems: true` replaces edited systems in the running app instead of
+reloading the page. New projects have it. See
+[Rebuildable systems](/concepts/ecs/patterns#rebuildable-systems) before you
+turn it on in an existing project.
+
 `dev.targetDevicePreview` adds a development-only Meta VR Glasses gaze
 preview to a physical Quest headset while preserving its browser-owned viewer,
 hands, and controllers. With `gazeSimulation: "head"`, the default, IWER adds a

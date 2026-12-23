@@ -44,9 +44,11 @@ export class MySystem extends createSystem(
   },
 ) {
   init() {
-    this.queries.groupA.subscribe('qualify', (e) => {
-      /*…*/
-    });
+    this.cleanupFuncs.push(
+      this.queries.groupA.subscribe('qualify', (e) => {
+        /*…*/
+      }),
+    );
   }
   update(dt: number) {
     for (const e of this.queries.groupB.entities) {

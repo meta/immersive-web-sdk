@@ -60,9 +60,9 @@ export class MoleSystem extends createSystem({
   hit: { required: [Mole, Pressed] },
 }) {
   init() {
-    this.queries.hit.subscribe('qualify', (entity) => {
+    this.cleanupFuncs.push(this.queries.hit.subscribe('qualify', (entity) => {
       entity.setValue(Mole, 'up', false); // fires once per press
-    });
+    }));
   }
   update(delta: number, time: number) {
     for (const entity of this.queries.moles.entities) {
@@ -77,6 +77,57 @@ export class MoleSystem extends createSystem({
   `this.cleanupFuncs` (push teardown functions), `this.queries.<name>.entities`.
 - Query filters: `{ required: [A], excluded: [B], where: [gt(A, 'hp', 0)] }` (`eq ne lt le gt ge isin nin`).
 - Allocate vectors in `init()` or as class fields, never in `update()`.
+
+### Make systems rebuildable
+
+The rules are in AGENTS.md, "Systems that can be rebuilt". A system that shows a changing value:
+
+```ts
+// src/lamp-component.ts: components only. src/lamp.ts: systems only, so an edit keeps the app running.
+export class LampSystem extends createSystem({ lamps: { required: [Lamp] } }) {
+  private views = new Map<
+    Entity,
+    { glow: MeshStandardMaterial; undo: () => void }
+  >();
+
+  init() {
+    const add = (lamp: Entity) => {
+      const mesh = lamp.object3D as Mesh;
+      const original = mesh.material;
+      const glow = new MeshStandardMaterial({ emissive: 0x0066ff });
+      mesh.material = glow;
+      const undo = () => {
+        mesh.material = original;
+        glow.dispose();
+      };
+      this.views.set(lamp, { glow, undo });
+    };
+    const remove = (lamp: Entity) => {
+      this.views.get(lamp)?.undo();
+      this.views.delete(lamp);
+    };
+    this.cleanupFuncs.push(
+      // `true`: also called for the lamps that exist already
+      this.queries.lamps.subscribe('qualify', add, true),
+      this.queries.lamps.subscribe('disqualify', remove),
+      () => this.views.forEach(({ undo }) => undo()),
+    );
+  }
+
+  update(delta: number) {
+    for (const [lamp, { glow }] of this.views) {
+      const elapsed = lamp.getValue(Lamp, 'elapsed')! + delta; // progress lives in the component
+      lamp.setValue(Lamp, 'elapsed', elapsed);
+      glow.emissiveIntensity = 1 + Math.sin(elapsed * 3);
+    }
+  }
+}
+```
+
+- Create the app's entities once, at startup. A system that creates an entity in `init()` removes it in `cleanupFuncs`.
+- For arrays (particles, stroke points) use a `Types.Object` field with plain data or typed arrays, one per entity.
+  Never store a mesh, a function or an audio node in a component.
+- Look up another system when you need it (`this.world.getSystem(Other)`); do not keep a reference to it.
 
 ## Creating things in code
 
@@ -211,61 +262,93 @@ same at any frame rate, and with `e * e`, so it fades before the swirl and the f
 after the shake, held or put down.
 
 ```ts
-import { BufferAttribute, BufferGeometry, createComponent, createSystem, Mesh, MeshStandardMaterial,
-  OneHandGrabbable, Points, PointsMaterial, SphereGeometry, Types, Vector3 } from '@iwsdk/core';
+// src/globe.ts: the component, its numbers and the builder.
+import { createComponent, Mesh, MeshStandardMaterial, OneHandGrabbable, SphereGeometry, Types, Vector3,
+  type World } from '@iwsdk/core';
 
 export const Globe = createComponent('Globe', {
+  positions: { type: Types.Object, default: null },
+  velocities: { type: Types.Object, default: null },
+  previous: { type: Types.Vec3, default: [0, 0, 0] },
+  seed: { type: Types.Int32, default: 17 },
   energy: { type: Types.Float32, default: 0 },
   airborne: { type: Types.Int16, default: 0 }, // particles above the bed band: what a capture shows
   high: { type: Types.Int16, default: 0 }, // particles in the top of the glass: 0 once settled
 });
-const N = 400, R = 0.11; // particles; inner radius (m)
-const SETTLE_S = 4, SINK = 0.06, STIR = 4; // energy fade (s); sink speed (m/s); kick strength
-const FLOOR = -R * 0.85, BAND = 0.015; // the bed; a particle within BAND above it is settled
+export const N = 400, R = 0.11; // particles; inner radius (m)
+export const FLOOR = -R * 0.85; // the bed
 const BED_R = Math.sqrt(R * R - FLOOR * FLOOR); // the bed's radius at the glass
 
+// Call once at startup, after registering Globe.
+export function makeGlobe(world: World) {
+  const glass = new Mesh(new SphereGeometry(R + 0.01, 32, 16),
+    new MeshStandardMaterial({ color: '#bfe3ff', transparent: true, opacity: 0.25 }));
+  glass.name = 'Globe';
+  glass.position.set(0.3, 1.2, -0.5);
+  const globe = world.createTransformEntity(glass);
+  const positions = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const a = i * 2.39996, r = Math.sqrt(i / N) * BED_R * 0.9;
+    positions.set([Math.cos(a) * r, FLOOR, Math.sin(a) * r], i * 3);
+  }
+  globe.addComponent(Globe, { positions, velocities: new Float32Array(N * 3) });
+  glass.getWorldPosition(new Vector3()).toArray(globe.getVectorView(Globe, 'previous'));
+  globe.addComponent(OneHandGrabbable);
+}
+
+// src/snow.ts: the system only, so an edit keeps the globe running.
+import { BufferAttribute, BufferGeometry, createSystem, Points, PointsMaterial, Vector3, type Entity } from '@iwsdk/core';
+import { FLOOR, Globe, N, R } from './globe.js';
+
+const SETTLE_S = 4, SINK = 0.06, STIR = 4; // energy fade (s); sink speed (m/s); kick strength
+const BAND = 0.015; // a particle within BAND above the bed is settled
+
 export class SnowSystem extends createSystem({ globes: { required: [Globe] } }) {
-  private p = new Float32Array(N * 3); // positions in the globe's local frame
-  private v = new Float32Array(N * 3);
-  private geometry = new BufferGeometry();
   private now = new Vector3();
   private last = new Vector3();
+  private views = new Map<Entity, Points>();
 
-  init(): void {
-    const glass = new Mesh(new SphereGeometry(R + 0.01, 32, 16),
-      new MeshStandardMaterial({ color: '#bfe3ff', transparent: true, opacity: 0.25 }));
-    glass.name = 'Globe';
-    glass.position.set(0.3, 1.2, -0.5);
-    const globe = this.world.createTransformEntity(glass);
-    globe.addComponent(Globe);
-    globe.addComponent(OneHandGrabbable);
-    for (let i = 0; i < N; i++) { // start settled on the bed
-      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * BED_R * 0.9;
-      this.p.set([Math.cos(a) * r, FLOOR, Math.sin(a) * r], i * 3);
-    }
-    this.geometry.setAttribute('position', new BufferAttribute(this.p, 3));
-    glass.add(new Points(this.geometry, new PointsMaterial({ color: '#ffffff', size: 0.008 })));
-    glass.getWorldPosition(this.last);
+  init() {
+    const remove = (g: Entity) => {
+      const view = this.views.get(g);
+      if (!view) return;
+      view.removeFromParent();
+      view.geometry.dispose();
+      (view.material as PointsMaterial).dispose();
+      this.views.delete(g);
+    };
+    this.cleanupFuncs.push(this.queries.globes.subscribe('qualify', g => {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new BufferAttribute(g.getValue(Globe, 'positions') as Float32Array, 3));
+      const view = new Points(geometry, new PointsMaterial({ color: '#ffffff', size: 0.008 }));
+      g.object3D!.add(view);
+      this.views.set(g, view);
+    }, true), this.queries.globes.subscribe('disqualify', remove),
+      () => this.views.forEach((_, g) => remove(g)));
   }
 
   update(delta: number): void {
     if (delta <= 0) return;
-    for (const globe of this.queries.globes.entities) {
+    for (const [globe, view] of this.views) {
+      const previous = globe.getVectorView(Globe, 'previous');
       globe.object3D!.getWorldPosition(this.now);
-      const speed = this.now.distanceTo(this.last) / delta;
-      this.last.copy(this.now);
+      const speed = this.now.distanceTo(this.last.fromArray(previous)) / delta;
+      this.now.toArray(previous);
+      let seed = globe.getValue(Globe, 'seed')!;
+      const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
       let e = globe.getValue(Globe, 'energy')!;
       if (speed > 0.4) e = Math.min(1, e + speed * delta * 1.5);
       e = Math.max(0, e - delta / SETTLE_S);
       globe.setValue(Globe, 'energy', e);
-      const { p, v } = this;
+      const p = globe.getValue(Globe, 'positions') as Float32Array;
+      const v = globe.getValue(Globe, 'velocities') as Float32Array;
       const drag = Math.min(1, 3 * delta); // liquid: velocity relaxes toward the sink speed
       const kick = STIR * e * e * Math.sqrt(delta); // zero-mean turbulence, any frame rate
       let airborne = 0, high = 0;
       for (let i = 0; i < N * 3; i += 3) {
-        v[i] += -p[i + 2] * 6 * e * delta + (Math.random() - 0.5) * kick; // swirl about local Y + kick
-        v[i + 1] += (Math.random() - 0.5) * kick; // no upward bias: the flakes fill the globe, then sink
-        v[i + 2] += p[i] * 6 * e * delta + (Math.random() - 0.5) * kick;
+        v[i] += -p[i + 2] * 6 * e * delta + (random() - 0.5) * kick; // swirl about local Y + kick
+        v[i + 1] += (random() - 0.5) * kick; // no upward bias: the flakes fill the globe, then sink
+        v[i + 2] += p[i] * 6 * e * delta + (random() - 0.5) * kick;
         v[i] -= v[i] * drag;
         v[i + 1] += (-SINK - v[i + 1]) * drag;
         v[i + 2] -= v[i + 2] * drag;
@@ -282,7 +365,11 @@ export class SnowSystem extends createSystem({ globes: { required: [Globe] } }) 
       }
       globe.setValue(Globe, 'airborne', airborne);
       globe.setValue(Globe, 'high', high);
-      this.geometry.attributes.position.needsUpdate = true;
+      globe.setValue(Globe, 'seed', seed);
+      if (view.geometry.attributes.position.array !== p) {
+        view.geometry.setAttribute('position', new BufferAttribute(p, 3));
+      }
+      view.geometry.attributes.position.needsUpdate = true;
     }
   }
 }
@@ -334,7 +421,9 @@ the scene JSON (`content: { type: 'asset', asset: '<id>' }`, plus `RayInteractab
 import { UIKitMLAsset } from '@iwsdk/core';
 const panel = this.world.requireSceneObject<UIKitMLAsset>('hud-panel');   // the scene node id
 const start = panel.requireElementById('start-button');                    // id="start-button" in the .uikitml
-start.addEventListener('click', () => this.startGame());
+const onStart = () => this.startGame();
+start.addEventListener('click', onStart);
+this.cleanupFuncs.push(() => start.removeEventListener('click', onStart));
 panel.requireElementById('score').setProperties({ text: `Score ${score}` }); // update text or style
 ```
 
@@ -374,7 +463,9 @@ The template's look is scene data in `public/scenes/main.iwsdk.scene.json`. Reth
 
 ```ts
 const enter = panel.requireElementById('enter-xr');
-enter.addEventListener('click', () => this.world.launchXR());
+const onEnter = () => this.world.launchXR();
+enter.addEventListener('click', onEnter);
+this.cleanupFuncs.push(() => enter.removeEventListener('click', onEnter));
 this.cleanupFuncs.push(this.world.visibilityState.subscribe((state) =>
   enter.setProperties({ display: state === VisibilityState.NonImmersive ? 'flex' : 'none' })));
 ```

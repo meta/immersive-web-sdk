@@ -75,8 +75,9 @@ export function forNodeAgentProfile(lines: string[]): string[] {
       "Start:  nothing to start. clock advance (and every app command) starts the session when it isn't running; its reply",
       '        has "session":{"event":"started","readyFrame",…}. The app is frozen at its first ready frame.',
       '        (scene setup can go on for a few frames after ready: clock advance 3s --until "quiet for 500ms")',
-      'Edits:  the next command after a code edit runs on a fresh page with the new code ("session":{"event":"reloaded"});',
-      '        XR is re-entered if the old page was in XR.',
+      'Edits:  the next command after a code edit applies it first. A file that exports only systems is replaced on the',
+      '        same page ("session":{"event":"updated"}); any other edit loads a fresh page ("reloaded") and re-enters XR',
+      '        if the old page was in XR.',
       'End:    nothing to end. An unused session stops itself 15 min after its last command (iwsdk stop stops it now).',
     ],
   );

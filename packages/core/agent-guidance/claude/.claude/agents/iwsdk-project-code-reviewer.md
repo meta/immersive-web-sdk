@@ -67,9 +67,11 @@ class MySystem extends createSystem({...}) {
   private myEntities: Entity[] = [];  // DON'T DO THIS
 
   init() {
-    this.queries.items.subscribe('qualify', (entity) => {
-      this.myEntities.push(entity);  // BAD
-    });
+    this.cleanupFuncs.push(
+      this.queries.items.subscribe('qualify', (entity) => {
+        this.myEntities.push(entity);  // BAD
+      }),
+    );
   }
 }
 
@@ -134,9 +136,11 @@ class MySystem extends createSystem({
   pressedItems: { required: [MyComponent, Pressed] }
 }) {
   init() {
-    this.queries.pressedItems.subscribe('qualify', (entity) => {
-      this.handlePress(entity);  // Called once when pressed
-    });
+    this.cleanupFuncs.push(
+      this.queries.pressedItems.subscribe('qualify', (entity) => {
+        this.handlePress(entity);  // Called once when pressed
+      }),
+    );
   }
 }
 ```
@@ -302,22 +306,19 @@ Systems should iterate existing entities in init(), not just subscribe to qualif
 ```typescript
 // ❌ BAD - Misses entities that exist before system starts
 init() {
-  this.queries.items.subscribe('qualify', (entity) => {
-    this.setupEntity(entity);
-  });
+  this.cleanupFuncs.push(
+    this.queries.items.subscribe('qualify', (entity) => {
+      this.setupEntity(entity);
+    }),
+  );
 }
 
 // ✅ GOOD - Handle existing AND new entities
 init() {
-  // Subscribe for NEW entities
-  this.queries.items.subscribe('qualify', (entity) => {
-    this.setupEntity(entity);
-  });
-
-  // ALSO handle existing entities
-  for (const entity of this.queries.items.entities) {
-    this.setupEntity(entity);
-  }
+  // `true`: also called for the entities that match already
+  this.cleanupFuncs.push(
+    this.queries.items.subscribe('qualify', (entity) => this.setupEntity(entity), true),
+  );
 }
 ```
 

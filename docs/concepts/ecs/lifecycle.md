@@ -69,12 +69,14 @@ for application behavior; IWSDK's existing render loop drives both APIs.
 - Subscribe to membership edges:
 
 ```ts
-this.queries.panels.subscribe('qualify', (e) => {
-  /* attach once */
-});
-this.queries.panels.subscribe('disqualify', (e) => {
-  /* cleanup */
-});
+this.cleanupFuncs.push(
+  this.queries.panels.subscribe('qualify', (e) => {
+    /* attach once */
+  }),
+  this.queries.panels.subscribe('disqualify', (e) => {
+    /* cleanup */
+  }),
+);
 ```
 
 ## Entity lifecycle
