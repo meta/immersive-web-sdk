@@ -15,6 +15,8 @@ declare module 'three' {
     // flexInstancedMesh is removed from core runtime; keep slot for compatibility if needed
     // flexInstancedMesh?: any;
     entityIdx?: number;
+    /** Slot and generation, as stored in a `Types.Entity` field. */
+    entityRef?: number;
     positionView?: Float32Array;
     rotationView?: Float32Array;
     quaternionView?: Float32Array;

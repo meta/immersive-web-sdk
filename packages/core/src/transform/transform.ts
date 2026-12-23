@@ -16,6 +16,11 @@ import { Transform } from './transform-component.js';
 
 export { Transform } from './transform-component.js';
 
+/** Entity slots are reused, so a reference also needs the generation. */
+function packEntityRef(entity: Entity): number {
+  return ((entity.generation & 0xff) << 24) | (entity.index & 0xffffff);
+}
+
 function attachToEntity(entity: Entity): void {
   const object3D = entity.object3D;
   if (!object3D) {
@@ -27,6 +32,7 @@ function attachToEntity(entity: Entity): void {
   (object3D as any).__transformAttached = true;
 
   object3D.entityIdx = entity.index;
+  object3D.entityRef = packEntityRef(entity);
   object3D.positionView = entity.getVectorView(
     Transform,
     'position',
@@ -88,7 +94,7 @@ function attachToEntity(entity: Entity): void {
     },
     set: (value) => {
       object3D._parent = value;
-      Transform.data.parent[entity.index] = value?.entityIdx ?? NullEntity;
+      Transform.data.parent[entity.index] = value?.entityRef ?? NullEntity;
     },
     configurable: true,
     enumerable: true,
@@ -105,6 +111,7 @@ function detachFromEntity(entity: Entity): void {
   }
 
   delete object3D.entityIdx;
+  delete object3D.entityRef;
   delete object3D.positionView;
   delete object3D.quaternionView;
   delete object3D.scaleView;
@@ -179,9 +186,9 @@ export class TransformSystem extends createSystem({
 
       if (!parentObject) {
         // no valid parent specified in Transform
-        if (object.parent?.entityIdx !== undefined) {
+        if (object.parent?.entityRef !== undefined) {
           // check whether object is already parented under an entity, if so, update parent in Transform
-          Transform.data.parent[entity.index] = object.parent.entityIdx;
+          Transform.data.parent[entity.index] = object.parent.entityRef;
         } else {
           // Default parent: active level if entity has LevelTag; otherwise scene (persistent)
           const targetEntity = entity.hasComponent(LevelTag)
