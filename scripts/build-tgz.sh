@@ -14,6 +14,13 @@ while [ $# -gt 0 ]; do
         --skip-reference-assets)
             # Accepted for older callers; the corpus is always built and bundled.
             ;;
+        --local-iwer)
+            # Bundle an unpublished IWER (a built packages/iwer of an immersive-web-emulation-runtime checkout) into
+            # vite-plugin-dev's emulator injection instead of the lockfile's npm iwer. For testing an IWER release
+            # before it is on npm; the plugin's declared range is unchanged.
+            shift
+            LOCAL_IWER_DIR="${1:?--local-iwer needs the iwer package directory}"
+            ;;
         *)
             echo "Unknown argument: $1" >&2
             exit 1
@@ -21,6 +28,16 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+# Resolve the local IWER directory against the caller's cwd now: the build changes directory before it is used.
+LOCAL_IWER_DIR="${LOCAL_IWER_DIR:-${IWSDK_LOCAL_IWER_DIR:-}}"
+if [ -n "$LOCAL_IWER_DIR" ]; then
+    if ! LOCAL_IWER_ABS="$(cd "$LOCAL_IWER_DIR" 2>/dev/null && pwd)"; then
+        echo "❌ --local-iwer $LOCAL_IWER_DIR: no such directory (from $(pwd))" >&2
+        exit 1
+    fi
+    LOCAL_IWER_DIR="$LOCAL_IWER_ABS"
+fi
 
 echo "🚀 Building standalone tgz packages..."
 
@@ -74,7 +91,7 @@ if [ ! -x "$BASE_DIR/node_modules/.bin/rollup" ]; then
 fi
 
 # Package build order (dependencies first)
-LEAF_PACKAGES=("blocks" "scene-composition" "xr-input" "locomotor" "example-assets" "cli" "create" "reference-assets" "reference")
+LEAF_PACKAGES=("blocks" "scene-composition" "xr-input" "locomotor" "example-assets" "cli" "runtime-node" "create" "reference-assets" "reference")
 ROOT_PACKAGES=("core" "dev-runtime" "vite-plugin-dev")
 
 # Function to backup package.json
@@ -282,6 +299,9 @@ build_leaf_packages() {
         fi
 
         build_and_pack_package "$package_dir" "build" "$package"
+        if [ "$package" = "vite-plugin-dev" ]; then
+            restore_iwer_link
+        fi
     done
 }
 
@@ -312,7 +332,7 @@ replace_workspace_deps() {
         console.log('     Replaced', name, '→', deps[name]);
       }
     }
-    repl(pkg.dependencies); repl(pkg.devDependencies); repl(pkg.peerDependencies);
+    repl(pkg.dependencies); repl(pkg.devDependencies); repl(pkg.optionalDependencies); repl(pkg.peerDependencies);
     fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
     "
 }
@@ -340,6 +360,10 @@ build_root_packages() {
         # Replace workspace dependencies with file dependencies
         replace_workspace_deps "$package_dir"
 
+        if [ "$package" = "vite-plugin-dev" ]; then
+            use_local_iwer
+        fi
+
         # Keep the installed workspace links for the build. The rewritten
         # manifest is consumed by `pnpm pack`; generated-app tests validate the
         # resulting tarballs with their file: dependencies installed.
@@ -352,8 +376,32 @@ build_root_packages() {
     done
 }
 
+# --local-iwer: point vite-plugin-dev's iwer link at the local build while the plugin builds; restored by cleanup.
+IWER_LINK="$PACKAGES_DIR/vite-plugin-dev/node_modules/iwer"
+IWER_LINK_BACKUP=""
+use_local_iwer() {
+    [ -n "$LOCAL_IWER_DIR" ] || return 0
+    local dir="$LOCAL_IWER_DIR"
+    if [ ! -f "$dir/lib/index.js" ] || [ ! -f "$dir/package.json" ]; then
+        echo "❌ --local-iwer $LOCAL_IWER_DIR is not a built iwer package (run its build first)" >&2
+        exit 1
+    fi
+    IWER_LINK_BACKUP="$(readlink "$IWER_LINK" || true)"
+    rm -f "$IWER_LINK"
+    ln -s "$dir" "$IWER_LINK"
+    echo "🔗 vite-plugin-dev bundles local iwer $(node -p "require('$dir/package.json').version") from $dir"
+}
+restore_iwer_link() {
+    if [ -n "$IWER_LINK_BACKUP" ]; then
+        rm -f "$IWER_LINK"
+        ln -s "$IWER_LINK_BACKUP" "$IWER_LINK"
+        IWER_LINK_BACKUP=""
+    fi
+}
+
 # Cleanup function
 cleanup() {
+    restore_iwer_link
     echo "🧹 Cleaning up backup files and temporary changes..."
     for package in "${ROOT_PACKAGES[@]}"; do
         local package_dir="$PACKAGES_DIR/$package"

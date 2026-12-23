@@ -376,6 +376,25 @@ importers:
         specifier: 4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.25)(@vitest/coverage-v8@4.1.11)(vite@7.3.6(@types/node@20.19.25)(terser@5.44.1)(yaml@2.8.3))
 
+  packages/runtime-node:
+    dependencies:
+      ws:
+        specifier: 8.21.1
+        version: 8.21.1
+    devDependencies:
+      '@types/ws':
+        specifier: ^8.5.13
+        version: 8.18.1
+      '@webxr-input-profiles/assets':
+        specifier: 1.0.20
+        version: 1.0.20
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.11
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@20.19.25)(@vitest/coverage-v8@4.1.11)(vite@7.3.6(@types/node@20.19.25)(terser@5.44.1)(yaml@2.8.3))
+
   packages/scene-composition:
     devDependencies:
       vitest:

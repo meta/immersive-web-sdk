@@ -12,6 +12,7 @@
       "@iwsdk/locomotor",
       "@iwsdk/reference",
       "@iwsdk/reference-assets",
+      "@iwsdk/runtime-node",
       "@iwsdk/scene-composition",
       "@iwsdk/vite-plugin-dev",
       "@iwsdk/xr-input"

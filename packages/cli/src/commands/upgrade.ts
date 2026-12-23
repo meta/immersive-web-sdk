@@ -55,6 +55,7 @@ export const RELEASED_PACKAGES = [
   '@iwsdk/dev-runtime',
   '@iwsdk/locomotor',
   '@iwsdk/reference',
+  '@iwsdk/runtime-node',
   '@iwsdk/scene-composition',
   '@iwsdk/vite-plugin-dev',
   '@iwsdk/xr-input',
