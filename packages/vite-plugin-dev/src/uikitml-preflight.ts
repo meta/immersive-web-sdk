@@ -10,11 +10,13 @@ import path from 'node:path';
 import {
   parse,
   resolveKitComponentSets,
+  type ComponentSet,
   type UIKitMLAst,
   type UIKitMLError,
   type UIKitMLElementNode,
   type UIKitMLNode,
 } from '@drawcall/uikitml';
+import { collectSourceFiles } from './bundle-feature-gates.js';
 
 const BUNDLED_FONT_CHARACTERS = new Set(
   `${Array.from({ length: 95 }, (_, index) =>
@@ -36,6 +38,52 @@ function formatParseError(error: UIKitMLError): string {
 
 export function validateUIKitMLSource(source: string, filePath: string): void {
   parseUIKitMLSource(source, filePath);
+}
+
+/** `componentSets` given a value other than an empty array. */
+const CUSTOM_COMPONENT_SETS = /\bcomponentSets\b\s*(?:[:=](?!\s*\[\s*\])|[,}])/;
+
+/**
+ * Whether the app's own source passes `features.spatialUI.componentSets`.
+ * Those definitions exist only at runtime, so the build cannot check the tags
+ * they add.
+ */
+async function declaresComponentSets(
+  sourceDirectory: string | undefined,
+): Promise<boolean> {
+  if (!sourceDirectory) {
+    return false;
+  }
+  for (const file of await collectSourceFiles(sourceDirectory)) {
+    if (CUSTOM_COMPONENT_SETS.test(await readFile(file, 'utf8'))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Tags the parser rejected as unknown, from its error list. */
+function unknownTags(errors: readonly UIKitMLError[]): string[] {
+  return errors.flatMap((error) => {
+    const tag =
+      error.code === 'unknown-component' &&
+      /^Unknown component <(.+)>\.$/.exec(error.message)?.[1];
+    return tag ? [tag] : [];
+  });
+}
+
+/**
+ * Stand-in for an app-defined component: accepts any property and children, so
+ * the rest of the document is still checked. It is only parsed, never created.
+ */
+function placeholderDefinition(kit: ComponentSet): ComponentSet[string] {
+  return {
+    component: Object.values(kit)[0].component,
+    schema: {
+      safeParse: (data: unknown) => ({ success: true, data }),
+    } as unknown as ComponentSet[string]['schema'],
+    canHaveChildren: true,
+  };
 }
 
 function describeElement(element: UIKitMLElementNode | undefined): string {
@@ -95,15 +143,32 @@ function fontCoverageWarning(
   return `[IWSDK] UIKitML font coverage warning in ${filePath}: the bundled font atlas does not contain ${details.join(', ')}.${customFontNote}`;
 }
 
-function parseUIKitMLSource(source: string, filePath: string): UIKitMLAst {
+function parseUIKitMLSource(
+  source: string,
+  filePath: string,
+  customTags?: Set<string>,
+): UIKitMLAst {
   if (/^\s*(?:<!doctype\s+html\b|<html(?:\s|>))/i.test(source)) {
     throw new Error(
       `[IWSDK] Invalid UIKitML ${filePath}: file contains an HTML document instead of UIKitML.`,
     );
   }
-  const result = parse(source, {
-    componentSets: resolveKitComponentSets('horizon'),
-  });
+  const kit = resolveKitComponentSets('horizon');
+  const custom: ComponentSet = {};
+  let result = parse(source, { componentSets: kit });
+  // An unknown tag hides its children from the parser, so repeat until no new
+  // tag appears.
+  while (customTags && !result.success) {
+    const tags = unknownTags(result.errors).filter((tag) => !(tag in custom));
+    if (tags.length === 0) {
+      break;
+    }
+    for (const tag of tags) {
+      custom[tag] = placeholderDefinition(kit[0]);
+      customTags.add(tag);
+    }
+    result = parse(source, { componentSets: [...kit, custom] });
+  }
   if (!result.success) {
     throw new Error(
       `[IWSDK] Invalid UIKitML ${filePath}:\n${result.errors
@@ -138,15 +203,36 @@ async function collectUIKitMLFiles(directory: string): Promise<string[]> {
   return files.flat().sort();
 }
 
+/**
+ * Validate every UIKitML file under `publicDirectory`. When the source under
+ * `sourceDirectory` passes `componentSets`, tags outside the built-in kit are
+ * reported as warnings instead of errors.
+ */
 export async function validateUIKitMLDirectory(
   publicDirectory: string,
+  sourceDirectory?: string,
 ): Promise<UIKitMLValidationResult> {
   const files = await collectUIKitMLFiles(publicDirectory);
+  const allowCustomTags =
+    files.length > 0 && (await declaresComponentSets(sourceDirectory));
   const failures: string[] = [];
   const warnings: string[] = [];
   for (const file of files) {
+    const customTags = allowCustomTags ? new Set<string>() : undefined;
     try {
-      const ast = parseUIKitMLSource(await readFile(file, 'utf8'), file);
+      const ast = parseUIKitMLSource(
+        await readFile(file, 'utf8'),
+        file,
+        customTags,
+      );
+      if (customTags?.size) {
+        warnings.push(
+          `[IWSDK] UIKitML ${file} uses ${[...customTags]
+            .map((tag) => `<${tag}>`)
+            .join(', ')}, not in the built-in kit. The build cannot check ` +
+            `these tags; make sure your spatialUI componentSets define them.`,
+        );
+      }
       const warning = fontCoverageWarning(ast, file);
       if (warning) {
         warnings.push(warning);

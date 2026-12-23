@@ -423,6 +423,23 @@ test('check fails on text written into elements authored empty', () => {
   assert.doesNotMatch(out, /tip-name"> is empty|vol"> is empty/);
 });
 
+test('check accepts tags from the app componentSets with a warning, and still checks the rest', () => {
+  const dir = scaffold();
+  const parser = fs.realpathSync(path.join(import.meta.dirname, '../../core/node_modules/@drawcall/uikitml'));
+  fs.mkdirSync(path.join(dir, 'node_modules/@drawcall'), { recursive: true });
+  fs.symlinkSync(parser, path.join(dir, 'node_modules/@drawcall/uikitml'));
+  const panel = path.join(dir, 'public/ui/badge.uikitml');
+  fs.mkdirSync(path.dirname(panel), { recursive: true });
+  fs.writeFileSync(panel, '<div><app-badge><AppIcon /></app-badge></div>');
+  assert.match(run(dir, 'check').out, /FAIL .*badge\.uikitml:\d+:\d+: Unknown component <app-badge>/);
+  fs.writeFileSync(path.join(dir, 'src/ui-options.ts'), 'export const spatialUI = { componentSets: [appSet] };\n');
+  const out = run(dir, 'check').out;
+  assert.match(out, /WARN .*badge\.uikitml: <app-badge>, <AppIcon> not in the built-in kit/);
+  assert.doesNotMatch(out, /Unknown component/);
+  fs.writeFileSync(panel, '<app-badge><div style="padding: 1px 2px" /></app-badge>');
+  assert.match(run(dir, 'check').out, /FAIL .*badge\.uikitml.*Invalid value for property "padding"/);
+});
+
 test('check fails on registered panels whose file was deleted', () => {
   const dir = scaffold();
   const assets = path.join(dir, 'src/assets.ts');

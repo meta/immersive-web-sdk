@@ -860,6 +860,33 @@ function emptyTextTargetProblems(p, files) {
   return problems;
 }
 
+/** Game code that gives spatialUI `componentSets` a value other than an empty array. */
+const CUSTOM_COMPONENT_SETS = /\bcomponentSets\b\s*(?:[:=](?!\s*\[\s*\])|[,}])/;
+
+/**
+ * Parse a panel; with `custom`, tags outside the kit get a stand-in definition so the rest is still checked. An unknown
+ * tag hides its children from the parser, so this repeats until no new tag appears.
+ */
+function parsePanel(parse, text, kit, custom) {
+  const added = {};
+  let result = parse(text, { componentSets: kit });
+  while (custom && !result.success) {
+    const tags = (result.errors ?? [])
+      .map((error) => error.code === 'unknown-component' && /^Unknown component <(.+)>\.$/.exec(error.message)?.[1])
+      .filter((tag) => tag && !(tag in added));
+    if (!tags.length) break;
+    for (const tag of tags) {
+      added[tag] = {
+        component: Object.values(kit[0])[0].component,
+        schema: { safeParse: (data) => ({ success: true, data }) },
+        canHaveChildren: true,
+      };
+    }
+    result = parse(text, { componentSets: [...kit, added] });
+  }
+  return { result, customTags: Object.keys(added) };
+}
+
 /** Parse every .uikitml file under public/ with the project's own UIKitML parser (a bad panel fails the whole level load). */
 async function uikitmlProblems(p) {
   const parser = path.join(p.dir, 'node_modules/@drawcall/uikitml/dist/index.js');
@@ -888,6 +915,7 @@ async function uikitmlProblems(p) {
     const { parse, resolveKitComponentSets } = await import(parser);
     const componentSets = resolveKitComponentSets('horizon');
     const problems = [...markupProblems];
+    const custom = CUSTOM_COMPONENT_SETS.test(gameSource(p));
     for (const file of files) {
       const text = fs.readFileSync(file, 'utf8');
       // The parser accepts CSS comments, but the runtime stylesheet loader rejects them
@@ -898,7 +926,10 @@ async function uikitmlProblems(p) {
           problems.push(`${path.relative(p.dir, file)}:${line}: CSS comments inside <style> break the panel at runtime; move the note to an XML comment (<!-- -->) outside <style>`);
         }
       }
-      const result = parse(text, { componentSets });
+      const { result, customTags } = parsePanel(parse, text, componentSets, custom);
+      if (result.success && customTags.length) {
+        problems.push(`WARN:${path.relative(p.dir, file)}: ${customTags.map((tag) => `<${tag}>`).join(', ')} not in the built-in kit; make sure your spatialUI componentSets define them`);
+      }
       for (const error of result.success ? [] : (result.errors ?? [])) {
         const at = error.range?.start ? `:${error.range.start.line}:${error.range.start.column}` : '';
         problems.push(`${path.relative(p.dir, file)}${at}: ${error.message}`);
@@ -2187,8 +2218,9 @@ async function cmdCheck(p, opts) {
     const st = lock.starter ? starters.get(lock.starter.id) : null;
     generateBlocksAssets(p, lock.blocks, st ? [st] : []);
   }
-  const problems = [...(await configProblems(p)), ...(await sceneProblems(p)), ...(await uikitmlProblems(p))];
+  const problems = [...(await configProblems(p)), ...(await sceneProblems(p))];
   const earlyWarnings = [];
+  for (const w of await uikitmlProblems(p)) (w.startsWith('WARN:') ? earlyWarnings : problems).push(w.replace(/^WARN:/, ''));
   // v55: round 8 turret and beach builds ran on the bare scaffold (robot demo files still there); `use` was never run.
   // v64: still a WARN in v55-v63, and 1 in 5 templates builds kept skipping the kit (they won 50% vs 62% with a
   // starter; round 13 flower shop kept the scaffold plinths and a hand-off that never fired). Now a FAIL.

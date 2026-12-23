@@ -181,7 +181,7 @@ const SKIPPED_SOURCE_DIRECTORIES = new Set([
 const RUNTIME_UIKITML_CALL =
   /\b(?:loadUIKitMLAsset|loadUIKitMLComponent|parseUIKitMLSource)\s*\(\s*(?!(['"])[^'"`$]*\1\s*[,)])/;
 
-async function collectSourceFiles(directory: string): Promise<string[]> {
+export async function collectSourceFiles(directory: string): Promise<string[]> {
   let entries;
   try {
     entries = await readdir(directory, { withFileTypes: true });

@@ -4067,6 +4067,7 @@ if (import.meta.hot) {
       if (config.command === 'build') {
         const validation = await validateUIKitMLDirectory(
           config.publicDir || path.resolve(config.root, 'public'),
+          config.root,
         );
         for (const file of validation.files) {
           this.addWatchFile(file);

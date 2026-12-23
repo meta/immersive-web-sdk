@@ -64,6 +64,57 @@ describe('UIKitML production preflight', () => {
     );
   });
 
+  describe('app-defined componentSets', () => {
+    async function app(source: string, uikitml: string) {
+      const root = await mkdtemp(path.join(os.tmpdir(), 'iwsdk-uikitml-'));
+      tempDirectories.push(root);
+      await mkdir(path.join(root, 'public', 'ui'), { recursive: true });
+      await mkdir(path.join(root, 'src'));
+      await writeFile(path.join(root, 'src', 'index.ts'), source);
+      await writeFile(path.join(root, 'public', 'ui', 'a.uikitml'), uikitml);
+      return validateUIKitMLDirectory(path.join(root, 'public'), root);
+    }
+    const custom = 'const o = { spatialUI: { componentSets: [appSet] } };';
+
+    it('warns about tags the build cannot check', async () => {
+      const result = await app(
+        custom,
+        '<div><app-badge level="3"><AppIcon /></app-badge></div>',
+      );
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain('<app-badge>, <AppIcon>');
+    });
+
+    it('accepts shorthand and assigned componentSets', async () => {
+      for (const source of [
+        'const o = { spatialUI: { kit, componentSets } };',
+        'spatialUI.componentSets = sets;',
+      ]) {
+        await expect(app(source, '<app-badge />')).resolves.toBeDefined();
+      }
+    });
+
+    it('still rejects other mistakes in and around custom tags', async () => {
+      await expect(
+        app(
+          custom,
+          '<div><app-badge><div style="padding: 1px 2px" /></app-badge></div>',
+        ),
+      ).rejects.toThrow(/Invalid value for property "padding"/);
+    });
+
+    it('still rejects unknown tags without custom componentSets', async () => {
+      for (const source of [
+        'World.create(el, {});',
+        'const o = { spatialUI: { componentSets: [] } };',
+      ]) {
+        await expect(app(source, '<app-badge />')).rejects.toThrow(
+          /Unknown component <app-badge>/,
+        );
+      }
+    });
+  });
+
   it('deduplicates unsupported glyphs and identifies their source element', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'iwsdk-uikitml-'));
     tempDirectories.push(root);
