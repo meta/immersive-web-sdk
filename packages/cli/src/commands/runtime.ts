@@ -6,9 +6,14 @@
  */
 
 import { parseIntegerOption, safeJsonParse } from '../argv.js';
-import { createRawOutput, createSuccess } from '../cli-results.js';
+import {
+  createRawOutput,
+  createSuccess,
+  withExitCode,
+} from '../cli-results.js';
 import type {
   CliOptions,
+  CliExitOutput,
   CliRawOutput,
   CliSuccess,
   ResolvedCliIo,
@@ -16,6 +21,7 @@ import type {
 import {
   getDefaultRuntimeCommandTimeoutMs,
   isRuntimeBrowserCommandReady,
+  usesRuntimeHeartbeatTimeout,
   RUNTIME_OPERATIONS,
   getRuntimeOperationByCliPath,
   resolveRuntimeOperationRequest,
@@ -59,6 +65,9 @@ const DIRECT_OPTION_ALIASES: Record<
   },
   browser_set_muted: {
     muted: { parameter: 'muted', type: 'boolean' },
+  },
+  browser_reload_page: {
+    boot: { parameter: 'boot', type: 'string' },
   },
   browser_filmstrip: {
     count: { parameter: 'count', type: 'number' },
@@ -206,7 +215,7 @@ export async function handleRuntimeOperation(
   action: string | undefined,
   options: CliOptions,
   io: ResolvedCliIo,
-): Promise<CliSuccess<unknown> | CliRawOutput> {
+): Promise<CliSuccess<unknown> | CliRawOutput | CliExitOutput> {
   const operation = action
     ? getRuntimeOperationByCliPath(domain, action)
     : undefined;
@@ -233,7 +242,7 @@ async function runRuntimeOperation(
   options: CliOptions,
   io: ResolvedCliIo,
   telemetry: RuntimeOperationTelemetry,
-): Promise<CliSuccess<unknown> | CliRawOutput> {
+): Promise<CliSuccess<unknown> | CliRawOutput | CliExitOutput> {
   let command: ReturnType<typeof resolveRuntimeOperationRequest>;
   let timeoutMs: number;
   try {
@@ -267,7 +276,12 @@ async function runRuntimeOperation(
     method: operation.wsMethod,
     params: command.params,
     target: command.target,
-    timeoutMs,
+    // Without --timeout, a reload on agent time is timed by the server's progress heartbeat, not a fixed budget.
+    timeoutMs:
+      options.timeout == null &&
+      usesRuntimeHeartbeatTimeout(operation.wsMethod, session)
+        ? undefined
+        : timeoutMs,
     runtimeSession: session,
   };
   let rawResult;
@@ -277,7 +291,13 @@ async function runRuntimeOperation(
     telemetry.fail(getRuntimeFailureReason(error));
     if (
       operation.mcpName === 'xr_accept_session' &&
-      error instanceof RuntimeCommandExecutionError
+      error instanceof RuntimeCommandExecutionError &&
+      // Not when no page could take the command (unavailable, stale or reloading): that is no configuration problem.
+      !['target_unavailable', 'stale_browser_tab', 'target_not_ready'].includes(
+        String(error.details?.code ?? ''),
+      ) &&
+      // Nor for agent-time refusals (clock_busy during an advance).
+      !String(error.details?.code ?? '').startsWith('clock_')
     ) {
       error.message = `${error.message} Configure world.xr.offer as "once" or "always" before running iwsdk xr enter.`;
     }
@@ -327,13 +347,16 @@ async function runRuntimeOperation(
     });
   }
 
-  if (options.raw) {
-    return createRawOutput(result);
-  }
-
-  return createSuccess({
-    workspaceRoot,
-    operation: operation.id,
-    result,
-  });
+  // Agent time: a reload whose page isn't ready exits 2, as `dev up` does (its startup report says why).
+  const notReady =
+    operation.mcpName === 'browser_reload_page' &&
+    (result as { clock?: { exit?: unknown } } | null)?.clock?.exit === 2;
+  const output = options.raw
+    ? createRawOutput(result)
+    : createSuccess({
+        workspaceRoot,
+        operation: operation.id,
+        result,
+      });
+  return notReady ? withExitCode(output, 2) : output;
 }

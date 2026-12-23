@@ -10,6 +10,7 @@ It owns:
 - reference status and queries against the installed `@iwsdk/reference`
 - runtime-resolved MCP stdio access
 - direct runtime control commands
+- agent-controlled time (`iwsdk clock`) for headless Node sessions
 
 ## Running without a local install
 
@@ -223,3 +224,37 @@ command. `runtimeTarget` is distinct from existing tools' position-vector `targe
 `browser run` holds the managed command lease for its complete CDP session. Do not
 call another managed-browser tool from inside a leased script. A lost runner lease
 retires the browser, preventing unfinished CDP work from overlapping later commands.
+
+## Agent-controlled time
+
+On a Node session started with `iwsdk dev up --runtime node --clock agent`, the
+app is frozen between frames and only `iwsdk clock advance` moves its time, so
+the same commands on the same code and seed give the same frames and state.
+`iwsdk clock --help` is the guide and `iwsdk clock --help-all` the reference;
+`iwsdk clock <command> --help` prints the parts for one command.
+
+| Command                                                                                                                                                                                                       | MCP tool        | Exit code                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ------------------------- |
+| `iwsdk clock status [--raw]`                                                                                                                                                                                  | `clock_status`  | 0                         |
+| `iwsdk clock advance <length> [--until <condition>]... [--trace <value>]... [--capture last\|none\|every:<N>] [--wall-budget <length>] [--output-dir <dir>] [--allow-unloaded] [--input-json <json>] [--raw]` | `clock_advance` | the report's `exit` (0-5) |
+| `iwsdk clock cancel [--raw]`                                                                                                                                                                                  | `clock_cancel`  | 0                         |
+
+- `--until` and `--trace` repeat; quote each condition as one shell word. With
+  `--input-json`, the JSON is read first and the positional length and the flags
+  win (`--until`/`--trace` replace its arrays). A relative `--output-dir` is
+  resolved against the current directory.
+- `--raw` prints the result JSON; without it the result is wrapped like other
+  runtime commands. Images are file paths. Errors are JSON on stderr with exit
+  1, and `error.code` is the dev server's code (`clock_busy`, `clock_bad_length`,
+  ...).
+- `advance` has no fixed timeout: the dev server sends a progress
+  heartbeat every 5 s and the CLI fails with `runtime_transport_silent` after
+  60 s without one, unless `--timeout` is given. `iwsdk mcp stdio` forwards the
+  heartbeat as `notifications/progress` when the call has a `progressToken`.
+- `dev up --clock agent [--boot ready|none] [--seed <n>]` (default `--timeout` 180000) waits for the app to boot, prints `clockMode` and `clock` (the startup
+  report; `--raw` prints the result without the envelope), and exits 2 when the
+  app is not ready (the session stays up) or 1 with `runtime_boot_timeout`.
+  `--clock agent` needs the Node runtime; `--boot` and `--seed` need
+  `--clock agent`.
+- `browser reload --boot ready|none` boots the new page on agent time;
+  `browser run --sha256 <hex>` warns on stderr when the entry file changed.

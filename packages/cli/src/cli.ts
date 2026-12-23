@@ -7,15 +7,22 @@
 
 import { getUnsupportedNodeMessage } from './node-engine.js';
 import { NODE_ENGINE } from './version.js';
-import { runCli } from './index.js';
+import { commandExitsWhenDone, runCli } from './index.js';
 
 const nodeError = getUnsupportedNodeMessage(process.versions.node, NODE_ENGINE);
 if (nodeError) {
   console.error(nodeError);
   process.exitCode = 1;
 } else {
-  const exitCode = await runCli(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const exitCode = await runCli(argv);
   if (typeof exitCode === 'number') {
     process.exitCode = exitCode;
+  }
+  if (commandExitsWhenDone(argv)) {
+    const flushed = (stream: NodeJS.WriteStream) =>
+      new Promise<void>((resolve) => stream.write('', () => resolve()));
+    await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
+    process.exit();
   }
 }

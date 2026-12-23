@@ -5,7 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { CliFailure, CliRawOutput, CliSuccess } from './cli-types.js';
+import type {
+  CliExitOutput,
+  CliFailure,
+  CliRawOutput,
+  CliSuccess,
+} from './cli-types.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -23,6 +28,21 @@ export function createRawOutput(value: unknown): CliRawOutput {
     __raw: true,
     value,
   };
+}
+
+export function withExitCode(
+  output: CliExitOutput['output'],
+  exitCode: number,
+): CliExitOutput {
+  return { __exitCode: exitCode, output };
+}
+
+export function isCliExitOutput(value: unknown): value is CliExitOutput {
+  return (
+    isRecord(value) &&
+    typeof value.__exitCode === 'number' &&
+    isRecord(value.output)
+  );
 }
 
 export function createFailure(

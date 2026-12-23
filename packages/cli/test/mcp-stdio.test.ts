@@ -821,10 +821,12 @@ describe('mcp stdio interface shaping', () => {
           status: 'connected',
           connected: true,
           commandReady: true,
-          connectedClientCount: 1,
         },
       });
-      expect(typeof payload.browser.lastTransitionAt).toBe('string');
+      // A summary of the browser state, not its lifecycle history and client list.
+      expect(Object.keys(payload.browser).sort()).toEqual(
+        ['commandReady', 'connected', 'runtime', 'state', 'status'].sort(),
+      );
     } finally {
       await mcp.close();
       await runtime.close();
@@ -867,7 +869,6 @@ describe('mcp stdio interface shaping', () => {
           status: 'connected',
           connected: true,
           commandReady: true,
-          connectedClientCount: 1,
         },
       });
     } finally {
@@ -907,6 +908,146 @@ describe('mcp stdio interface shaping', () => {
       expect(JSON.parse(managed.content[0]?.text ?? '')).toHaveProperty(
         'browserCommandReady',
       );
+    } finally {
+      await mcp.close();
+      await runtime.close();
+    }
+  });
+});
+
+describe('mcp stdio agent time', () => {
+  async function startHeartbeatFixture(
+    workspaceRoot: string,
+    heartbeats: number,
+  ) {
+    const server = new WebSocketServer({ port: 0 });
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    const requests: Array<Record<string, unknown>> = [];
+    server.on('connection', (socket) => {
+      socket.on('message', (chunk) => {
+        const request = JSON.parse(chunk.toString());
+        requests.push(request);
+        let sent = 0;
+        const timer = setInterval(() => {
+          if (sent < heartbeats) {
+            sent += 1;
+            socket.send(
+              JSON.stringify({
+                id: request.id,
+                progress: { frame: sent * 60, endsByFrame: 600 },
+              }),
+            );
+            return;
+          }
+          clearInterval(timer);
+          socket.send(
+            JSON.stringify({
+              id: request.id,
+              result: {
+                exit: 2,
+                stop: { reason: 'duration', page: 1, frame: 600 },
+                capture: { files: ['/tmp/run-1/p1/f000600.png'] },
+              },
+            }),
+          );
+        }, 30);
+      });
+    });
+    await registerRuntimeSession({
+      sessionId: `session-${path.basename(workspaceRoot)}`,
+      workspaceRoot,
+      pid: process.pid,
+      port,
+      localUrl: `http://localhost:${port}`,
+      aiMode: 'agent',
+      aiTools: ['claude'],
+      browser: createBrowserState(),
+    });
+    return {
+      requests,
+      async close() {
+        await unregisterRuntimeSession(workspaceRoot);
+        server.clients.forEach((client) => client.terminate());
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      },
+    };
+  }
+
+  test('lists the clock tools', async () => {
+    const mcp = await connectMcpClient(appRoot);
+    try {
+      const names = (await mcp.client.listTools()).tools.map(
+        (tool) => tool.name,
+      );
+      expect(names).toEqual(
+        expect.arrayContaining([
+          'clock_status',
+          'clock_advance',
+          'clock_cancel',
+        ]),
+      );
+      expect(names).not.toContain('clock_replay');
+    } finally {
+      await mcp.close();
+    }
+  });
+
+  test('forwards the progress heartbeat as notifications/progress and returns the report', async () => {
+    const runtime = await startHeartbeatFixture(appRoot, 4);
+    const mcp = await connectMcpClient(appRoot);
+    const notifications: Array<{ progress: number; message?: string }> = [];
+    try {
+      const result = await mcp.client.callTool(
+        {
+          name: 'clock_advance',
+          arguments: { length: '10s', until: ["enters Grabbed on 'mug'"] },
+        },
+        undefined,
+        {
+          onprogress: (progress) => notifications.push(progress),
+        },
+      );
+      expect(result.isError).not.toBe(true);
+      expect(JSON.parse(result.content[0]?.text ?? '')).toMatchObject({
+        exit: 2,
+        stop: { reason: 'duration' },
+        capture: { files: ['/tmp/run-1/p1/f000600.png'] },
+      });
+      expect(notifications.map((entry) => entry.progress)).toEqual([
+        1, 2, 3, 4,
+      ]);
+      expect(JSON.parse(notifications[0].message ?? '')).toEqual({
+        frame: 60,
+        endsByFrame: 600,
+      });
+      expect(runtime.requests[0]).toMatchObject({
+        method: 'clock_advance',
+        params: { length: '10s', until: ["enters Grabbed on 'mug'"] },
+        target: { role: 'app' },
+      });
+      // Heartbeat-timed: no fixed deadline.
+      expect(runtime.requests[0]).not.toHaveProperty('deadline');
+    } finally {
+      await mcp.close();
+      await runtime.close();
+    }
+  });
+
+  test('works without a progress token', async () => {
+    const runtime = await startHeartbeatFixture(appRoot, 2);
+    const mcp = await connectMcpClient(appRoot);
+    try {
+      const result = await mcp.client.callTool({
+        name: 'clock_advance',
+        arguments: { length: '1f' },
+      });
+      expect(result.isError).not.toBe(true);
+      expect(runtime.requests[0]).toMatchObject({
+        method: 'clock_advance',
+        params: { length: '1f' },
+      });
     } finally {
       await mcp.close();
       await runtime.close();

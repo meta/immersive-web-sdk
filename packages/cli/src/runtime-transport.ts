@@ -9,6 +9,8 @@ import WebSocket from 'ws';
 import {
   getDefaultRuntimeCommandTimeoutMs,
   isRuntimeBrowserCommandReady,
+  RUNTIME_TRANSPORT_SILENCE_TIMEOUT_MS,
+  usesRuntimeHeartbeatTimeout,
   type RuntimePageTarget,
   type RuntimeBrowserState,
   type RuntimeIssueCause,
@@ -29,6 +31,8 @@ type TransportProtocol = 'ws' | 'wss';
 export interface RuntimeCommandResponse {
   id?: string;
   result?: unknown;
+  /** A keep-alive frame (`{"id", "progress"}`) sent while a long command runs; never the reply. */
+  progress?: unknown;
   _tabId?: string;
   _tabGeneration?: number;
   error?: RuntimeCommandError;
@@ -39,17 +43,58 @@ export interface SendRuntimeCommandOptions {
   method: string;
   params?: unknown;
   target?: RuntimePageTarget;
+  /**
+   * A fixed budget for the whole command. Omitted, heartbeat-timed commands (see usesRuntimeHeartbeatTimeout) have
+   * no fixed budget and fail only after `silenceTimeoutMs` without any message for the request; others get their
+   * method's default budget.
+   */
   timeoutMs?: number;
   runtimeSession?: RuntimeSession | null;
+  /** Called with each progress frame's `progress` value, in order. */
+  onProgress?: (progress: unknown) => void;
+  /** Silence allowed for heartbeat-timed commands (default RUNTIME_TRANSPORT_SILENCE_TIMEOUT_MS). */
+  silenceTimeoutMs?: number;
 }
 
-type RuntimeCommandRequest = Omit<SendRuntimeCommandOptions, 'timeoutMs'> & {
+type RuntimeCommandRequest = Omit<
+  SendRuntimeCommandOptions,
+  'timeoutMs' | 'silenceTimeoutMs'
+> & {
   commandToken?: string;
+  /** Set for heartbeat-timed commands: the deadline is infinite and silence ends the request instead. */
+  silenceMs?: number;
 };
+
+interface TransportWaitOptions {
+  silenceMs?: number;
+  onProgress?: (progress: unknown) => void;
+}
+
+function isProgressFrame(response: RuntimeCommandResponse): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(response, 'progress') &&
+    !Object.prototype.hasOwnProperty.call(response, 'result') &&
+    !Object.prototype.hasOwnProperty.call(response, 'error')
+  );
+}
+
+/**
+ * The session's browser state as runtime errors carry it: a few fields (lifecycle state, runtime, clock), not the
+ * whole lifecycle history and client list (`dev status` has those).
+ */
+export interface RuntimeBrowserErrorState {
+  status: RuntimeBrowserState['status'];
+  state: string | null;
+  connected: boolean;
+  commandReady: boolean;
+  runtime: string | null;
+  clock?: { mode: string; state: string };
+  issueCause?: RuntimeIssueCause;
+}
 
 export class RuntimeCommandExecutionError extends Error {
   issueCause?: RuntimeIssueCause;
-  browser?: RuntimeBrowserState;
+  browser?: RuntimeBrowserErrorState;
   details?: Record<string, unknown>;
 
   constructor(
@@ -63,9 +108,30 @@ export class RuntimeCommandExecutionError extends Error {
     super(message);
     this.name = 'RuntimeCommandExecutionError';
     this.issueCause = options.issueCause;
-    this.browser = options.browser;
+    this.browser = options.browser && browserErrorState(options.browser);
     this.details = options.details;
   }
+}
+
+/**
+ * Errors carry a summary of the session's browser state. The lifecycle history, the client list and the agent-time
+ * startup report (several KB) belong to `dev up` and `dev status`, not to every failure.
+ */
+export function browserErrorState(
+  browser: RuntimeBrowserState,
+): RuntimeBrowserErrorState {
+  const issueCause = browser.lastError?.cause ?? browser.lifecycle?.issueCause;
+  return {
+    status: browser.status,
+    state: browser.lifecycle?.state ?? null,
+    connected: browser.connected,
+    commandReady: browser.commandReady,
+    runtime: browser.runtime?.kind ?? null,
+    ...(browser.clock
+      ? { clock: { mode: browser.clock.mode, state: browser.clock.state } }
+      : {}),
+    ...(issueCause ? { issueCause } : {}),
+  };
 }
 
 class RuntimeCommandTransportError extends RuntimeCommandExecutionError {
@@ -219,14 +285,19 @@ async function trySendRuntimeCommand(
   browser: RuntimeBrowserState | undefined,
   expectedSessionId?: string,
   commandToken?: string,
+  { silenceMs, onProgress }: TransportWaitOptions = {},
 ): Promise<RuntimeCommandResponse> {
   const inferCause = (message: string, explicitCause?: RuntimeIssueCause) =>
     target?.deviceClass === 'physical'
       ? inferPhysicalIssueCause(message, explicitCause)
       : inferRuntimeIssueCause(message, browser, explicitCause);
   return new Promise<RuntimeCommandResponse>((resolve, reject) => {
+    // A heartbeat-timed command has an infinite deadline; connecting still gets at most the silence budget.
     const timeoutMs = Math.max(
-      Math.min(deadline, connectDeadline) - Date.now(),
+      Math.min(
+        Math.min(deadline, connectDeadline) - Date.now(),
+        silenceMs ?? Number.POSITIVE_INFINITY,
+      ),
       1,
     );
     const requestId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -272,8 +343,11 @@ async function trySendRuntimeCommand(
     });
 
     const onTimeout = () => {
-      const message = `Request timeout for ${method}`;
-      traceTransport('timeout', {
+      const silent = silenceMs != null && dispatched;
+      const message = silent
+        ? `No message from the dev server for ${Math.round(silenceMs / 1000)} s while ${method} ran (it sends a progress heartbeat every 5 s); the outcome is unknown. Check the session with "iwsdk clock status" and "iwsdk dev status".`
+        : `Request timeout for ${method}`;
+      traceTransport(silent ? 'silent' : 'timeout', {
         method,
         requestId,
         protocol,
@@ -286,6 +360,7 @@ async function trySendRuntimeCommand(
             issueCause: inferCause(message),
             browser,
             details: {
+              ...(silent ? { code: 'runtime_transport_silent' } : {}),
               outcome: dispatched ? 'outcome_unknown' : 'not_executed',
             },
           }),
@@ -306,9 +381,10 @@ async function trySendRuntimeCommand(
         onTimeout();
         return;
       }
-      timeout = setTimeout(onTimeout, deadline - Date.now());
+      timeout = setTimeout(onTimeout, silenceMs ?? deadline - Date.now());
+      // A heartbeat-timed command has no deadline to share; the server applies its own limits (wall budget).
       const payload = JSON.stringify({
-        deadline,
+        ...(silenceMs == null ? { deadline } : {}),
         expectedSessionId,
         id: requestId,
         method,
@@ -372,6 +448,20 @@ async function trySendRuntimeCommand(
           });
           return;
         }
+        if (silenceMs != null && !settled) {
+          clearTimeout(timeout);
+          timeout = setTimeout(onTimeout, silenceMs);
+        }
+        if (isProgressFrame(response)) {
+          // A keep-alive while the command runs, for any method; the reply comes later on this socket.
+          traceTransport('progress', { method, requestId, protocol });
+          if (!settled) {
+            try {
+              onProgress?.(response.progress);
+            } catch {}
+          }
+          return;
+        }
 
         closeSocket();
         if (response.error) {
@@ -388,7 +478,15 @@ async function trySendRuntimeCommand(
           finish(() =>
             reject(
               new RuntimeCommandExecutionError(message, {
-                issueCause: inferCause(message, explicitCause),
+                // An agent-time answer (clock_*) says what happened itself: no cause guessed from its words.
+                issueCause:
+                  typeof (details as { code?: unknown } | undefined)?.code ===
+                    'string' &&
+                  String((details as { code: string }).code).startsWith(
+                    'clock_',
+                  )
+                    ? explicitCause
+                    : inferCause(message, explicitCause),
                 browser,
                 details,
               }),
@@ -485,8 +583,17 @@ async function sendRuntimeCommandBeforeDeadline(
   options: RuntimeCommandRequest,
   deadline: number,
 ): Promise<RuntimeCommandResponse> {
-  const { commandToken, method, params, port, runtimeSession, target } =
-    options;
+  const {
+    commandToken,
+    method,
+    onProgress,
+    params,
+    port,
+    runtimeSession,
+    silenceMs,
+    target,
+  } = options;
+  const waitOptions: TransportWaitOptions = { onProgress, silenceMs };
   // Managed browser state describes the host browser only, never a headset.
   const browser =
     target?.deviceClass === 'physical' ? undefined : runtimeSession?.browser;
@@ -512,6 +619,7 @@ async function sendRuntimeCommandBeforeDeadline(
       browser,
       runtimeSession?.sessionId,
       commandToken,
+      waitOptions,
     );
   } catch (error) {
     if (!(error instanceof RuntimeCommandTransportError)) {
@@ -519,6 +627,8 @@ async function sendRuntimeCommandBeforeDeadline(
     }
     if (
       error.details?.outcome === 'outcome_unknown' ||
+      // Agent time: it reached the page (still running at the deadline, or its page was replaced); never sent again.
+      error.details?.outcome === 'applied' ||
       !fallbackProtocol ||
       fallbackProtocol === firstProtocol
     ) {
@@ -551,6 +661,7 @@ async function sendRuntimeCommandBeforeDeadline(
       browser,
       runtimeSession?.sessionId,
       commandToken,
+      waitOptions,
     );
   }
 }
@@ -595,6 +706,14 @@ async function captureSceneOpenSessionBaseline(
   if (!sceneWillOpen(options.method)) {
     return null;
   }
+  // A runtime without the scene editor (the Node runtime) has no baseline to read: the open command itself
+  // answers editor_unavailable at once, naming itself.
+  const roles = (
+    options.runtimeSession?.browser?.runtime as { roles?: unknown } | undefined
+  )?.roles;
+  if (Array.isArray(roles) && !roles.includes('editor')) {
+    return null;
+  }
   let lastError: unknown = null;
   while (Date.now() < deadline) {
     try {
@@ -616,6 +735,13 @@ async function captureSceneOpenSessionBaseline(
         ? state.editor.sceneSessionId
         : null;
     } catch (error) {
+      // Permanent: the runtime hosts no editor; retrying until the deadline only delays the answer.
+      if (
+        error instanceof RuntimeCommandExecutionError &&
+        error.details?.code === 'editor_unavailable'
+      ) {
+        return null;
+      }
       lastError = error;
     }
     await delayBeforeDeadline(deadline);
@@ -760,18 +886,33 @@ export async function sendRuntimeCommand({
   method,
   params,
   target,
-  timeoutMs = getDefaultRuntimeCommandTimeoutMs(method, params),
+  timeoutMs,
   runtimeSession,
+  onProgress,
+  silenceTimeoutMs,
 }: SendRuntimeCommandOptions): Promise<RuntimeCommandResponse> {
-  const deadline = Date.now() + Math.max(timeoutMs, 1);
+  const silenceMs =
+    timeoutMs == null && usesRuntimeHeartbeatTimeout(method, runtimeSession)
+      ? Math.max(silenceTimeoutMs ?? RUNTIME_TRANSPORT_SILENCE_TIMEOUT_MS, 1)
+      : undefined;
+  const deadline =
+    silenceMs != null
+      ? Number.POSITIVE_INFINITY
+      : Date.now() +
+        Math.max(
+          timeoutMs ?? getDefaultRuntimeCommandTimeoutMs(method, params),
+          1,
+        );
   const commandToken =
     runtimeSession == null ? undefined : getRuntimeCommandToken(runtimeSession);
-  const options = {
+  const options: RuntimeCommandRequest = {
     commandToken,
     method,
+    onProgress,
     params,
     port,
     runtimeSession,
+    silenceMs,
     target,
   };
   const previousSceneSessionId = await captureSceneOpenSessionBaseline(

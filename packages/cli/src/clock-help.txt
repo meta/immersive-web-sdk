@@ -1,0 +1,570 @@
+# CLI help: agent-controlled time (`iwsdk clock`)
+
+- **Part 1** is `iwsdk clock --help`: the essentials.
+- **Part 2** is `iwsdk clock --help-all`: the reference.
+
+Each command's `--help` prints its Part 1 section plus the Part 2 sections it names.
+
+---
+
+# Part 1: `iwsdk clock --help`
+
+```
+Usage: iwsdk clock <status|advance|cancel> [options]
+
+On agent time the app is frozen between frames, and only `iwsdk clock advance` moves time. Timers, animations and
+performance.now() follow app time, and an advance runs as fast as the CPU allows, usually faster than real time. While
+frozen you can query, edit, send inputs and look at the last frame (`iwsdk browser screenshot`). The same commands on
+the same code and seed give the same frames and state. Every state-changing command is logged in the run's journal.
+
+Start:  iwsdk dev up --ai-mode agent --runtime node --clock agent --raw
+        exit 0: ready, frozen at the first ready frame; the startup image is .clock.capture.files[0]
+        (scene setup can go on for a few frames after ready: `clock advance 3s --until "quiet for 500ms"`)
+        exit 2: up, but the app isn't ready (see .clock.errors; fix, then `iwsdk browser reload`); unrelated to
+        `clock advance`'s exit 2
+End:    iwsdk dev down
+Skill:  `iwsdk agents sync` installs the iwsdk-agent-time skill into an app that lacks it
+Lost:   `clock_runtime_lost` (the runtime was retired after an error): `iwsdk browser reload` or `iwsdk runtime recover`
+  status    frame, time, XR state, queued inputs, journal; progress while an advance runs
+  advance   run for some app time, or until a condition holds, then freeze
+  cancel    stop the running advance at the next frame boundary
+Chromium sessions answer clock_needs_agent_time (a Node session is always on agent time).
+MCP:    `iwsdk mcp stdio` serves the same session as MCP tools (clock_status, clock_advance, clock_cancel, and the
+        xr_*, browser_* and ecs_* tools)
+```
+
+**Frames.**
+- Frame 0 is the page load. Frame N is the Nth animation frame.
+- **Frozen at frame N:** frame N has run, and what you send reaches the app in frame N+1.
+- Frames last 1/60 s in the flat view and follow the XR session's rate in XR (90 Hz on the default metaQuest3;
+  reports say `frameRateHz`), so prefer time lengths (`2s`) over frame counts.
+- The frame length is fixed and loading takes no app time. Bugs that need uneven frame rates or slow loading need a
+  real-time session.
+
+**A run** (`dev up`) starts with empty storage, the date 2026-01-01T00:00:00Z, and random numbers
+seeded by `--seed` (default 1). Storage persists across page loads within the run. `timeMs` restarts at 0 on each page
+(`p1`, `p2`, …).
+
+**Finding things.**
+- `iwsdk ecs find --input-json '{"namePattern":"mug"}'` lists entities, with index and name. `'{}'` lists up to 50
+  (`total` gives the count); narrow with `namePattern` or `withComponents`.
+- `iwsdk ecs components` lists component fields.
+- `iwsdk xr list-targets` lists names the `xr` commands understand.
+- To read values while frozen, use `ecs query`, `scene transform`, `xr get-transform` (a device's pose), or a
+  `browser run` script with `page.evaluate`.
+
+**Entities** in conditions are written `#12`, `'mug'`, or one of the built-ins `player`, `headset`,
+`controller-left`, `controller-right`, `hand-left`, `hand-right`. Conditions use world metres. `xr` positions are rig
+space; `"#12"` there means the entity's position when the command is sent, while a name follows the object.
+
+**Enter XR:** `iwsdk xr enter && iwsdk clock advance 2s --until "xr presenting"`. Unlike other `xr` inputs, `xr enter`
+takes effect at once (the session starts before the next frame), so this advance usually stops after its first frame
+(`trueAtStart`).
+
+## iwsdk clock advance
+
+```
+Usage: iwsdk clock advance <length> [--until <condition>]... [--trace <value>]... [--capture last|none|every:<N>]
+                           [--wall-budget <length>] [--raw]       (more: --help-all)
+<length>       2s, 500ms, 30f from now (1f to 600s), or @10s / @400f on this page (@ the current frame: no-op, exit 0)
+--until        stop at the end of the first frame where it holds; repeat for "any of these"
+--trace        a value recorded every frame, e.g. "Object3D.worldPosition[1] on 'ball'" or "speed 'ball'"
+--capture      last (default), none, every:<N> (plus a contact sheet)
+--wall-budget  real time allowed (default 120s; raise it for long lengths)
+```
+
+| exit | stop.reason | meaning |
+| --- | --- | --- |
+| 0 | `condition`, or `duration` with no --until | stopped as asked |
+| 1 | — | didn't run (error JSON on stderr) |
+| 2 | `duration` | no --until held within the length |
+| 3 | `cancelled`, `wall_budget`, `navigation` | stopped early, at a frame boundary |
+| 4 | `stalled`, `crashed`, `condition_error` | failed. After `stalled` or `crashed` a fresh page loads; `stop.stack` shows where it hung |
+| 5 | `condition` | an `error` condition fired (it wins over other conditions in the same frame) |
+
+- A frame that never ends is reported as `stalled`. The timing is in --help-all.
+- Other commands answer `clock_busy` during an advance, except `clock status`, `clock cancel` and the reads that
+  never touch the page (`browser logs`, `dev status`, `runtime status`).
+- Commands that would wait for time (`ecs step`, `browser filmstrip`, `waitForTimeout`, …) answer `clock_owns_time`
+  and name the `clock advance` to use instead.
+- App errors don't change the exit code unless you use `--until error`.
+- `--until error` catches uncaught errors, including a throw in an XR frame callback. A throw in the draw that makes
+  the end-of-advance image (a render callback) is in `errors[]`, with a note that there is no image; the advance had
+  already stopped, so its exit code stays. Some libraries catch a throw from your handler and log it instead; that
+  is only a `log error` line, so a recipe that must catch those adds `--until "log error"`.
+- **Something must stay true:** `--until` its failure, and **exit 2 is the pass**:
+  `iwsdk clock advance 2s --until "distance 'hud' headset > 0.3"`.
+
+## Conditions
+
+```
+State, checked after each frame                    Events, true only in their frame
+  <query>                 Grabbed                    enters <query> | leaves <query>
+  none <query>            none Enemy                 becomes <state>
+  count <query> <op> <n>  count Target >= 3          error [/<regex>/]           (exit 5)
+  <field> <op> <value> on <entity>                   log [<level>] [/<regex>/]
+  distance <a|any <query>> <b> <op> <metres>         distance any Enemy headset < 1
+  speed <entity> <op> <m/s>
+  facing <a> <b> <op> <degrees>    the angle between a's forward (-Z) and the direction from a to b
+  xr presenting | xr not presenting   ready (the World has started)   quiet (nothing started loading)
+  inputs idle | input <id|last> done
+  js <expression>         a whole condition on its own, on one line
+Combine: A && B (same frame); ... for <length> (held that long; not on events); repeat --until = any
+<query>: Component[, ...] [without ...] [where <field> <op> <value>] [on <entity>]
+<field>: Component.field or Component.field[i]     <op>: == != < <= > >=     <value>: number, true, false, 'text'
+```
+
+- A state that already holds stops the advance after the first frame (`trueAtStart`). An event doesn't fire for what
+  was already true; use `becomes`.
+- Put a condition containing `$` in single quotes, with `"name"` inside: `--until 'js $obj("lamp").intensity > 0'`.
+
+## The report (`--raw`, abridged; every field is in --help-all)
+
+```json
+{ "page": 1, "advance": 4, "from": {"frame": 412, "timeMs": 5991.7}, "to": {"frame": 476, "timeMs": 6880.6},
+  "stop": { "reason": "condition", "page": 1, "frame": 476,
+            "fired": [{"until": 0, "condition": "enters Grabbed on 'mug'", "entities": [{"index": 12, "name": "mug"}]}],
+            "unmet": [{"until": 1, "condition": "input last done", "matched": false}] },
+  "capture": {"files": [".../run-1/p1/f000476.png"]}, "errors": [], "inputs": [], "file": ".../run-1/p1/advance-4.json" }
+```
+
+(This page started in the flat view at 60 Hz and entered XR, at 72 Hz on this device, at frame 97.)
+
+## Inputs
+
+- **Queued.** An `xr` input replies `{"queued": true, "input": "in-5"}` and takes effect in the next frame. Inputs
+  with a `duration` (in seconds) play out over the following frames. Wait for one with
+  `--until "input last done"`.
+- **Device state persists.** Hand commands need `xr set-input-mode` with `{"mode":"hand"}` first.
+- **Looking around.** A new head pose shows after one frame: `xr look-at …`, then `clock advance 1f`.
+- **Rotating relative to now:** `xr animate-to` with `"rotate": {"axis": "z", "degrees": 120}`. The axis is in the
+  device's own frame.
+
+## Recipes (Enter XR first)
+
+**Press, pick up, carry, release:**
+
+```
+iwsdk xr set-input-mode --input-json '{"mode":"hand"}'
+iwsdk xr run-sequence --input-json '{"device":"hand-right","steps":[{"target":"start-button","press":{}}]}'
+iwsdk clock advance 3s --until "enters Pressed on 'start-button'" --until error
+iwsdk xr run-sequence --input-json '{"device":"hand-right","steps":[{"target":"coin","pinch":{"value":1,"at":"arrival"}},{"target":"jar","approach":{"distance":0.1}},{"pinch":0}]}'
+iwsdk clock advance 5s --until "input last done" --until error --trace "Score.value on 'game'" --raw
+```
+
+`press` pokes with the index fingertip and pulls back. `input last done` fires after the last step has finished. Then
+compare `trace[0].start.value` with `trace[0].end.value`, and look at the image.
+
+**When did it break?**
+
+```
+iwsdk clock advance 30s --until error --raw
+```
+
+Exit 5 means `N = stop.frame` is the frame that threw. To see the state just before it, reload
+(`iwsdk browser reload`), send the same inputs again, and stop at the frame before: `iwsdk clock advance @<N-1>f`. The
+same commands on the same code and seed give the same frames, so the page reaches the same frame N-1. After a throw,
+later frames on that page may not show normal behaviour (code after the throw didn't run; a system can stay broken),
+so judge the state at N-1, not after N.
+
+More in --help-all: controller grab and throw, pour or twist, teleport, two hands at once, timing, loading, seed sweep,
+errors during page load.
+
+---
+
+# Part 2: `iwsdk clock --help-all`
+
+## Commands in full
+
+```
+iwsdk clock status [--raw]
+iwsdk clock cancel [--raw]
+iwsdk clock advance <length> [--until …]… [--trace …]… [--capture …] [--wall-budget <length>]
+                    [--output-dir <dir>] [--allow-unloaded] [--input-json <json>] [--raw]
+iwsdk dev up … --clock agent|realtime [--boot ready|none] [--seed <n>] [--screenshot-width <px>] [--screenshot-height <px>] [--timeout <ms>]
+iwsdk browser reload [--boot ready|none]
+iwsdk dev down
+```
+
+- **`--input-json` for advance:** `length`, `until[]`, `trace[]`, `capture`, `wallBudget` (a length, e.g. `"30s"`),
+  `outputDir`, `allowUnloaded`. Flags win over the same keys in `--input-json`.
+- **`--capture` draws frames.** `last` draws the stop frame after the advance, `every:<N>` also draws every Nth
+  frame (the contact sheet labels each with its frame number), and `none` draws nothing extra. If the frame rate
+  goes up during the advance (`xr enter`) and more than 300 images come due, the rest are drawn but not written, with
+  a note. A draw is a normal render, so the app's render code runs (`onBeforeRender`, for example a billboard that
+  turns to the camera). The journal records `--capture`.
+- **`--allow-unloaded`:** a component an `--until` or `--trace` names may register later (a lazily loaded feature);
+  without it an unknown component is `clock_unknown_component`.
+- **`--boot ready`** (default) advances until the app is ready, within 30 s of app time and 120 s of real time.
+  **`--boot none`** freezes before the page's scripts run, and `clock advance @0f` then runs just the page load.
+- **`dev up --clock agent`** waits up to `--timeout` (default 180000) and exits 1 (`runtime_boot_timeout`) if that runs
+  out.
+- **`browser reload`** boots the new page before it returns, and exits 2 (like `dev up`) when that page isn't ready:
+  read `.clock.errors`.
+- **Code edits** are held: the run keeps the code it booted with, and `codeChanged` lists the edited files (or
+  `["(full reload)"]` when Vite asked for a full reload without naming files). Run
+  `iwsdk browser reload` to use the new code. This holds after a boot that wasn't ready too (an
+  entry module that failed to load): fix the code, then `iwsdk browser reload`.
+- **`dev up --raw` output** (abridged; other session fields omitted):
+  ```json
+  { "url": "https://localhost:8081/", "runtime": "node", "clockMode": "agent",
+    "clock": { "ready": true, "page": 1, "advance": 0, "bootReloads": 0,
+               "stop": { "reason": "condition", "page": 1, "frame": 31 },
+               "capture": { "files": [".../run-1/p1/f000031.png"] }, "errors": [], "file": ".../run-1/p1/advance-0.json" } }
+  ```
+  `clock` is the startup report. Its `stop.reason` is `condition` with an empty `fired` when the app became ready
+  (`ready: true`), and `duration` (or `wall_budget`) when the boot budget ran out. `dev up` exits 0 when it is ready
+  and 2 when it isn't (so does the report's `exit`); that exit 2 has nothing to do with `clock advance`'s exit 2. A
+  boot whose entry module failed to load stops after 10 frames. A boot whose page code never returns (a top-level
+  loop) is stopped by the watchdog: there is then no page, and commands answer `clock_app_not_ready` with the stack
+  (`details.stop.stack`) until a fixed page boots with `iwsdk browser reload` (`clock status` shows `noPage`). A
+  runtime that dies while its page boots is loaded again once; a second death leaves no page the same way. A reload
+  that fails so answers `outcome: applied` (the page it replaced is gone).
+- **Lengths** are at most 600 s. An `@` length earlier than now gives `clock_bad_length`. An `@` at the current frame is
+  a no-op: zero frames, a report, exit 0. The default wall budget is
+  120 s, so raise `--wall-budget` for long lengths.
+
+**A hang.**
+- A frame that never ends is stopped at the later of 15 s into the frame and 10 s after a trigger. The trigger is your
+  cancel, the wall budget running out, or 50 s into the frame, so a plain hang is stopped at 60 s.
+- It is always reported as `stalled`, with `stop.stack`, and a fresh page loads. A `js` condition or trace that
+  loops is stopped the same way, with its stack.
+- A cancel while the app is waiting on a slow load takes effect when that load finishes, at most 60 s later.
+- **Outside an advance**, page code that a command runs (a key handler for `browser interact`, an `xr` command's
+  handler, a `browser run` script's `page.evaluate`) and that never returns is stopped by the watchdog (as in an
+  advance, 15-60 s), and the page is relaunched in the same run. A command still running at its deadline (about 30 s)
+  answers `clock_still_running` (`outcome: applied`): it reached the app and is journaled ahead of the
+  relaunch, so don't retry it. Until the watchdog has stopped it and the
+  fresh page has booted, other commands answer `clock_busy` ("a command is still running on the page"). Page code
+  that is only slow (it returns) is never stopped. Page code that hangs outside any command or frame (an XR session
+  callback, say) is met by the next command or advance: when the runtime has said nothing for 65 s the watchdog
+  stops it, reported `stalled` with `stop.stack` as above. While a `browser run` script holds the page (its lease), other
+  clients' commands answer `clock_busy` too; if the page crashes under the script, the script fails at once.
+- **A command whose page navigates** (a key handler that calls `location.reload()`, a restart button) is applied too
+  and journaled ahead of the new page's lines. `browser interact` answers `clock_page_replaced` once the next page
+  has booted, or after 20 s if it is still booting (`failure.code`, steps after it not run). An `xr` or `ecs` command
+  whose handler navigates after it answered (an app's `sessionstart` handler on `xr enter`) answers `success`; the
+  next command answers `clock_busy` for the few seconds the new page takes to boot. A handler that hangs after its
+  command answered is met by the next command or the next advance (`stalled`); the watchdog stops it either way.
+
+**`clock status --raw`:**
+
+```json
+{
+  "run": 1, "seed": 1, "page": 1, "frame": 476, "timeMs": 6880.6, "frameRateHz": 72, "date": "2026-01-01T00:00:06.881Z",
+  "ready": true, "responsive": true, "settling": false,
+  "xr": { "presenting": true, "inputMode": "controller" },
+  "pendingInputs": [],
+  "held": { "keys": [], "pointer": [], "xr": [ { "device": "controller-right", "index": 1, "name": "squeeze", "value": 1 } ] },
+  "lastCapture": { "frame": 476, "file": "…" },
+  "codeChanged": null,
+  "journal": { "file": ".../run-1/journal.log", "commands": 9,
+               "last": ["iwsdk 'xr' 'set-gamepad-state' …", "iwsdk 'clock' 'advance' '1s' …", "iwsdk 'clock' 'advance' '4s' …"] },
+  "lastAdvance": { "advance": 4, "stop": { "reason": "condition", "page": 1, "frame": 476 }, "exit": 0, "file": "…" },
+  "advancing": null, "loading": null, "noPage": null
+}
+```
+
+- `advancing`, during an advance: `{frame, endsByFrame, wallMs, wallBudgetMs, framesPerWallSecond,
+  currentFrameWallMs, unmet}`.
+- `responsive: false`: the current frame has run for more than 5 s (a hang, a stalled worker or a slow load), a page
+  load has run for more than 10 s, or the runtime doesn't answer. `advancing.currentFrameWallMs` keeps growing
+  meanwhile, and `advancing.frame` is the last frame that finished (the hang is in the next one).
+- `loading: {wallMs}`: a page is loading (a boot that never returns is stopped by the watchdog at 60 s; a runtime that
+  dies during its boot, killed or crashed, is loaded again once); `noPage:
+  {message, stack}`: there is no page (its boot failed) until `browser reload` boots one.
+- A page relaunched while no advance ran (a crash between commands) shows only as a new `page`: the next advance
+  report's `determinism.notes` says so, and `browser logs` has the exit.
+- `settling: true`: a command is still finishing what it started (a slow load). The command answers when its settle
+  ends; meanwhile other commands answer `clock_busy`. A caller whose deadline comes first gets `clock_still_running`
+  (applied: don't retry it), and `settling` turns false when it has finished.
+
+**Glossary.**
+- `ready`: World.create finished without an error. A page that never loaded @iwsdk/core is ready at its `load`
+  event; one that loaded it waits for its World, even if the app creates the World after `load`. A World that failed
+  (a level or asset that didn't load) and an entry module that failed to load are not ready.
+- `stalled`: a frame was stopped.
+- `crashed`: the runtime died. The fresh page's `Date.now()` continues from the advance's planned end (the frame it
+  died in isn't known), so stored timestamps may jump forward by up to the advance's length; they never go back.
+
+## The run's journal
+
+Every state-changing command of a run is logged, as it reached the page, in `run-<k>/journal.log` (`clock status
+.journal`). It is a record for reading (what ran, in what order, on which page, how each advance ended), not a script:
+nothing runs it again.
+
+```
+# iwsdk-journal: log
+# setup: --ai-mode agent --runtime node --clock agent --boot ready --screenshot-width 800 --screenshot-height 800
+# device: metaQuest3
+# seed: 1
+# commit: 1a2b3c4d dirty: src/systems/grab.ts
+# versions: @iwsdk/core 1.2.0, iwer 2.10.0, @iwsdk/cli 1.2.0
+iwsdk 'xr' 'enter'
+iwsdk 'clock' 'advance' '2s' '--until' 'xr presenting'
+# => {"exit":0,"stop":{"reason":"condition","page":1,"frame":97},"errorCount":0,"firstError":null,"wallMs":310,"digest":"0c1d22aa"}
+iwsdk 'xr' 'set-input-mode' '--input-json' '{"mode":"hand"}'
+iwsdk 'clock' 'advance' '30s' '--until' 'js $obj("door").userData.open'
+# => {"exit":3,"stop":{"reason":"navigation","page":2,"frame":40},"errorCount":0,"firstError":null,"wallMs":2210,"digest":"9f3a51c2"}
+# --- page 2: the app navigated at page-1 frame 812; page 2 booted to ready at its frame 40 ---
+iwsdk 'clock' 'advance' '10s' '--until' 'error'
+# => {"exit":4,"stop":{"reason":"stalled","page":2,"frame":300},"errorCount":0,"firstError":null,"wallMs":61200,"digest":"5b2e90c4"}
+# --- relaunched: stalled ---
+# --- page 3 ---
+```
+
+- Header lines are `# key: value`; `setup` is the full `dev up` line with defaults filled in.
+- Command lines are `iwsdk` followed by single-quoted words. A command is written when the page starts running it; one
+  that failed there gets a result line `# => {"ok":false,"error":"…"}`. A command that never reached the page (it was
+  dying already) is not written. A `browser run` line is written when its script's first page call reaches the page (or
+  at its end), with its entry file's sha256.
+- An advance is written when it ends, with its result line `# => {...}` (exit, stop, errors, digest, wall time).
+- `# --- … ---` lines mark page loads, navigations and relaunches.
+
+**Retention.** Journals are kept for every run. Images and storage are kept for the last 5 runs.
+
+## More recipes
+
+**Controller grab and throw** (button 1 is squeeze):
+
+```
+iwsdk xr set-transform --input-json '{"device":"controller-right","position":"ball"}'
+iwsdk clock advance 1f
+iwsdk xr set-gamepad-state --input-json '{"device":"controller-right","buttons":[{"index":1,"value":1}]}'
+iwsdk clock advance 1s --until "enters Grabbed on 'ball'" --until error
+iwsdk xr get-transform --input-json '{"device":"controller-right"}'
+iwsdk xr animate-to --input-json '{"device":"controller-right","position":{"x":0.1,"y":1.5,"z":-0.9},"duration":0.2,"buttons":[{"index":1,"value":0}]}'
+iwsdk clock advance 10s --until "speed 'ball' < 0.01 for 300ms" --trace "Object3D.worldPosition[1] on 'ball'" --raw
+```
+
+`buttons` releases in the last frame of the motion. Use a `duration` of 0.15 s or more. The `animate-to` position is
+in rig metres, not relative to the ball: pick it from the controller's pose that `xr get-transform` gives (here about
+0.5 m forward and up of it), or a far-away ball is thrown at tens of m/s. If the app respawns the ball after it
+lands, the rest condition never holds: stop on the landing (`"Object3D.worldPosition[1] < 0.3 on 'ball'"`).
+
+**Pour or twist** (holding a bottle or a lid with the right controller):
+
+```
+iwsdk xr get-transform --input-json '{"device":"controller-right"}'          # the current pose, if you need it
+iwsdk xr animate-to --input-json '{"device":"controller-right","rotate":{"axis":"z","degrees":-120},"duration":1}'
+iwsdk clock advance 3s --until "count Droplet >= 10" --until error --raw
+```
+
+**Teleport** (aim by pulling the right stick back, release to jump):
+
+```
+iwsdk xr look-at --input-json '{"device":"controller-right","target":{"x":0,"y":0,"z":-3}}'
+iwsdk xr set-gamepad-state --input-json '{"device":"controller-right","axes":[{"index":1,"value":1}]}'
+iwsdk clock advance 500ms
+iwsdk xr set-gamepad-state --input-json '{"device":"controller-right","axes":[{"index":1,"value":0}]}'
+iwsdk clock advance 1s --trace "Object3D.worldPosition[2] on player" --raw
+```
+
+**Two hands at once:**
+
+```
+iwsdk xr animate-to --input-json '{"moves":[{"device":"hand-left","position":{"x":-0.35,"y":1.2,"z":-0.4}},{"device":"hand-right","position":{"x":0.35,"y":1.2,"z":-0.4}}],"duration":0.5}'
+```
+
+**Errors during page load:**
+
+```
+iwsdk browser reload --boot none
+iwsdk clock advance 10s --until "error /undefined/" --until "log error /undefined/" --capture none --raw
+```
+
+`log error` also catches errors the app catches and logs, and stops with exit 0. Then run
+`iwsdk browser reload --boot none` again, which leaves you before the page load, and continue by N:
+
+| N | next command |
+| --- | --- |
+| 0 | nothing |
+| 1 | `clock advance @0f` |
+| ≥ 2 | `clock advance @<N-1>f` |
+
+**Seed sweep:** restart with `iwsdk dev restart --seed <n>` for each seed and run the same commands.
+
+**Timing:** `clock advance 5s --until "becomes Door.angle >= 89.5 on 'door'" --trace "Door.angle on 'door'"`. The
+opening time is `to.timeMs - trace[0].firstChange.timeMs`.
+
+**Loading:** `clock advance 10s --until "quiet for 500ms"`.
+
+## Inputs in full
+
+- **Device ids:** `headset` (or `head`), `controller-left`, `controller-right`, `hand-left`, `hand-right`, `gaze`.
+- **Input ids:** `in-1`, `in-2`, …, restarting on each page. You get one from a `queued` reply, or from a
+  `{"pending": true, "input": …}` reply, which is a command whose answer needs app time.
+- **Positions and targets** in `xr` commands:
+  - `{"x","y","z"}` in rig space, or a string;
+  - `"#12"` and built-ins are resolved once, when the command is sent;
+  - names are followed while the input runs;
+  - the journal stores what you wrote.
+- **Conditions** use `[x, y, z]` in world space. The rig starts at the world origin.
+- **Reading a pose:** `iwsdk xr get-transform --input-json '{"device":"controller-right"}'` returns the position and
+  the orientation quaternion, in rig space.
+- **`orientation`** is `{"x","y","z","w"}`, or hand directions such as `{"fingers":"forward","thumb":"up"}`.
+- **`animate-to`:**
+  - `duration` in seconds;
+  - `easing`: `linear` (default) or `minimum-jerk`;
+  - `rotate: {"axis": "x"|"y"|"z"|[x,y,z], "degrees": n}` turns relative to the current orientation, around an axis in
+    the device's own frame (it can be combined with `position`):
+    - any angle works, and 270° really turns 270°;
+    - positive degrees follow the right-hand rule: counter-clockwise when you look from the axis tip toward the
+      origin;
+  - `moves[]`: one entry per device;
+  - `buttons[]`: applied in the last frame of the motion.
+
+  `rotate`, `moves`, `buttons` and entity targets need iwer 2.11 or later.
+- **`run-sequence` steps:**
+  - `target`;
+  - `position`: rig metres, or `{"relativeTo":"head"|"body",…}`;
+  - `approach`;
+  - `press: {}`;
+  - `pinch`: `{"value":1,"at":"arrival"}` grabs and holds, `0` releases;
+  - `duration`.
+
+  `iwsdk xr run-sequence --help` has the full schema.
+- **Queue:**
+  - inputs apply in order;
+  - a second button write to the same device waits one frame;
+  - an input with a duration holds the queue;
+  - switching to hands releases pinches.
+- **Controller buttons** (`set-gamepad-state` index → what the app sees):
+  - 0 trigger → 0, 1 squeeze → 1, 2 thumbstick press → 3, 3 A/X → 4, 4 B/Y → 5, 5 thumbrest → 6;
+  - axes are written `{"axes":[{"index":1,"value":-1}]}`: index 0 and 1 are thumbstick X and Y (forward = -1), which
+    the app sees as axes 2 and 3.
+- **Commands that would wait for time** answer `clock_owns_time`:
+  - `ecs pause/resume/step`, `browser filmstrip`, `browser profile`, and interact `wait`;
+  - in `browser run`: `waitForFunction`, `waitForTimeout` and `page.reload`.
+- **`browser interact`** reaches the page at once; a `click` is down and up in one frame. **`ecs set-component`**
+  applies at once.
+  - A batch with a `wait` step runs nothing: split it at the wait and run `clock advance` between the two calls. The
+    refusal is in the interact result (exit 0, `success: false`, `failure.code: clock_owns_time`), not an error.
+  - Every step is checked (fields, refs) before the first one runs. A step that still fails (a locator that matches
+    nothing) answers `success: false` with a `failure.code`; the steps before it ran and are journaled, so send only
+    the failed step and the ones after it.
+- **`browser run` scripts** run between frames and can't move time.
+  - If the app navigates mid-script, the remaining `page` calls fail with `clock_page_replaced`.
+  - Scripts run on your host's clock, so they must be deterministic themselves.
+  - The journal's sha256 covers the entry file only.
+
+## Conditions in full
+
+```
+until    := clause ("&&" clause)* ["for" length]  |  "js" <rest of the line>
+clause   := state | event
+state    := [exists] query | none query | count query op integer | field op value on entity
+          | distance (entity | any query) (entity | [x,y,z]) op number | speed entity op number
+          | facing entity entity op number
+          | xr presenting | xr not presenting | ready | quiet | inputs idle | input (in-N | last) done
+event    := (enters | leaves) query | becomes state | error [/re/] | log [debug|info|log|warn|error] [/re/]
+query    := Component ("," Component)* ["without" Component ("," Component)*]
+            ["where" field op value ("and" field op value)*] ["on" entity]
+entity   := #index | 'name' | "name" | player | headset | head | controller-left | controller-right | hand-left | hand-right
+field    := Component.field | Component.field[i] | Object3D.worldPosition[i] | Object3D.visible | Object3D.worldVisible
+op       := == | != | < | <= | > | >=  |  in (value, …)  |  not in (value, …)
+value    := number | true | false | 'text' | "text" | #index
+trace    := field on entity | speed entity | distance entity entity | facing entity entity | js <rest of the line>
+```
+
+- **Operators and values.**
+  - `<`, `<=`, `>` and `>=` need numbers.
+  - Enum values are text, checked before the advance runs.
+  - `log error` without a regex matches any error-level line.
+  - Events (`error`, `log`, `enters`, …) may appear in `&&`, but not with `for`.
+- **Measurements.**
+  - `facing a b` is the angle in degrees between a's −Z axis (the camera and headset convention) and the direction
+    from a to b. A mesh turned with three.js `lookAt` points +Z.
+  - `speed` is in m/s, from the entity's world position in consecutive frames. A physics body that the physics step
+    moves at another rate than the frames (XR at 90 Hz) can show per-frame spikes of 2-3× its real speed; judge a
+    throw by its position trace (height, distance) or where it lands, not by the trace's `max`; a rest check such as
+    `speed 'ball' < 0.01 for 300ms` still works.
+  - `worldVisible` also requires every parent to be visible.
+  - `quiet` means nothing started loading in the frame.
+- **Built-ins.**
+  - `player` is the rig.
+  - `headset` is the head in XR and the camera outside XR.
+  - `controller-*` and `hand-*` are the grip spaces of the active input. They need XR (otherwise
+    `clock_entity_not_found`) and are re-resolved each frame. If XR ends during an advance, a condition on them stops
+    holding from that frame, and `unmet` shows `unavailableFrom`.
+- **Names.** `on 'name'` matches every entity with that name, but not their children. A single-entity form with a
+  shared name is an error that lists the indexes.
+- **`js`.** A condition is one line, and a newline in it gives `clock_bad_condition`. The globals are `$world`,
+  `$scene`, `$obj("name")` and `$entity(index)`.
+- **Not covered:** sounds and animation clips, unless the app exposes them as ECS fields, or through `js`.
+
+## The report, every field
+
+- **Run position:** `page` and `advance` (advances counted per page from 1); `from` and `to` (`{frame, timeMs}`);
+  `frameRateHz`; `file`.
+- **`stop`:**
+  - `reason`, `page`, `frame`, and `detail` for navigations;
+  - `stack`, for `stalled`: where the frame hung, or "no JS stack: blocked in a native call";
+  - `fired[]`: `{until, condition, entities: [{index, name}], trueAtStart}`;
+  - `unmet[]`: `{until, condition}` plus whatever applies: `closest {frame, value}`, `last`, `parts[]` (for `&&`),
+    `longestMs` (for `for`), `trueAtStart` (an event's state was already true), `neverDefined`, `unavailableFrom` (a built-in that stopped existing when XR ended), and `matched: false`
+    (it never held).
+- **`inputs[]`:** inputs that finished, `{input, command, appliedAtFrame, doneAtFrame, result | error}`.
+  `pendingInputs[]`: inputs still running at the end; the same field appears in `clock status`.
+- **`errors[]`:** `{frame, realm, name, message, stack}`.
+- **`logs`:** `counts` (debug, info, log, warn, error), `entries` (at most 50), `file`.
+- **`ecs`:** `changes` (at most 50), `created`, `destroyed`, `file`.
+- **`trace[]`:** one entry per `--trace`:
+  - `expr` and `entity`;
+  - `start`, `end`, `firstChange`, `min`, `max`, each `{frame, timeMs, value}`; `firstChange` ignores float noise
+    (numbers within a millionth of each other, relative to their size, at least 1e-6);
+  - `file`, that trace's JSON lines.
+- **`capture`:** `files`, `sheet` (or `sheetError`), `width`, `height`.
+- **Also:** `codeChanged`, `cost`, `determinism {digest, notes}`.
+
+## Errors
+
+Errors are JSON on stderr, exit 1:
+
+| code | meaning |
+| --- | --- |
+| `clock_needs_agent_time` | Chromium (real time) |
+| `clock_busy` | an advance or page load is running, a command is still running on the page (or settling), or a `browser run` script holds the page: not run, retry later (`clock cancel` stops only an advance) |
+| `clock_owns_time` | the command would wait for time (for an interact batch with a `wait` it is the result's `failure.code`, exit 0) |
+| `clock_bad_length` | a bad length, out of range, or an `@` in the past |
+| `clock_bad_condition` | a condition that doesn't parse, has the wrong types, or spans several lines |
+| `clock_unknown_component` | an unknown component |
+| `clock_unknown_field` | an unknown field |
+| `clock_vector_needs_index` | a vector field without `[i]` |
+| `clock_entity_not_found` | no entity matches, or a built-in that needs XR |
+| `clock_entity_ambiguous` | a shared name where one entity is needed |
+| `clock_too_many_captures` | more than 300 images at the advance's frame rate (checked before time moves) |
+| `clock_app_not_ready` | the app hasn't started (also `clock advance` after its load failed): read `.clock.errors` of the startup report, fix, `browser reload` |
+| `clock_no_frame` | `browser screenshot` before any advance drew a frame (`--boot none`): `clock advance 1f` |
+| `clock_stalled` | a command waited on a worker that stopped answering; the page was relaunched |
+| `clock_failed` | an unexpected failure (the message says what); the session stays up |
+| `clock_page_replaced` | the command's page navigated, hung or died and was relaunched. `outcome: applied`: it ran and is journaled, don't retry (a `browser run` script's later `page` calls fail with it too). `outcome: not_executed`: the page was lost before it read the command; nothing ran, retry on the new page |
+| `clock_still_running` | the command had not returned by its deadline: don't retry. `outcome: applied`: its page code runs (journaled); `outcome: outcome_unknown`: the page had not read it yet (stuck or stopped). `clock_busy` until it returns or the watchdog stops it (then the page is relaunched) |
+| `clock_runtime_lost` | the agent-time runtime was retired after an error: `browser reload` (or `runtime recover`) starts a new run |
+| `clock_bad_output_dir` | `--output-dir` can't be created or written (or is under /proc, /sys, /dev): nothing ran |
+| `runtime_boot_timeout` | `dev up` waited past `--timeout` |
+
+## Limits
+
+- **Frame length** is fixed (60 Hz flat, the XR session's rate in XR), and loading takes no app time. Frame-time, dropped-frame and load-timing
+  bugs need a real-time session.
+- **Each run** starts with empty storage and seeded randomness.
+- **The digest** covers ECS component fields and world matrices only. Pixels, logs, sound, the DOM, UIKit text and
+  plain JavaScript state are not in it, so the same digest can come with a different UI. Make what you check
+  part of an exit code: an `--until` on ECS state, or a `js` condition that reads the UI or JS value. UIKit text,
+  for example: `--until 'js $obj("Welcome Panel").getElementById("counter-button")?.properties.peek().text ==
+  "Click - 1"'` (on one line; `text` is null until the app first sets it).
+- **Pixels** can differ between hosts. The digest doesn't, unless the app reads GPU results back.
+- **Sound** runs on app time. `AudioContext.currentTime` and AudioParam values follow the frames and stop while the
+  page is frozen; a source's `ended` fires at the app time its start plus duration (÷ playback rate) is reached, and a
+  looping source ends only at `stop()`. So `isPlaying`, `onended` and autoplay are the same in every run with the
+  same commands, and in the digest. Nothing is audible, and AnalyserNode data (the rendered samples) still follows real time.
+- **Code that waits for time inside one frame** never ends (see "A hang").
+- **A debugger pause** counts toward the wall budget for its first 3 s or so.
+- **One agent-time session** per app directory. Each page load starts a fresh runtime and boots to ready; with the
+  session's cache of dev-server responses that takes about as long as a real-time reload (poke about 3.2 s).
+- **Not reproducible:** app logic that depends on garbage collection (WeakRef, FinalizationRegistry; the report
+  notes them) or on AnalyserNode data. The same commands give the same run only in the same environment: `VITE_*`
+  variables (and `.env` files) that change the app, and the dev server's origin (port) if the app keeps `location`,
+  `import.meta.url` or blob URLs in its state.
+- **Missing web APIs** on the page (the same every run): `crypto.subtle`, `BroadcastChannel`, `indexedDB`.

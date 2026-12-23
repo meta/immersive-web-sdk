@@ -7,7 +7,7 @@
 
 import { spawn, type ChildProcess } from 'child_process';
 import { randomUUID } from 'crypto';
-import { closeSync, existsSync, openSync } from 'fs';
+import { closeSync, existsSync, openSync, readFileSync } from 'fs';
 import { readFile } from 'fs/promises';
 import path from 'path';
 import {
@@ -15,10 +15,19 @@ import {
   parseOptionalPositiveIntegerOption,
   safeJsonParse,
 } from '../argv.js';
-import { createFailure, createSuccess } from '../cli-results.js';
+import {
+  createFailure,
+  createRawOutput,
+  createSuccess,
+  isCliExitOutput,
+  withExitCode,
+} from '../cli-results.js';
 import type {
+  CliExitOutput,
   CliFailure,
   CliOptions,
+  CliOptionValue,
+  CliRawOutput,
   CliSuccess,
   ResolvedCliIo,
 } from '../cli-types.js';
@@ -29,7 +38,9 @@ import {
   INTERNAL_BROWSER_PROBE_METHOD,
   INTERNAL_RUNTIME_LAUNCH_CLAIM_ENV,
   INTERNAL_RUNTIME_SHUTDOWN_METHOD,
+  isManagedRuntimeSession,
   isRuntimeBrowserCommandReady,
+  type RuntimeBrowserClockState,
   type RuntimeBrowserState,
   type RuntimeBrowserProbeResult,
   type RuntimeIssueInfo,
@@ -65,14 +76,34 @@ interface PackageJsonManifest {
 
 export type DevAiMode = 'agent' | 'collaborate';
 
+export type DevRuntime = 'chromium' | 'node' | 'auto';
+
+/** `--clock`: agent-controlled time (Node runtime, headless) or real time (the default). */
+export type DevClockMode = 'agent' | 'realtime';
+
+/** `--boot`: how an agent-time page starts: advanced until the app is ready (default), or frozen before its scripts. */
+export type DevClockBoot = 'ready' | 'none';
+
+/** Default `dev up --timeout` with `--clock agent`: Vite's start plus the up-to-120 s boot. */
+export const AGENT_CLOCK_DEV_UP_TIMEOUT_MS = 180_000;
+const DEFAULT_DEV_UP_TIMEOUT_MS = 60_000;
+
 export interface ResolvedDevSessionOptions {
   allowBrowserAutomation: boolean;
   aiMode?: DevAiMode;
+  /** The managed runtime (`--runtime`); unset leaves the choice to IWSDK_RUNTIME / iwsdk.config.json / chromium. */
+  runtime?: DevRuntime;
   headless: boolean;
   open: boolean;
   nativeXRControl: boolean;
   screenshotWidth?: number;
   screenshotHeight?: number;
+  /** `--clock`; unset is real time without IWSDK_DEV_CLOCK. */
+  clock?: DevClockMode;
+  /** `--boot` (agent time only). */
+  boot?: DevClockBoot;
+  /** `--seed` (agent time only): the run's random seed. */
+  seed?: number;
 }
 
 const DEV_SESSION_ENV_NAMES = {
@@ -80,9 +111,13 @@ const DEV_SESSION_ENV_NAMES = {
   aiMode: 'IWSDK_DEV_AI_MODE',
   headless: 'IWSDK_DEV_HEADLESS',
   open: 'IWSDK_DEV_OPEN',
+  runtime: 'IWSDK_DEV_RUNTIME',
   nativeXRControl: 'IWSDK_DEV_NATIVE_XR_CONTROL',
   screenshotHeight: 'IWSDK_DEV_SCREENSHOT_HEIGHT',
   screenshotWidth: 'IWSDK_DEV_SCREENSHOT_WIDTH',
+  clock: 'IWSDK_DEV_CLOCK',
+  boot: 'IWSDK_DEV_BOOT',
+  seed: 'IWSDK_DEV_SEED',
 } as const;
 
 export interface ProcessExitResult {
@@ -300,11 +335,52 @@ function readAiMode(
   throw new Error('--ai-mode must be either "agent" or "collaborate"');
 }
 
-/** Parse and validate launch-time choices owned by the dev command. */
+function readRuntime(
+  value: CliOptionValue | undefined,
+): DevRuntime | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (value === 'chromium' || value === 'node' || value === 'auto') {
+    return value;
+  }
+  throw new Error('--runtime must be one of chromium, node, auto');
+}
+
+function readClockMode(
+  value: CliOptionValue | undefined,
+): DevClockMode | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (value === 'agent' || value === 'realtime') {
+    return value;
+  }
+  throw new Error('--clock must be either "agent" or "realtime"');
+}
+
+function readClockBoot(
+  value: CliOptionValue | undefined,
+): DevClockBoot | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (value === 'ready' || value === 'none') {
+    return value;
+  }
+  throw new Error('--boot must be either "ready" or "none"');
+}
+
+/**
+ * Parse and validate launch-time choices owned by the dev command. `configured` is the runtime a session without
+ * `--runtime` gets ({@link resolveConfiguredDevRuntime}).
+ */
 export function resolveDevSessionOptions(
   options: CliOptions,
+  configured?: { runtime: string; source: string },
 ): ResolvedDevSessionOptions {
   const aiMode = readAiMode(options.aiMode);
+  const runtime = readRuntime(options.runtime);
   const headlessRequested = readBooleanFlag(options.headless, '--headless');
   const headedRequested = readBooleanFlag(options.headed, '--headed');
   const openRequested = readBooleanFlag(options.open, '--open');
@@ -317,12 +393,51 @@ export function resolveDevSessionOptions(
     options.nativeXrControl,
     '--native-xr-control',
   );
+  const requestedClock = readClockMode(options.clock);
+  // One rule: the Node runtime is agent time, and agent time is the Node runtime (`--clock agent` is `--runtime node`).
+  if (
+    (requestedClock === 'agent' && runtime === 'chromium') ||
+    (requestedClock === 'realtime' && runtime === 'node')
+  ) {
+    throw new Error(
+      `--runtime ${runtime} contradicts --clock ${requestedClock}: the Node runtime runs on agent time (--runtime node, or --clock agent) and Chromium in real time; drop one of them`,
+    );
+  }
+  if (
+    requestedClock === 'realtime' &&
+    runtime == null &&
+    configured?.runtime === 'node'
+  ) {
+    throw new Error(
+      `${configured.source} selects the Node runtime, which runs on agent time: --clock realtime needs --runtime chromium`,
+    );
+  }
+  // The dev server reads the configured runtime itself, so it is not passed on as `--runtime`.
+  const configuredNode =
+    runtime == null && requestedClock == null && configured?.runtime === 'node';
+  const node =
+    runtime === 'node' || requestedClock === 'agent' || configuredNode;
+  const boot = readClockBoot(options.boot);
+  const seed = parseOptionalPositiveIntegerOption(options.seed, '--seed');
 
   if (headlessRequested && headedRequested) {
     throw new Error('--headless and --headed cannot be used together');
   }
   if (openRequested && noOpenRequested) {
     throw new Error('--open and --no-open cannot be used together');
+  }
+  if (
+    node &&
+    (headedRequested || aiMode === 'collaborate' || noOpenRequested)
+  ) {
+    throw new Error(
+      `The Node runtime (agent time)${configuredNode ? `, selected by ${configured.source},` : ''} is headless and runs the session's page: it cannot be combined with ${headedRequested ? '--headed' : aiMode === 'collaborate' ? '--ai-mode collaborate' : '--no-open'}${configuredNode ? '. For a browser session, add --runtime chromium' : ''}`,
+    );
+  }
+  if (!node && (boot != null || seed != null)) {
+    throw new Error(
+      `${boot != null ? '--boot' : '--seed'} needs the Node runtime on agent time (--runtime node)`,
+    );
   }
   if (aiMode === 'agent' && headedRequested) {
     throw new Error('--ai-mode agent is headless and cannot use --headed');
@@ -345,20 +460,61 @@ export function resolveDevSessionOptions(
   return {
     allowBrowserAutomation,
     ...(aiMode == null ? {} : { aiMode }),
-    headless: headlessRequested || aiMode === 'agent',
+    ...(node && !configuredNode
+      ? { runtime: 'node' as const }
+      : runtime == null
+        ? {}
+        : { runtime }),
+    // The Node runtime has no window.
+    headless: headlessRequested || aiMode === 'agent' || node,
     open: !noOpenRequested,
     nativeXRControl,
     ...(screenshotWidth == null ? {} : { screenshotWidth }),
     ...(screenshotHeight == null ? {} : { screenshotHeight }),
+    ...(node
+      ? { clock: 'agent' as const }
+      : requestedClock == null
+        ? {}
+        : { clock: requestedClock }),
+    ...(boot == null ? {} : { boot }),
+    ...(seed == null ? {} : { seed }),
   };
+}
+
+/**
+ * The runtime a session without `--runtime` gets, as the dev server resolves it: IWSDK_RUNTIME, then
+ * iwsdk.config.json `dev.runtime`, else chromium.
+ */
+export function resolveConfiguredDevRuntime(
+  workspaceRoot: string,
+  environment: NodeJS.ProcessEnv = process.env,
+): { runtime: string; source: string } {
+  const fromEnvironment = environment.IWSDK_RUNTIME?.trim().toLowerCase();
+  if (fromEnvironment) {
+    return { runtime: fromEnvironment, source: 'IWSDK_RUNTIME' };
+  }
+  try {
+    const manifest = JSON.parse(
+      readFileSync(path.join(workspaceRoot, 'iwsdk.config.json'), 'utf8'),
+    ) as { dev?: { runtime?: unknown } };
+    const configured = manifest.dev?.runtime;
+    if (typeof configured === 'string' && configured.trim() !== '') {
+      return {
+        runtime: configured.trim().toLowerCase(),
+        source: 'iwsdk.config.json dev.runtime',
+      };
+    }
+  } catch {}
+  return { runtime: 'chromium', source: 'the default' };
 }
 
 /** Build the child environment without retaining stale session overrides. */
 export function buildDevRuntimeEnvironment(
   options: CliOptions,
   baseEnvironment: NodeJS.ProcessEnv = process.env,
+  configured?: { runtime: string; source: string },
 ): NodeJS.ProcessEnv {
-  const session = resolveDevSessionOptions(options);
+  const session = resolveDevSessionOptions(options, configured);
   const environment = { ...baseEnvironment };
   for (const name of Object.values(DEV_SESSION_ENV_NAMES)) {
     delete environment[name];
@@ -375,6 +531,9 @@ export function buildDevRuntimeEnvironment(
   if (session.aiMode != null) {
     environment[DEV_SESSION_ENV_NAMES.aiMode] = session.aiMode;
   }
+  if (session.runtime != null) {
+    environment[DEV_SESSION_ENV_NAMES.runtime] = session.runtime;
+  }
   if (session.screenshotWidth != null) {
     environment[DEV_SESSION_ENV_NAMES.screenshotWidth] = String(
       session.screenshotWidth,
@@ -384,6 +543,15 @@ export function buildDevRuntimeEnvironment(
     environment[DEV_SESSION_ENV_NAMES.screenshotHeight] = String(
       session.screenshotHeight,
     );
+  }
+  if (session.clock != null) {
+    environment[DEV_SESSION_ENV_NAMES.clock] = session.clock;
+  }
+  if (session.boot != null) {
+    environment[DEV_SESSION_ENV_NAMES.boot] = session.boot;
+  }
+  if (session.seed != null) {
+    environment[DEV_SESSION_ENV_NAMES.seed] = String(session.seed);
   }
   return environment;
 }
@@ -397,6 +565,38 @@ export function shouldOpenExternalBrowser(
 
 function isForegroundLaunch(options: CliOptions): boolean {
   return options.foreground === true;
+}
+
+/**
+ * Windows: the package manager's JavaScript entry point, to run on this Node instead of its .cmd shim. npm's comes
+ * with Node (or npm_execpath when the CLI itself runs under npm); pnpm's and yarn's only through npm_execpath.
+ */
+export function windowsPackageManagerEntry(
+  packageManager: string,
+  env: NodeJS.ProcessEnv = process.env,
+  nodePath: string = process.execPath,
+): string | null {
+  const execPath = env.npm_execpath;
+  const pattern: Record<string, RegExp> = {
+    npm: /[\\/]npm-cli\.c?js$/,
+    pnpm: /[\\/]pnpm\.c?js$/,
+    yarn: /[\\/]yarn(?:-[\d.]+)?\.c?js$/,
+  };
+  const candidates = [
+    ...(execPath && pattern[packageManager]?.test(execPath) ? [execPath] : []),
+    ...(packageManager === 'npm'
+      ? [
+          path.join(
+            path.dirname(nodePath),
+            'node_modules',
+            'npm',
+            'bin',
+            'npm-cli.js',
+          ),
+        ]
+      : []),
+  ];
+  return candidates.find((file) => existsSync(file)) ?? null;
 }
 
 function getRunScriptArgs(
@@ -420,6 +620,26 @@ async function ensureLogPath(workspaceRoot: string): Promise<string> {
   return path.join(logsDir, `dev-${Date.now()}.log`);
 }
 
+/**
+ * The requested runtime cannot run on this host (e.g. `--runtime node` without @iwer/native-node): dev up fails with
+ * the reason. The dev server stays up (status, logs, `dev restart --runtime chromium`); nothing is retried.
+ */
+function runtimeUnavailableFailure(
+  workspaceRoot: string,
+  waitResult: WaitForRuntimeSessionResult,
+  logPath?: string,
+): CliFailure {
+  return createFailure(
+    `${waitResult.browserIssue?.message ?? 'The requested runtime cannot run on this host.'} The dev server is running without a managed runtime; fix the cause and run "iwsdk dev restart", restart with --runtime chromium, or stop it with "iwsdk dev down".`,
+    'runtime_unavailable',
+    {
+      workspaceRoot,
+      session: waitResult.session,
+      ...(logPath ? { logPath } : {}),
+    },
+  );
+}
+
 async function waitForRuntimeSession(
   workspaceRoot: string,
   timeoutMs: number,
@@ -429,6 +649,10 @@ async function waitForRuntimeSession(
   const deadline = Date.now() + timeoutMs;
   let lastSession: RuntimeSession | null = null;
   let lastBrowserIssue: RuntimeIssueInfo | undefined;
+  // While the lifecycle is still preparing (choosing the runtime, checking the Chromium install), wait a little
+  // longer: a runtime that cannot run here fails within that phase, and dev up should report it, not "launching".
+  let preparingUntil: number | null = null;
+  let selectingUntil: number | null = null;
 
   while (Date.now() < deadline) {
     const session = await getRuntimeSession(workspaceRoot);
@@ -444,12 +668,37 @@ async function waitForRuntimeSession(
     }
     if (session) {
       lastSession = session;
-      if (session.browser?.lifecycle) {
+      const lifecycle = session.browser?.lifecycle;
+      if (
+        lifecycle?.state === 'launching' &&
+        lifecycle.phase === 'installing'
+      ) {
+        preparingUntil ??= Math.min(deadline, Date.now() + 5000);
+        if (Date.now() < preparingUntil) {
+          await sleep(100);
+          continue;
+        }
+      }
+      // An eager launch that has not started yet (runtime selection runs right after the listener): wait for it a
+      // little, so a runtime that cannot run here (a damaged bundle, an unusable profile root) is this command's
+      // failure rather than one dev status shows later.
+      if (
+        lifecycle?.state === 'idle' &&
+        lifecycle.policy === 'eager' &&
+        session.browser?.status === 'not_launched'
+      ) {
+        selectingUntil ??= Math.min(deadline, Date.now() + 10_000);
+        if (Date.now() < selectingUntil) {
+          await sleep(100);
+          continue;
+        }
+      }
+      if (isManagedRuntimeSession(session)) {
         return {
           session,
           exit: null,
           browserReady: isRuntimeBrowserCommandReady(session),
-          browserIssue: session.browser.lastError,
+          browserIssue: session.browser?.lastError,
         };
       }
       if (!session.browser || isRuntimeBrowserCommandReady(session)) {
@@ -544,6 +793,145 @@ async function waitForRuntimeSession(
   };
 }
 
+type DevUpResult =
+  | CliSuccess<unknown>
+  | CliFailure
+  | CliExitOutput
+  | number
+  | null;
+
+function sessionClockMode(session: RuntimeSession): DevClockMode {
+  return session.browser?.clock?.mode === 'agent' ? 'agent' : 'realtime';
+}
+
+/**
+ * Fields every dev up result carries: where the app is served, what runs it, and on which clock. The dev server
+ * publishes `browser.runtime` once it has chosen the runtime, before it launches; until then the runtime asked for
+ * (`--runtime chromium|node`) stands in.
+ */
+function sessionSummary(
+  session: RuntimeSession,
+  clockMode: DevClockMode,
+  requested?: DevRuntime,
+) {
+  const runtime =
+    session.browser?.runtime?.kind ??
+    (requested === 'chromium' || requested === 'node' ? requested : null);
+  return {
+    url: session.localUrl,
+    runtime,
+    clockMode,
+  };
+}
+
+type AgentClockWait =
+  | {
+      kind: 'settled';
+      session: RuntimeSession;
+      clock: RuntimeBrowserClockState;
+    }
+  | { kind: 'browser_failed'; session: RuntimeSession }
+  | { kind: 'exited'; exit: ProcessExitResult; session: RuntimeSession | null }
+  | { kind: 'timeout'; session: RuntimeSession | null };
+
+/** After command-ready, an agent-time session boots the app: wait until `browser.clock.state` is not `booting`. */
+async function waitForAgentClock(
+  workspaceRoot: string,
+  deadline: number,
+  getChildExit?: () => ProcessExitResult | null,
+): Promise<AgentClockWait> {
+  let lastSession: RuntimeSession | null = null;
+  for (;;) {
+    const session = await getRuntimeSession(workspaceRoot);
+    if (session) {
+      lastSession = session;
+      const clock = session.browser?.clock;
+      if (clock != null && clock.state !== 'booting') {
+        return { kind: 'settled', session, clock };
+      }
+      // A runtime that failed to launch never boots the app.
+      if (
+        session.browser?.status === 'launch_failed' ||
+        session.browser?.lifecycle?.state === 'failed'
+      ) {
+        return { kind: 'browser_failed', session };
+      }
+    }
+    const exit = getChildExit?.() ?? null;
+    if (exit) {
+      return { kind: 'exited', exit, session: lastSession };
+    }
+    if (Date.now() >= deadline) {
+      return { kind: 'timeout', session: lastSession };
+    }
+    await sleep(Math.min(250, Math.max(deadline - Date.now(), 1)));
+  }
+}
+
+/**
+ * The end of an agent-time dev up: `clockMode: 'agent'` and `clock` (the startup report) in the result, exit 0 when
+ * the app is ready and 2 when it is not (the session stays up), `runtime_boot_timeout` when --timeout runs out.
+ */
+async function finishAgentClockStartup(
+  data: Record<string, unknown>,
+  {
+    workspaceRoot,
+    timeoutMs,
+    deadline,
+    getChildExit,
+    onExited,
+    logPath,
+  }: {
+    workspaceRoot: string;
+    timeoutMs: number;
+    deadline: number;
+    getChildExit?: () => ProcessExitResult | null;
+    onExited?: () => Promise<void>;
+    logPath?: string | null;
+  },
+): Promise<CliSuccess<unknown> | CliFailure | CliExitOutput> {
+  const waited = await waitForAgentClock(workspaceRoot, deadline, getChildExit);
+  if (waited.kind === 'timeout') {
+    const lastClock = waited.session?.browser?.clock;
+    return createFailure(
+      `The app did not finish booting on agent time within ${timeoutMs}ms${
+        lastClock == null
+          ? ' (the dev server never published session.browser.clock; check that @iwsdk/vite-plugin-dev supports --clock agent)'
+          : ''
+      }. The session is still running: inspect it with "iwsdk clock status" or "iwsdk dev logs", retry with a larger --timeout, or stop it with "iwsdk dev down".`,
+      'runtime_boot_timeout',
+      {
+        workspaceRoot,
+        session: waited.session,
+        clock: lastClock ?? null,
+        ...(logPath ? { logPath } : {}),
+      },
+    );
+  }
+  if (waited.kind === 'exited') {
+    await onExited?.();
+    return createFailure(describeChildExit(waited.exit), 'dev_up_exit', {
+      workspaceRoot,
+      ...(logPath ? { logPath } : {}),
+      exitCode: waited.exit.exitCode,
+      signal: waited.exit.signal,
+    });
+  }
+  const session = waited.session;
+  const result = createSuccess({
+    ...data,
+    session,
+    browserCommandReady:
+      data.browserCommandReady === true ||
+      isRuntimeBrowserCommandReady(session),
+    ...sessionSummary(session, 'agent'),
+    clock: waited.kind === 'settled' ? (waited.clock.startup ?? null) : null,
+  });
+  return waited.kind === 'settled' && waited.clock.state === 'ready'
+    ? result
+    : withExitCode(result, 2);
+}
+
 async function attachToRuntime(
   workspaceRoot: string,
   timeoutMs: number,
@@ -551,7 +939,9 @@ async function attachToRuntime(
   openBrowser: boolean,
   io: ResolvedCliIo,
   attachingToOwner?: string,
-): Promise<CliSuccess<unknown> | CliFailure | null> {
+  requestedClock?: DevClockMode,
+): Promise<DevUpResult> {
+  const deadline = Date.now() + timeoutMs;
   const waitResult = await waitForRuntimeSession(
     workspaceRoot,
     timeoutMs,
@@ -594,7 +984,18 @@ async function attachToRuntime(
     );
     return null;
   }
-  return createSuccess({
+  if (waitResult.browserIssue?.cause === 'runtime_unavailable') {
+    return runtimeUnavailableFailure(workspaceRoot, waitResult);
+  }
+  const clockMode = sessionClockMode(waitResult.session);
+  if (requestedClock != null && requestedClock !== clockMode) {
+    return createFailure(
+      `A dev session on ${clockMode === 'agent' ? 'agent time' : 'real time'} is already running; --clock ${requestedClock} applies only to a new session. Restart it with "iwsdk dev restart" and the flags you want, or stop it with "iwsdk dev down".`,
+      'runtime_clock_mismatch',
+      { workspaceRoot, session: waitResult.session, clockMode },
+    );
+  }
+  const data = {
     action: 'attached',
     workspaceRoot,
     session: waitResult.session,
@@ -609,7 +1010,19 @@ async function attachToRuntime(
             waitResult.session.browser?.lifecycle?.nextAction ??
             'Run "iwsdk dev status" and wait for browserCommandReady before issuing browser-backed commands.',
         }),
-  });
+    ...sessionSummary(waitResult.session, clockMode),
+  };
+  if (waitResult.session.browser?.status === 'launch_failed') {
+    return withExitCode(createSuccess(data), 1);
+  }
+  if (clockMode === 'agent') {
+    return finishAgentClockStartup(data, {
+      workspaceRoot,
+      timeoutMs,
+      deadline,
+    });
+  }
+  return createSuccess(data);
 }
 
 function waitForChildExit(child: ChildProcess): Promise<ProcessExitResult> {
@@ -777,7 +1190,10 @@ async function requestRuntimeShutdown(
   session: RuntimeSession | null,
   claimId: string | undefined,
 ): Promise<boolean> {
-  if (session == null || (claimId == null && !session.browser?.lifecycle)) {
+  if (
+    session == null ||
+    (claimId == null && !isManagedRuntimeSession(session))
+  ) {
     return false;
   }
   try {
@@ -862,7 +1278,14 @@ async function terminateRuntimeWorkspace(
 export async function handleDevUp(
   options: CliOptions,
   io: ResolvedCliIo,
-): Promise<CliSuccess<unknown> | CliFailure | number | null> {
+): Promise<
+  | CliSuccess<unknown>
+  | CliFailure
+  | CliRawOutput
+  | CliExitOutput
+  | number
+  | null
+> {
   const workspaceRoot = await resolveWorkspaceRoot({
     cwd: io.cwd,
     workspace:
@@ -886,36 +1309,66 @@ export async function handleDevUp(
     }
     throw error;
   }
-  if (agentGuidance && result && typeof result === 'object') {
-    if (result.ok) {
-      return createSuccess({
-        ...(result.data as Record<string, unknown>),
+  // Agent time can end with exit 2 (up, app not ready): the output is the same, the exit code differs.
+  let exitCode = 0;
+  let outcome: CliSuccess<unknown> | CliFailure | number | null;
+  if (isCliExitOutput(result)) {
+    exitCode = result.__exitCode;
+    outcome = result.output as CliSuccess<unknown> | CliFailure;
+  } else {
+    outcome = result;
+  }
+  if (agentGuidance && outcome && typeof outcome === 'object') {
+    if (outcome.ok) {
+      outcome = createSuccess({
+        ...(outcome.data as Record<string, unknown>),
         agentGuidance,
       });
-    }
-    // The refresh already ran; say so even though the server did not start.
-    return {
-      ...result,
-      error: {
-        ...result.error,
-        details: {
-          ...((result.error.details as Record<string, unknown>) ?? {}),
-          agentGuidance,
+    } else {
+      // The refresh already ran; say so even though the server did not start.
+      outcome = {
+        ...outcome,
+        error: {
+          ...outcome.error,
+          details: {
+            ...((outcome.error.details as Record<string, unknown>) ?? {}),
+            agentGuidance,
+          },
         },
-      },
-    };
+      };
+    }
   }
-  return result;
+  if (outcome == null || typeof outcome !== 'object') {
+    return outcome;
+  }
+  // --raw prints the result object itself (`.clock.capture.files[0]`), like runtime commands.
+  const output =
+    outcome.ok && options.raw === true
+      ? createRawOutput(outcome.data)
+      : outcome;
+  return exitCode === 0 ? output : withExitCode(output, exitCode);
 }
 
 async function startOrAttachDevRuntime(
   options: CliOptions,
   io: ResolvedCliIo,
   workspaceRoot: string,
-): Promise<CliSuccess<unknown> | CliFailure | number | null> {
-  const devSessionOptions = resolveDevSessionOptions(options);
+): Promise<DevUpResult> {
+  // The Node runtime is agent time, also when IWSDK_RUNTIME or iwsdk.config.json selects it.
+  const configuredRuntime = resolveConfiguredDevRuntime(workspaceRoot);
+  const devSessionOptions = resolveDevSessionOptions(
+    options,
+    configuredRuntime,
+  );
 
-  const timeoutMs = parseIntegerOption(options.timeout, '--timeout', 60000);
+  const timeoutMs = parseIntegerOption(
+    options.timeout,
+    '--timeout',
+    devSessionOptions.clock === 'agent'
+      ? AGENT_CLOCK_DEV_UP_TIMEOUT_MS
+      : DEFAULT_DEV_UP_TIMEOUT_MS,
+  );
+  const startedAt = Date.now();
   const foreground = isForegroundLaunch(options);
   const openBrowser = devSessionOptions.open;
 
@@ -939,6 +1392,7 @@ async function startOrAttachDevRuntime(
       openBrowser,
       io,
       observation.state === 'live' ? observation.owner.sessionId : undefined,
+      devSessionOptions.clock,
     );
   }
 
@@ -965,24 +1419,51 @@ async function startOrAttachDevRuntime(
       foreground,
       openBrowser,
       io,
+      undefined,
+      devSessionOptions.clock,
     );
   }
 
   const stdoutFd = logPath ? openSync(logPath, 'a') : -1;
-  const childEnvironment = buildDevRuntimeEnvironment(options);
+  const childEnvironment = buildDevRuntimeEnvironment(
+    options,
+    process.env,
+    configuredRuntime,
+  );
   childEnvironment[INTERNAL_RUNTIME_LAUNCH_CLAIM_ENV] = claimId;
   let child: ChildProcess;
   try {
-    child = spawn(packageManager, spawnArgs, {
-      cwd: workspaceRoot,
-      // A separate POSIX process group lets the CLI forward Ctrl-C to the
-      // package manager and every descendant without signaling itself.
-      detached: process.platform !== 'win32' || !foreground,
-      stdio: foreground ? 'inherit' : ['ignore', stdoutFd, stdoutFd],
-      env: childEnvironment,
-      // npm/pnpm/yarn are .cmd shims on Windows; Node cannot spawn them without a shell.
-      shell: process.platform === 'win32',
-    });
+    // npm/pnpm/yarn are .cmd shims on Windows. Started detached through the shim (cmd.exe without a console), npm
+    // writes nothing to the log, and the shim costs ~0.4 s, so the package manager's own script runs on this Node
+    // when it can be found; otherwise the shim through the shell, as one command string (the script name is the
+    // package's own, no quoting needed; args next to shell: true are deprecated, DEP0190).
+    const windowsEntry =
+      process.platform === 'win32'
+        ? windowsPackageManagerEntry(packageManager)
+        : null;
+    const windowsShell = process.platform === 'win32' && !windowsEntry;
+    child = spawn(
+      windowsEntry
+        ? process.execPath
+        : windowsShell
+          ? [packageManager, ...spawnArgs].join(' ')
+          : packageManager,
+      windowsEntry
+        ? [windowsEntry, ...spawnArgs]
+        : windowsShell
+          ? []
+          : spawnArgs,
+      {
+        windowsHide: true,
+        cwd: workspaceRoot,
+        // A separate POSIX process group lets the CLI forward Ctrl-C to the
+        // package manager and every descendant without signaling itself.
+        detached: process.platform !== 'win32' || !foreground,
+        stdio: foreground ? 'inherit' : ['ignore', stdoutFd, stdoutFd],
+        env: childEnvironment,
+        shell: windowsShell,
+      },
+    );
   } catch (error) {
     if (stdoutFd >= 0) {
       closeSync(stdoutFd);
@@ -1187,7 +1668,14 @@ async function startOrAttachDevRuntime(
       return null;
     }
 
-    return createSuccess({
+    if (waitResult.browserIssue?.cause === 'runtime_unavailable') {
+      return runtimeUnavailableFailure(
+        workspaceRoot,
+        waitResult,
+        logPath ?? undefined,
+      );
+    }
+    const data = {
       action: 'started',
       workspaceRoot,
       session: waitResult.session,
@@ -1203,7 +1691,29 @@ async function startOrAttachDevRuntime(
               waitResult.session.browser?.lifecycle?.nextAction ??
               'Run "iwsdk dev status" and wait for browserCommandReady before issuing browser-backed commands.',
           }),
-    });
+      ...sessionSummary(
+        waitResult.session,
+        devSessionOptions.clock ?? sessionClockMode(waitResult.session),
+        devSessionOptions.runtime,
+      ),
+    };
+    if (waitResult.session.browser?.status === 'launch_failed') {
+      // The dev server runs, its managed runtime does not: the same exit as a runtime that cannot run here.
+      return withExitCode(createSuccess(data), 1);
+    }
+    if (devSessionOptions.clock === 'agent') {
+      return await finishAgentClockStartup(data, {
+        workspaceRoot,
+        timeoutMs,
+        deadline: startedAt + timeoutMs,
+        getChildExit: () => childExit,
+        onExited: async () => {
+          await clearLaunchMetadata(workspaceRoot, claimId);
+        },
+        logPath,
+      });
+    }
+    return createSuccess(data);
   } finally {
     removeForegroundSignalHandlers();
     if (foreground && child.exitCode == null && child.signalCode == null) {
@@ -1237,7 +1747,7 @@ export async function handleDevDown(
 export async function handleDevRestart(
   options: CliOptions,
   io: ResolvedCliIo,
-): Promise<CliSuccess<unknown> | CliFailure | number | null> {
+): ReturnType<typeof handleDevUp> {
   const workspaceRoot = await resolveWorkspaceRoot({
     cwd: io.cwd,
     workspace:
@@ -1245,6 +1755,7 @@ export async function handleDevRestart(
     requireRunning: false,
   });
 
+  // Reject bad launch flags before stopping the running session.
   await terminateRuntimeWorkspace(workspaceRoot);
   return handleDevUp({ ...options, workspace: workspaceRoot }, io);
 }

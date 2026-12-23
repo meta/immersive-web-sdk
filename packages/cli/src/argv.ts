@@ -13,31 +13,64 @@ function toCamelCase(flagName: string): string {
   );
 }
 
-export function parseArgv(argv: string[]): ParsedArgv {
-  const positionals: string[] = [];
-  const options: CliOptions = {};
+type ArgvToken =
+  | { kind: 'positional'; value: string }
+  | { kind: 'option'; key: string; value: CliOptionValue };
 
+/**
+ * `--name value` takes the next word as its value unless that starts with `--` (so `--upto -1` has the value
+ * `-1`); `--name` alone is `true`. Words are used as given: the shell already removed its quoting.
+ */
+function tokenizeArgv(argv: string[]): ArgvToken[] {
+  const tokens: ArgvToken[] = [];
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index];
     if (!token.startsWith('--')) {
-      positionals.push(token);
+      tokens.push({ kind: 'positional', value: token });
       continue;
     }
 
-    const rawKey = token.slice(2);
-    const key = toCamelCase(rawKey);
+    const key = toCamelCase(token.slice(2));
     const next = argv[index + 1];
 
     if (next && !next.startsWith('--')) {
-      options[key] = next;
+      tokens.push({ kind: 'option', key, value: next });
       index++;
       continue;
     }
 
-    options[key] = true;
+    tokens.push({ kind: 'option', key, value: true });
+  }
+  return tokens;
+}
+
+export function parseArgv(argv: string[]): ParsedArgv {
+  const positionals: string[] = [];
+  const options: CliOptions = {};
+
+  for (const token of tokenizeArgv(argv)) {
+    if (token.kind === 'positional') {
+      positionals.push(token.value);
+    } else {
+      // A repeated flag keeps its last value here; collectOptionValues returns every one.
+      options[token.key] = token.value;
+    }
   }
 
   return { positionals, options };
+}
+
+/**
+ * Every value of a repeatable flag, in order (`--until a --until b` gives `['a', 'b']`). `key` is the camelCase
+ * option name. An occurrence without a value is `true`.
+ */
+export function collectOptionValues(
+  argv: string[],
+  key: string,
+): CliOptionValue[] {
+  return tokenizeArgv(argv).flatMap((token) =>
+    token.kind === 'option' && token.key === key ? [token.value] : [],
+  );
 }
 
 export function safeJsonParse<T = unknown>(raw: string, label: string): T {

@@ -11,6 +11,7 @@ import { createConnection, createServer, type Server } from 'net';
 import path from 'path';
 import {
   getRuntimeProcessStart,
+  sameRuntimeProcessStart,
   isRuntimeProcessAlive,
   normalizeWorkspaceRoot,
   readRuntimeJson,
@@ -91,6 +92,31 @@ export type RuntimeOwnerObservation =
   | { state: 'absent' }
   | { state: 'unknown'; reason: string };
 
+const OWNER_PROBE_TIMEOUT = 'Owner probe timed out';
+
+/**
+ * inspectRuntimeOwner, asked again while the owner is merely slow to answer (a dev server busy booting a large app
+ * on a loaded host answers its owner socket late): up to `attempts` probes over a few seconds. Any other uncertainty
+ * is answered at once.
+ */
+export async function inspectRuntimeOwnerPatiently(
+  endpoint: string,
+  attempts = 8,
+): Promise<RuntimeOwnerObservation> {
+  let observation = await inspectRuntimeOwner(endpoint);
+  for (
+    let attempt = 1;
+    attempt < attempts &&
+    observation.state === 'unknown' &&
+    observation.reason === OWNER_PROBE_TIMEOUT;
+    attempt++
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+    observation = await inspectRuntimeOwner(endpoint);
+  }
+  return observation;
+}
+
 /** A timeout is uncertainty; only ENOENT/ECONNREFUSED proves absence. */
 export function inspectRuntimeOwner(
   endpoint: string,
@@ -103,7 +129,7 @@ export function inspectRuntimeOwner(
       resolve(result);
     };
     socket.setTimeout(750, () =>
-      finish({ state: 'unknown', reason: 'Owner probe timed out' }),
+      finish({ state: 'unknown', reason: OWNER_PROBE_TIMEOUT }),
     );
     socket.on('error', (error: NodeJS.ErrnoException) =>
       finish(
@@ -195,7 +221,10 @@ export async function acquireRuntimeOwner(
     }
     if (previous?.processStart != null && isRuntimeProcessAlive(previous.pid)) {
       const birth = getRuntimeProcessStart(previous.pid);
-      if (birth == null || birth === previous.processStart) {
+      if (
+        birth == null ||
+        sameRuntimeProcessStart(birth, previous.processStart)
+      ) {
         throw new RuntimeOwnerError(
           `The owner endpoint is missing, but runtime ${previous.sessionId} may still be alive (pid ${previous.pid}). Stop that dev process before retrying; no second runtime was started.`,
           previous,
@@ -318,7 +347,10 @@ export async function stopRuntimeOwner(
           return true;
         }
         const processStart = getRuntimeProcessStart(owner.pid);
-        if (processStart != null && processStart !== owner.processStart) {
+        if (
+          processStart != null &&
+          !sameRuntimeProcessStart(processStart, owner.processStart)
+        ) {
           return true;
         }
       }
@@ -356,7 +388,10 @@ export async function stopRuntimeOwner(
     // only cause a fail-closed refusal.
     const identityMatches =
       owner.processStart != null &&
-      getRuntimeProcessStart(owner.pid) === owner.processStart;
+      sameRuntimeProcessStart(
+        getRuntimeProcessStart(owner.pid),
+        owner.processStart,
+      );
     if (!identityMatches || owner.pid === process.pid) {
       throw new RuntimeOwnerError(
         `Runtime ${owner.sessionId} did not stop, and its process identity cannot be safely signalled. Inspect ${owner.endpoint}.`,

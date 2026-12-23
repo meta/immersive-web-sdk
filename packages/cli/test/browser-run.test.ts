@@ -5,11 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { createHash } from 'crypto';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import { Writable } from 'stream';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+  checkScriptSha256,
   handleBrowserRun,
   protectManagedOwnership,
   selectManagedBrowserPage,
@@ -69,18 +72,19 @@ async function createWorkspace(browserAutomation: {
   return workspaceRoot;
 }
 
-describe('browser run command', () => {
-  afterEach(async () => {
-    await Promise.all(
-      temporaryPaths.splice(0).map((entry) =>
-        rm(entry, {
-          force: true,
-          recursive: true,
-        }),
-      ),
-    );
-  });
+// Every describe below creates temp workspaces: one cleanup for the whole file.
+afterEach(async () => {
+  await Promise.all(
+    temporaryPaths.splice(0).map((entry) =>
+      rm(entry, {
+        force: true,
+        recursive: true,
+      }),
+    ),
+  );
+});
 
+describe('browser run command', () => {
   test('is unavailable without explicit dev-server opt-in', async () => {
     const workspaceRoot = await createWorkspace({
       enabled: false,
@@ -368,5 +372,152 @@ describe('browser run render hold', () => {
     await expect(withRenderHold(holdFrame(), async () => 'done')).resolves.toBe(
       'done',
     );
+  });
+});
+
+describe('browser run teardown', () => {
+  test('exits the CLI once a browser run result is written, and only then', async () => {
+    const { commandExitsWhenDone } = await import('../src/index.js');
+    expect(commandExitsWhenDone(['browser', 'run', 'script.mjs'])).toBe(true);
+    expect(
+      commandExitsWhenDone(['browser', 'run', 'script.mjs', '--timeout', '5']),
+    ).toBe(true);
+    expect(commandExitsWhenDone(['browser', 'screenshot'])).toBe(false);
+    expect(commandExitsWhenDone(['mcp', 'stdio'])).toBe(false);
+    expect(commandExitsWhenDone(['dev', 'up'])).toBe(false);
+  });
+
+  test('release resolves only after the release message was sent and the lease socket closed', async () => {
+    const { WebSocketServer } = await import('ws');
+    const { acquireBrowserLease } = await import('../src/browser-lease.js');
+    const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise((resolve) => server.once('listening', resolve));
+    const port = (server.address() as { port: number }).port;
+    const events: string[] = [];
+    server.on('connection', (socket) => {
+      socket.on('message', (raw) => {
+        const message = JSON.parse(raw.toString());
+        events.push(message.method);
+        if (message.method === '__iwsdk_browser_lease') {
+          socket.send(JSON.stringify({ id: message.id, result: {} }));
+        }
+      });
+      socket.on('close', () => events.push('closed'));
+    });
+    try {
+      const workspaceRoot = await mkdtemp(
+        path.join(os.tmpdir(), 'iwsdk-browser-lease-test-'),
+      );
+      temporaryPaths.push(workspaceRoot);
+      const lease = await acquireBrowserLease(
+        {
+          localUrl: `http://127.0.0.1:${port}/`,
+          port,
+          sessionId: 'lease-test',
+          workspaceRoot,
+          browser: { lifecycle: { browserEpoch: 1 } },
+        } as never,
+        1000,
+      );
+      await lease.release();
+      await vi.waitFor(() => expect(events).toContain('closed'));
+      expect(events.slice(0, 2)).toEqual([
+        '__iwsdk_browser_lease',
+        '__iwsdk_browser_lease_release',
+      ]);
+      // Idempotent: a second release resolves too.
+      await lease.release();
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  test('release sends the run outcome with the release message (agent time journals from it)', async () => {
+    const { WebSocketServer } = await import('ws');
+    const { acquireBrowserLease } = await import('../src/browser-lease.js');
+    const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise((resolve) => server.once('listening', resolve));
+    const port = (server.address() as { port: number }).port;
+    const releases: Array<Record<string, unknown>> = [];
+    server.on('connection', (socket) => {
+      socket.on('message', (raw) => {
+        const message = JSON.parse(raw.toString());
+        if (message.method === '__iwsdk_browser_lease') {
+          socket.send(JSON.stringify({ id: message.id, result: {} }));
+        } else {
+          releases.push(message);
+        }
+      });
+    });
+    try {
+      const session = {
+        localUrl: `http://127.0.0.1:${port}/`,
+        port,
+        sessionId: 'lease-test',
+        workspaceRoot: os.tmpdir(),
+        browser: { lifecycle: { browserEpoch: 1 } },
+      } as never;
+      const failed = await acquireBrowserLease(session, 1000);
+      await failed.release({ ok: false, started: true, error: 'boom' });
+      const plain = await acquireBrowserLease(session, 1000);
+      await plain.release();
+      await vi.waitFor(() => expect(releases).toHaveLength(2));
+      expect(releases[0]).toMatchObject({
+        method: '__iwsdk_browser_lease_release',
+        outcome: { ok: false, started: true, error: 'boom' },
+      });
+      expect(releases[1]).not.toHaveProperty('outcome');
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  function captureStream() {
+    const chunks: string[] = [];
+    const stream = new Writable({
+      write(chunk, _encoding, callback) {
+        chunks.push(chunk.toString());
+        callback();
+      },
+    });
+    return { stream, text: () => chunks.join('') };
+  }
+
+  test('--sha256: a different entry file warns on stderr and still runs; the same one is silent', async () => {
+    const workspaceRoot = await createWorkspace({
+      enabled: false,
+      protocol: 'cdp',
+    });
+    const actual = createHash('sha256')
+      .update('export default () => null;')
+      .digest('hex');
+    const mismatch = captureStream();
+    await expect(
+      handleBrowserRun(
+        'run.mjs',
+        { sha256: 'a'.repeat(64) },
+        { cwd: workspaceRoot, stderr: mismatch.stream, stdout: process.stdout },
+      ),
+      // It went on to the next check instead of refusing.
+    ).rejects.toThrow('Managed browser automation is disabled');
+    expect(mismatch.text()).toBe(
+      `[IWSDK] warning: run.mjs has sha256 ${actual}, not the expected ${'a'.repeat(64)}; running it anyway.\n`,
+    );
+
+    const match = captureStream();
+    checkScriptSha256(
+      path.join(workspaceRoot, 'run.mjs'),
+      'run.mjs',
+      actual.toUpperCase(),
+      match.stream,
+    );
+    expect(match.text()).toBe('');
+    await expect(
+      handleBrowserRun(
+        'run.mjs',
+        { sha256: true },
+        { cwd: workspaceRoot, stderr: match.stream, stdout: process.stdout },
+      ),
+    ).rejects.toThrow('--sha256 requires a value');
   });
 });

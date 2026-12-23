@@ -15,6 +15,7 @@ import {
   probeRuntimeOwner,
   runtimeOwnerEndpoint,
   inspectRuntimeOwner,
+  inspectRuntimeOwnerPatiently,
   stopRuntimeOwner,
   type RuntimeOwnerLease,
 } from '../src/runtime-owner.js';
@@ -121,6 +122,36 @@ describe('workspace runtime ownership', () => {
       );
     } finally {
       for (const socket of connections) {
+        socket.destroy();
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  test('an owner slow to answer (busy booting) is asked again before it counts as unknown', async () => {
+    const workspace = await root();
+    const owner = await acquireRuntimeOwner(workspace, 'slow');
+    await owner.release();
+    let connections = 0;
+    const sockets = new Set<Socket>();
+    // The first connection gets no answer within the probe's 750 ms; the next ones are answered at once.
+    const server = createServer((socket) => {
+      sockets.add(socket);
+      socket.on('close', () => sockets.delete(socket));
+      if (++connections > 1) {
+        socket.end(`${JSON.stringify(owner.identity)}\n`);
+      }
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(owner.identity.endpoint, resolve),
+    );
+    try {
+      expect(
+        await inspectRuntimeOwnerPatiently(owner.identity.endpoint),
+      ).toMatchObject({ state: 'live' });
+      expect(connections).toBeGreaterThan(1);
+    } finally {
+      for (const socket of sockets) {
         socket.destroy();
       }
       await new Promise<void>((resolve) => server.close(() => resolve()));

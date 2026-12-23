@@ -15,6 +15,7 @@ export default {
     // The CLI end-to-end (`dev up` on an installed app) is opt-in: `pnpm run test:dev-up` (vitest.dev-up.config.ts).
     exclude: [
       'test/dev-up.e2e.test.ts',
+      'test/local-files.e2e.test.ts',
       'test/agent-time-session.e2e.test.ts',
       'test/agent-time-fuzz.e2e.test.ts',
       '**/node_modules/**',

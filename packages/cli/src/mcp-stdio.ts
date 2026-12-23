@@ -25,6 +25,7 @@ import {
 import {
   RuntimeCommandExecutionError,
   sendRuntimeCommand,
+  type RuntimeBrowserErrorState,
   type RuntimeCommandResponse,
 } from './runtime-transport.js';
 import { isScreenshotResult, saveScreenshot } from './screenshot-output.js';
@@ -236,7 +237,7 @@ function createErrorContent(
   message: string,
   options: {
     cause?: string;
-    browser?: RuntimeSession['browser'] | null;
+    browser?: RuntimeBrowserErrorState | null;
     details?: Record<string, unknown>;
   } = {},
 ): McpTextContent[] {
@@ -272,8 +273,9 @@ export async function startRuntimeMcpStdioServer({
     return { tools: RUNTIME_MCP_TOOLS };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const { name, arguments: args } = request.params;
+    const progressToken = request.params._meta?.progressToken;
     const operation = RUNTIME_OPERATIONS.find(
       (entry) => entry.mcpName === name,
     );
@@ -329,12 +331,32 @@ export async function startRuntimeMcpStdioServer({
 
     telemetry.attachSession(session);
     try {
+      // No timeoutMs: heartbeat-timed commands (clock_advance, a reload on agent time) then wait
+      // as long as the dev server keeps sending progress, and the rest keep their default budgets.
+      let progressCount = 0;
       const rawResponse = await sendRuntimeCommand({
         port: session.port,
         method: operation.wsMethod,
         params: command.params,
         target: command.target,
         runtimeSession: session,
+        ...(progressToken === undefined
+          ? {}
+          : {
+              onProgress: (progress: unknown) => {
+                progressCount += 1;
+                void extra
+                  .sendNotification({
+                    method: 'notifications/progress',
+                    params: {
+                      progressToken,
+                      progress: progressCount,
+                      message: JSON.stringify(progress ?? null),
+                    },
+                  })
+                  .catch(() => {});
+              },
+            }),
       });
       telemetry.succeed();
 

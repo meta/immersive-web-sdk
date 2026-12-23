@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'fs';
 import { mkdir } from 'fs/promises';
 import path from 'path';
 import {
+  isManagedRuntimeSession,
   isRuntimeBrowserCommandReady,
   IWSDK_RUNTIME_COMMAND_CREDENTIAL_PATH,
   IWSDK_RUNTIME_LAUNCH_PATH,
@@ -30,7 +31,10 @@ import {
   withRuntimeFileLock,
   writeRuntimeJson,
 } from './runtime-files.js';
-import { inspectRuntimeOwner, runtimeOwnerEndpoint } from './runtime-owner.js';
+import {
+  inspectRuntimeOwnerPatiently,
+  runtimeOwnerEndpoint,
+} from './runtime-owner.js';
 
 export { normalizeWorkspaceRoot } from './runtime-files.js';
 
@@ -213,9 +217,10 @@ export async function getRuntimeSession(
   if (!session) {
     return null;
   }
-  if (isProcessAlive(session.pid) && session.browser?.lifecycle) {
+  if (isProcessAlive(session.pid) && isManagedRuntimeSession(session)) {
     const endpoint = runtimeOwnerEndpoint(normalizedWorkspaceRoot);
-    const observation = await inspectRuntimeOwner(endpoint);
+    // A busy owner (a large app booting on a loaded host) answers late: ask again before calling it unknown.
+    const observation = await inspectRuntimeOwnerPatiently(endpoint);
     if (observation.state === 'unknown') {
       throw new Error(
         `Runtime ownership is unknown at ${endpoint}: ${observation.reason}. Inspect the runtime process before retrying; no PID-only action was taken.`,
@@ -307,17 +312,20 @@ export async function setLaunchMetadata(
 ): Promise<LaunchMetadata | null> {
   const workspaceRoot = normalizeWorkspaceRoot(input.workspaceRoot);
   const filePath = getRuntimeLaunchFilePath(workspaceRoot);
+  // Outside the lock: the process-birth query is a PowerShell spawn on Windows.
+  const fresh = createLaunchMetadata({ ...input, workspaceRoot });
   return withRuntimeFileLock(filePath, async () => {
     const existing = await readRuntimeJson<LaunchMetadata>(filePath);
     if (expectedClaimId != null && existing?.claimId !== expectedClaimId) {
       return null;
     }
-    const metadata = createLaunchMetadata(
-      { ...input, workspaceRoot },
-      existing != null && existing.claimId === input.claimId
-        ? existing.createdAt
-        : new Date().toISOString(),
-    );
+    const metadata: LaunchMetadata = {
+      ...fresh,
+      createdAt:
+        existing != null && existing.claimId === input.claimId
+          ? existing.createdAt
+          : fresh.createdAt,
+    };
     await writeRuntimeJson(filePath, metadata);
     return metadata;
   });

@@ -19,10 +19,17 @@ export type CliFailure = {
   };
 };
 
+/** Output written as usual, then the CLI exits with `exitCode` (clock advance, agent-time dev up). */
+export type CliExitOutput = {
+  __exitCode: number;
+  output: CliSuccess<unknown> | CliRawOutput | CliFailure;
+};
+
 export type CliCommandResult =
   | CliSuccess<unknown>
   | CliFailure
   | CliRawOutput
+  | CliExitOutput
   | number
   | null
   | undefined;

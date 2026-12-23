@@ -45,3 +45,17 @@ test('shows a working hand sequence example, not an empty step', () => {
     `--input-json '{"device":"hand-right","poseId":"point"}'`,
   );
 });
+
+test('animate-to help shows entity positions, head and a valid example', () => {
+  const help = buildRuntimeCommandHelp('xr', 'animate-to').join('\n');
+  expect(help).toContain('position [object | string]');
+  expect(help).toContain('headset (or head)');
+  expect(help).toContain('moves[].rotate.axis (required) [enum | array]');
+  const example = help.match(/--input-json '(.+)'/)![1];
+  expect(() =>
+    resolveRuntimeOperationRequest(
+      getRuntimeOperationByCliPath('xr', 'animate-to')!,
+      JSON.parse(example),
+    ),
+  ).not.toThrow();
+});

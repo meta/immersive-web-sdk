@@ -31,7 +31,9 @@ import {
 } from 'fs/promises';
 import path from 'path';
 
-const LOCK_TIMEOUT_MS = 5_000;
+// Windows: holders of a lock can be slow there (a PowerShell process-birth query, Defender scanning a fresh install,
+// nine dev servers starting at once), and 5 s timed out on a cold first start.
+const LOCK_TIMEOUT_MS = process.platform === 'win32' ? 20_000 : 5_000;
 const mutationQueues = new Map<string, Promise<unknown>>();
 
 async function renameRuntimeFile(
@@ -149,7 +151,14 @@ export function getRuntimeProcessStart(pid: number): string | null {
   }
   let value: string | null = null;
   try {
-    if (process.platform === 'linux') {
+    if (process.platform === 'win32' && pid === process.pid) {
+      // This process's own birth time, without spawning PowerShell (about half a second per CLI command on
+      // Windows): .NET ticks (100 ns since 0001-01-01 UTC), the format the PowerShell query below returns. Node's
+      // start lags the OS process creation by a few ms, so the two are compared with a tolerance
+      // (sameRuntimeProcessStart).
+      const startMs = Date.now() - process.uptime() * 1000;
+      value = String(Math.round((startMs + 62_135_596_800_000) * 10_000));
+    } else if (process.platform === 'linux') {
       const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
       const boot = readFileSync(
         '/proc/sys/kernel/random/boot_id',
@@ -190,7 +199,29 @@ export function getRuntimeProcessStart(pid: number): string | null {
   return value;
 }
 
+/**
+ * Whether two process birth identities name the same process. Windows identities are .NET ticks; one computed in
+ * the process itself and one queried from outside differ by the few ms between process creation and Node's start, so
+ * they match within 2 s (a PID reused within 2 s of the original's creation is not a realistic case).
+ */
+export function sameRuntimeProcessStart(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  if (a == null || b == null) {
+    return false;
+  }
+  if (a === b) {
+    return true;
+  }
+  if (/^\d{15,}$/u.test(a) && /^\d{15,}$/u.test(b)) {
+    return Math.abs(Number(a) - Number(b)) <= 20_000_000;
+  }
+  return false;
+}
+
 interface FileLockOwner {
+  acquiredAt?: number;
   pid: number;
   lockId?: string;
   processStart?: string | null;
@@ -200,13 +231,28 @@ function ownerIsDead(owner: FileLockOwner): boolean {
   if (!isRuntimeProcessAlive(owner.pid)) {
     return true;
   }
+  // Where the birth-identity query is a process spawn (Windows, macOS), a lock taken in the last few seconds by a
+  // live PID counts as live without it: locks are held for one state write, and a PID reused within seconds of the
+  // lock is not a realistic case. The window stays below LOCK_TIMEOUT_MS, so a contender still reclaims a lock left
+  // by a reused PID before it gives up, and a clock stepped back cannot extend it past that. Linux reads /proc.
+  if (
+    process.platform !== 'linux' &&
+    owner.acquiredAt != null &&
+    Date.now() - owner.acquiredAt >= 0 &&
+    Date.now() - owner.acquiredAt < LOCK_TIMEOUT_MS - 1_000
+  ) {
+    return false;
+  }
   if (owner.processStart) {
     const key = `${owner.pid}:${owner.processStart}:${owner.lockId ?? 'legacy'}`;
     if ((liveLockOwners.get(key) ?? 0) > Date.now()) {
       return false;
     }
     const current = getRuntimeProcessStart(owner.pid);
-    if (current != null && current !== owner.processStart) {
+    if (
+      current != null &&
+      !sameRuntimeProcessStart(current, owner.processStart)
+    ) {
       return true;
     }
     // Especially on Windows, avoid a synchronous OS query on every 25ms

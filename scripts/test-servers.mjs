@@ -10,9 +10,15 @@
  * Dev server lifecycle script for the IWSDK test orchestrator.
  *
  * Usage:
- *   node scripts/test-servers.mjs start   — start 9 dev servers, wait for ready, output port map JSON
+ *   node scripts/test-servers.mjs start [--runtime chromium|node|auto]
+ *                                         — start 9 dev servers, wait for ready, output port map JSON
  *   node scripts/test-servers.mjs ports   — read .mcp.json files, output port map JSON
  *   node scripts/test-servers.mjs stop    — kill all dev servers (process-group + port fallback)
+ *
+ * `--runtime` (default: $IWSDK_RUNTIME, else each example's config, else chromium) picks the managed runtime of
+ * every server. `--runtime node` runs the suites on the Node runtime (@iwsdk/runtime-node) and fails if a server
+ * selected anything else; it needs Node 24 and @iwer/native-node (installed, or a local build in
+ * $IWSDK_NATIVE_NODE_PATH). See docs/ai/node-runtime.md, "Testing".
  */
 
 import {
@@ -25,6 +31,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { execFileSync, execSync, spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,6 +39,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const EXAMPLES = join(ROOT, 'examples');
 const CLI_ENTRYPOINT = join(ROOT, 'packages', 'cli', 'bin', 'iwsdk.js');
+/** Server logs and readiness captures (the OS temp dir: there is no /tmp on Windows). */
+const LOG_DIR = tmpdir();
+const IS_WIN = process.platform === 'win32';
 
 const ALL_DIRS = [
   'poke',
@@ -46,10 +56,64 @@ const ALL_DIRS = [
 ];
 
 const command = process.argv[2];
+const RUNTIMES = ['chromium', 'node', 'auto'];
 
 if (!command || !['start', 'ports', 'stop'].includes(command)) {
-  console.error('Usage: node scripts/test-servers.mjs <start|ports|stop>');
+  console.error(
+    'Usage: node scripts/test-servers.mjs <start [--runtime chromium|node|auto]|ports|stop>',
+  );
   process.exit(1);
+}
+
+/** The runtime requested with `--runtime <kind>` / `--runtime=<kind>`, else $IWSDK_RUNTIME, else null (config). */
+function requestedRuntime(argv) {
+  let value = null;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--runtime') {
+      value = argv[i + 1] ?? '';
+    } else if (argv[i].startsWith('--runtime=')) {
+      value = argv[i].slice('--runtime='.length);
+    }
+  }
+  value ??= process.env.IWSDK_RUNTIME || null;
+  if (value != null && !RUNTIMES.includes(value)) {
+    console.error(
+      `Unknown --runtime ${JSON.stringify(value)}; use one of ${RUNTIMES.join(', ')}.`,
+    );
+    process.exit(1);
+  }
+  return value;
+}
+
+const runtime =
+  command === 'start' ? requestedRuntime(process.argv.slice(3)) : null;
+/** The environment of every dev server: the requested runtime travels as IWSDK_RUNTIME. */
+const serverEnv = { ...process.env };
+if (runtime != null) {
+  serverEnv.IWSDK_RUNTIME = runtime;
+  // An inherited `dev --runtime` channel would outrank IWSDK_RUNTIME.
+  delete serverEnv.IWSDK_DEV_RUNTIME;
+}
+
+/**
+ * With `--runtime node`, every session must actually run on Node (`auto` would fall back to Chromium silently).
+ * Returns the dirs whose session selected another runtime, with the selection reason.
+ */
+function runtimeMismatches() {
+  if (runtime !== 'node') return [];
+  return ALL_DIRS.map((dir) => {
+    const described = readSession(dir)?.browser?.runtime;
+    return described?.kind === 'node'
+      ? null
+      : {
+          dir,
+          kind: described?.kind ?? 'unknown',
+          reason:
+            described?.selection?.reason ??
+            readSession(dir)?.browser?.lifecycle?.reason ??
+            'no runtime description in session.json',
+        };
+  }).filter(Boolean);
 }
 
 /**
@@ -93,18 +157,24 @@ function unlinkPgid(dir) {
  * run could point at an unrelated process group.
  */
 function isOurProcessGroup(pgid, expectedCwd) {
+  if (processCwd(pgid) !== resolve(expectedCwd)) return false;
+  return isNpmProcess(pgid);
+}
+
+/** The working directory of `pid`, resolved, or null when it cannot be read. */
+function processCwd(pid) {
   let cwd;
   if (process.platform === 'linux') {
     try {
-      cwd = readlinkSync(`/proc/${pgid}/cwd`);
+      cwd = readlinkSync(`/proc/${pid}/cwd`);
     } catch {
-      return false;
+      return null;
     }
   } else {
     try {
       const output = execFileSync(
         'lsof',
-        ['-a', '-p', String(pgid), '-d', 'cwd', '-Fn'],
+        ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'],
         { encoding: 'utf8' },
       );
       cwd = output
@@ -112,11 +182,13 @@ function isOurProcessGroup(pgid, expectedCwd) {
         .find((line) => line.startsWith('n'))
         ?.slice(1);
     } catch {
-      return false;
+      return null;
     }
   }
-  if (cwd == null || resolve(cwd) !== resolve(expectedCwd)) return false;
+  return cwd == null ? null : resolve(cwd);
+}
 
+function isNpmProcess(pgid) {
   try {
     const argv =
       process.platform === 'linux'
@@ -182,6 +254,10 @@ function readSessionPort(dir) {
 }
 
 function hasReadyManagedClient(session, role) {
+  // A Node runtime session has no bridge clients: its app page is ready when the session says so.
+  if (session?.browser?.runtime?.kind === 'node') {
+    return role === 'app' && session.browser.commandReady === true;
+  }
   return (
     session?.browser?.connected === true &&
     Array.isArray(session.browser.clients) &&
@@ -203,7 +279,15 @@ function readEditorReadyPort(dir) {
   const session = readSession(dir);
   const port = parseInt(session?.port, 10);
   if (!Number.isFinite(port) || port <= 0) return null;
-  return hasReadyManagedClient(session, 'editor') ? port : null;
+  // A runtime without the HTML workspace (the Node runtime: roles ["app"]) has no editor to wait for.
+  const firstRole = hostsEditor(session) ? 'editor' : 'app';
+  return hasReadyManagedClient(session, firstRole) ? port : null;
+}
+
+/** Whether the session's managed runtime hosts the scene editor (Chromium's workspace does; Node does not). */
+function hostsEditor(session) {
+  const roles = session?.browser?.runtime?.roles;
+  return !Array.isArray(roles) || roles.includes('editor');
 }
 
 /**
@@ -216,7 +300,7 @@ function readPort(dir) {
   const port = parseInt(session?.port, 10);
   if (!Number.isFinite(port) || port <= 0) return null;
   if (session.browser?.commandReady !== true) return null;
-  return hasReadyManagedClient(session, 'editor') &&
+  return (!hostsEditor(session) || hasReadyManagedClient(session, 'editor')) &&
     hasReadyManagedClient(session, 'app')
     ? port
     : null;
@@ -238,7 +322,7 @@ function runIwsdk(dir, args) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [CLI_ENTRYPOINT, ...args], {
       cwd: join(EXAMPLES, dir),
-      env: process.env,
+      env: serverEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '';
@@ -253,7 +337,7 @@ function runIwsdk(dir, args) {
 }
 
 async function activateRuntimeView(dir) {
-  const screenshotPath = `/tmp/iwsdk-test-runtime-${dir}.png`;
+  const screenshotPath = join(LOG_DIR, `iwsdk-test-runtime-${dir}.png`);
   try {
     unlinkSync(screenshotPath);
   } catch {
@@ -280,8 +364,15 @@ async function activateRuntimeView(dir) {
 }
 
 async function activateRuntimeViews() {
-  console.error('Switching managed workspaces to runtime view...');
-  const results = await Promise.all(ALL_DIRS.map(activateRuntimeView));
+  // Only a workspace (Chromium) has an editor surface to switch away from; an app-only runtime (Node) has none.
+  const dirs = ALL_DIRS.filter((dir) => hostsEditor(readSession(dir)));
+  if (dirs.length === 0) {
+    return true;
+  }
+  console.error(
+    `Switching ${dirs.length} managed workspace(s) to runtime view...`,
+  );
+  const results = await Promise.all(dirs.map(activateRuntimeView));
   const failed = results.filter((result) => !result.ok);
   if (failed.length > 0) {
     for (const result of failed) {
@@ -329,7 +420,14 @@ if (command === 'start') {
   }
 
   // Start all servers
-  console.error('Starting 9 dev servers...');
+  console.error(
+    `Starting 9 dev servers${runtime ? ` on the ${runtime} runtime` : ''}...`,
+  );
+  if (runtime === 'node' && !process.env.IWSDK_NATIVE_NODE_PATH) {
+    console.error(
+      '  note: IWSDK_NATIVE_NODE_PATH is not set; the examples must have @iwer/native-node installed.',
+    );
+  }
   const children = [];
   for (const dir of ALL_DIRS) {
     const cwd = join(EXAMPLES, dir);
@@ -338,19 +436,29 @@ if (command === 'start') {
       continue;
     }
 
-    const logPath = `/tmp/iwsdk-dev-${dir}.log`;
+    const logPath = join(LOG_DIR, `iwsdk-dev-${dir}.log`);
     const logFd = openSync(logPath, 'w');
 
-    const child = spawn(
-      'npm',
-      ['run', 'dev', '--', '--ai-mode', 'agent', '--timeout', '180000'],
-      {
-        cwd,
-        detached: true,
-        env: process.env,
-        stdio: ['ignore', logFd, logFd],
-      },
-    );
+    // Windows: npm is npm.cmd, run through the shell (one command string, so no DEP0190 warning); no process
+    // groups there, so `stop` uses `dev down` and taskkill /T on the recorded PID.
+    const child = IS_WIN
+      ? spawn('npm run dev -- --ai-mode agent --timeout 180000', {
+          cwd,
+          shell: true,
+          windowsHide: true,
+          env: serverEnv,
+          stdio: ['ignore', logFd, logFd],
+        })
+      : spawn(
+          'npm',
+          ['run', 'dev', '--', '--ai-mode', 'agent', '--timeout', '180000'],
+          {
+            cwd,
+            detached: true,
+            env: serverEnv,
+            stdio: ['ignore', logFd, logFd],
+          },
+        );
     child.unref();
     writePgid(dir, child.pid);
     children.push({ dir, pid: child.pid });
@@ -360,7 +468,9 @@ if (command === 'start') {
   // The managed workspace starts on its editor surface. Wait only for that
   // command path first, then use a semantic browser operation to initialize
   // the application iframe before requiring aggregate command readiness.
-  console.error('Waiting for server ports and managed editors...');
+  console.error(
+    'Waiting for server ports and first command paths (the editor of a Chromium workspace, the app of a Node runtime)...',
+  );
   const startTime = Date.now();
   const TIMEOUT = 60_000;
   const POLL_INTERVAL = 1_000;
@@ -371,7 +481,16 @@ if (command === 'start') {
     const ready = Object.keys(ports).length;
     if (ready === ALL_DIRS.length) {
       editorsReady = true;
-      console.error(`All ${ready} managed editors ready.`);
+      const editors = ALL_DIRS.filter((dir) =>
+        hostsEditor(readSession(dir)),
+      ).length;
+      console.error(
+        editors === ready
+          ? `All ${ready} managed editors ready.`
+          : editors === 0
+            ? `All ${ready} managed runtimes ready (app only, no editor).`
+            : `All ${ready} servers reachable (${editors} managed editors, ${ready - editors} app-only runtimes).`,
+      );
       break;
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL));
@@ -381,9 +500,9 @@ if (command === 'start') {
     const ports = readAllPorts(readEditorReadyPort);
     const missing = ALL_DIRS.filter((d) => !ports[d]);
     console.error(
-      `TIMEOUT: ${missing.length} managed editor(s) not ready: ${missing.join(', ')}`,
+      `TIMEOUT: ${missing.length} server(s) without a first command path (editor or app): ${missing.join(', ')}`,
     );
-    console.error('Check logs: /tmp/iwsdk-dev-<name>.log');
+    console.error(`Check logs: ${join(LOG_DIR, 'iwsdk-dev-<name>.log')}`);
     console.log(JSON.stringify(ports, null, 2));
     process.exit(1);
   }
@@ -399,7 +518,20 @@ if (command === 'start') {
       if (!bootstrapSucceeded && !(await activateRuntimeViews())) {
         process.exit(1);
       }
-      console.error(`All ${ready} servers ready.`);
+      const mismatches = runtimeMismatches();
+      if (mismatches.length > 0) {
+        for (const { dir, kind, reason } of mismatches) {
+          console.error(`  ${dir}: runs on ${kind}, not node (${reason})`);
+        }
+        console.error(
+          `${mismatches.length} server(s) did not select the Node runtime; see docs/ai/node-runtime.md, "Testing".`,
+        );
+        console.log(JSON.stringify(ports, null, 2));
+        process.exit(1);
+      }
+      console.error(
+        `All ${ready} servers ready${runtime ? ` (runtime: ${runtime})` : ''}.`,
+      );
       // Output port map to stdout as JSON
       console.log(JSON.stringify(ports, null, 2));
       process.exit(0);
@@ -412,13 +544,104 @@ if (command === 'start') {
   console.error(
     `TIMEOUT: ${missing.length} application runtime(s) not ready: ${missing.join(', ')}`,
   );
-  console.error('Check logs: /tmp/iwsdk-dev-<name>.log');
+  console.error(`Check logs: ${join(LOG_DIR, 'iwsdk-dev-<name>.log')}`);
   console.log(JSON.stringify(ports, null, 2));
   process.exit(1);
 }
 
 if (command === 'stop') {
   let killed = 0;
+
+  if (IS_WIN) {
+    // No process groups, lsof or ps. `npm run dev` is `iwsdk dev up`, which leaves the dev server running detached
+    // and exits, so `dev down` (the example's own CLI, the one that started it) stops it; a recorded PID that is
+    // still alive (a server that never detached) is then killed with its tree.
+    for (const dir of ALL_DIRS) {
+      const cwd = join(EXAMPLES, dir);
+      if (!existsSync(cwd)) continue;
+      const pid = readPgid(dir);
+      let stopped = false;
+      const session = readSession(dir);
+      if (session != null) {
+        // The dev server and its runtime child, to make sure they are gone after `dev down` (their exit can lag it).
+        const leftovers = [session.pid, session.browser?.runtime?.pid].filter(
+          (p) => Number.isInteger(p) && p > 0,
+        );
+        const cli = [
+          join(cwd, 'node_modules', '@iwsdk', 'cli', 'bin', 'iwsdk.js'),
+          CLI_ENTRYPOINT,
+        ].find((file) => existsSync(file));
+        try {
+          execFileSync(process.execPath, [cli, 'dev', 'down', '--raw'], {
+            cwd,
+            env: serverEnv,
+            stdio: ['ignore', 'ignore', 'pipe'],
+            timeout: 60_000,
+          });
+          console.log(`${dir}: dev down`);
+          stopped = true;
+          const alive = (p) => {
+            try {
+              process.kill(p, 0);
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          const deadline = Date.now() + 10_000;
+          while (leftovers.some(alive) && Date.now() < deadline) {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+          }
+          for (const p of leftovers.filter(alive)) {
+            try {
+              execFileSync('taskkill', ['/PID', String(p), '/T', '/F'], {
+                stdio: 'ignore',
+              });
+              console.log(`${dir}: killed leftover process tree ${p}`);
+            } catch {
+              // exited meanwhile
+            }
+          }
+        } catch (error) {
+          console.error(
+            `${dir}: dev down failed: ${
+              String(error.stderr ?? error.message)
+                .trim()
+                .split('\n')[0]
+            }`,
+          );
+        }
+      }
+      if (pid != null) {
+        let alive = false;
+        try {
+          process.kill(pid, 0);
+          alive = true;
+        } catch {
+          // already gone
+        }
+        if (alive) {
+          try {
+            execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+              stdio: 'ignore',
+            });
+            console.log(`${dir}: killed process tree ${pid}`);
+            stopped = true;
+          } catch {
+            // exited meanwhile
+          }
+        }
+      }
+      if (stopped) killed++;
+      unlinkPgid(dir);
+    }
+    console.log(
+      killed === 0
+        ? 'No servers were running.'
+        : `Stopped ${killed} server(s).`,
+    );
+    process.exit(0);
+  }
 
   for (const dir of ALL_DIRS) {
     const pgid = readPgid(dir);
@@ -443,16 +666,26 @@ if (command === 'stop') {
         .split('\n')
         .filter(Boolean);
 
-      for (const pid of pids) {
+      // Only processes of this example's workspace (their working directory is the example): whatever else
+      // listens on or talks to the port (another session, an editor, a browser) is never ours to kill.
+      const own = pids.filter(
+        (pid) => processCwd(parseInt(pid, 10)) === resolve(join(EXAMPLES, dir)),
+      );
+      for (const pid of own) {
         try {
           process.kill(parseInt(pid, 10), 'SIGTERM');
         } catch {
           // already dead
         }
       }
-      if (pids.length > 0) {
+      if (pids.length > own.length) {
         console.log(
-          `${dir} (port ${port}): killed ${pids.length} leftover process(es) via port`,
+          `${dir} (port ${port}): left ${pids.length - own.length} process(es) on the port alone (not started from ${dir})`,
+        );
+      }
+      if (own.length > 0) {
+        console.log(
+          `${dir} (port ${port}): killed ${own.length} leftover process(es) via port`,
         );
         killed++;
       }

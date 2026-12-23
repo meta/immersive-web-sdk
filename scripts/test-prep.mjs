@@ -11,11 +11,18 @@
  *
  * Usage:
  *   node scripts/test-prep.mjs clone     — copy poke → poke-ecs, poke-environment, poke-level, poke-ui
- *   node scripts/test-prep.mjs install   — npm run fresh:install in all 9 example dirs in parallel
+ *   node scripts/test-prep.mjs install [--runtime node]
+ *                                        — npm run fresh:install in all 9 example dirs in parallel, then add
+ *                                          @iwsdk/runtime-node from packages/runtime-node/iwsdk-runtime-node.tgz
+ *                                          (built by scripts/build-tgz.sh) when it exists, so
+ *                                          `test-servers.mjs start --runtime node` works; `--runtime node` makes a
+ *                                          missing tarball an error. The native addon still comes from
+ *                                          IWSDK_NATIVE_NODE_PATH (see docs/ai/node-runtime.md).
  *   node scripts/test-prep.mjs cleanup   — delete the 4 poke clone directories
  */
 
-import { cpSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { cpSync, rmSync, existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { resolve, dirname, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +45,12 @@ const ALL_DIRS = [
   'locomotion',
   'physics',
 ];
+const RUNTIME_NODE_TGZ = join(
+  ROOT,
+  'packages',
+  'runtime-node',
+  'iwsdk-runtime-node.tgz',
+);
 const EXCLUDE = new Set([
   'node_modules',
   'package-lock.json',
@@ -46,10 +59,54 @@ const EXCLUDE = new Set([
 ]);
 
 const command = process.argv[2];
+const runtimeArg = process.argv.slice(3).join(' ');
+const requireRuntimeNode = /^--runtime[= ]node$/.test(runtimeArg);
 
-if (!command || !['clone', 'install', 'cleanup'].includes(command)) {
-  console.error('Usage: node scripts/test-prep.mjs <clone|install|cleanup>');
+if (
+  !command ||
+  !['clone', 'install', 'cleanup'].includes(command) ||
+  (runtimeArg && (command !== 'install' || !requireRuntimeNode))
+) {
+  console.error(
+    'Usage: node scripts/test-prep.mjs <clone|install [--runtime node]|cleanup>',
+  );
   process.exit(1);
+}
+
+/**
+ * A fresh npm cache for this run (unless the caller set one): after scripts/build-tgz.sh, the shared cache can serve
+ * the previous build's tarballs under the same file: specifier.
+ */
+const OWN_NPM_CACHE = process.env.npm_config_cache == null;
+const NPM_CACHE =
+  process.env.npm_config_cache ??
+  mkdtempSync(join(tmpdir(), 'iwsdk-test-prep-npm-'));
+// Ours is only for this run: remove it (300+ MB) when the process ends.
+process.on('exit', () => {
+  if (OWN_NPM_CACHE) {
+    rmSync(NPM_CACHE, { recursive: true, force: true });
+  }
+});
+
+/** Runs `npm <args>` in `cwd`; resolves with the exit code and the tail of stderr. */
+function npm(args, cwd) {
+  return new Promise((resolve) => {
+    const win = process.platform === 'win32';
+    // Windows: npm is npm.cmd, which Node only runs through a shell (as one command string: no DEP0190 warning).
+    const child = spawn(
+      win ? ['npm', ...args].join(' ') : 'npm',
+      win ? [] : args,
+      {
+        cwd,
+        shell: win,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, npm_config_cache: NPM_CACHE },
+      },
+    );
+    let stderr = '';
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.on('close', (code) => resolve({ code, stderr: stderr.slice(-200) }));
+  });
 }
 
 if (command === 'clone') {
@@ -74,38 +131,81 @@ if (command === 'clone') {
 }
 
 if (command === 'install') {
-  console.log(`Installing dependencies in ${ALL_DIRS.length} examples...`);
+  const withRuntimeNode = existsSync(RUNTIME_NODE_TGZ);
+  if (requireRuntimeNode && !withRuntimeNode) {
+    console.error(
+      `--runtime node needs ${RUNTIME_NODE_TGZ}; build it with scripts/build-tgz.sh first.`,
+    );
+    process.exit(1);
+  }
+  // The Node runtime also needs @iwer/native-node: the tarballs from the sibling IWER checkout's
+  // `scripts/build-tgz.sh --with-native-node` when they exist, else IWSDK_NATIVE_NODE_PATH when the servers start.
+  const iwerDir = join(ROOT, '..', 'immersive-web-emulation-runtime');
+  const iwerTgz = existsSync(iwerDir)
+    ? readdirSync(iwerDir).filter((name) => name.endsWith('.tgz'))
+    : [];
+  // @iwer/native-node, the exact @iwer/native it depends on, and this platform's ANGLE bundle package.
+  const nativeTgz = [
+    iwerTgz.find((name) => /^iwer-native-node-.*\.tgz$/.test(name)),
+    iwerTgz.find((name) => /^iwer-native-\d.*\.tgz$/.test(name)),
+    iwerTgz.find((name) =>
+      name.startsWith(`iwer-angle-${process.platform}-${process.arch}-`),
+    ),
+  ].filter(Boolean);
+  const withNativeNode = requireRuntimeNode && nativeTgz.length === 3;
+  if (
+    requireRuntimeNode &&
+    !withNativeNode &&
+    !process.env.IWSDK_NATIVE_NODE_PATH
+  ) {
+    console.warn(
+      `No @iwer/native-node tarballs in ${iwerDir} (scripts/build-tgz.sh --with-native-node there): start the servers with IWSDK_NATIVE_NODE_PATH=<IWER checkout>/packages/native-node.`,
+    );
+  }
+  console.log(
+    `Installing dependencies in ${ALL_DIRS.length} examples${withRuntimeNode ? ' (with @iwsdk/runtime-node)' : ''}${withNativeNode ? ' (with @iwer/native-node)' : ''}, npm cache ${NPM_CACHE}...`,
+  );
+
+  // fresh:install starts with `npx rimraf`: nine parallel npx runs on a fresh cache race to install it (seen on
+  // Windows: ERR_MODULE_NOT_FOUND under _npx). Fetch it into the cache once first.
+  await npm(['exec', '--yes', '--', 'rimraf', '--help'], EXAMPLES);
 
   const results = await Promise.all(
-    ALL_DIRS.map(
-      (dir) =>
-        new Promise((resolve) => {
-          const cwd = join(EXAMPLES, dir);
-          if (!existsSync(cwd)) {
-            console.log(`  ${dir}: SKIP (not found)`);
-            resolve({ dir, ok: false, reason: 'not found' });
-            return;
-          }
-
-          const child = spawn('npm', ['run', 'fresh:install'], {
-            cwd,
-            stdio: ['ignore', 'pipe', 'pipe'],
-          });
-
-          let stderr = '';
-          child.stderr.on('data', (chunk) => (stderr += chunk));
-
-          child.on('close', (code) => {
-            if (code === 0) {
-              console.log(`  ${dir}: OK`);
-              resolve({ dir, ok: true });
-            } else {
-              console.log(`  ${dir}: FAIL (exit ${code})`);
-              resolve({ dir, ok: false, reason: stderr.slice(-200) });
-            }
-          });
-        }),
-    ),
+    ALL_DIRS.map(async (dir) => {
+      const cwd = join(EXAMPLES, dir);
+      if (!existsSync(cwd)) {
+        console.log(`  ${dir}: SKIP (not found)`);
+        return { dir, ok: false, reason: 'not found' };
+      }
+      const install = await npm(['run', 'fresh:install'], cwd);
+      if (install.code !== 0) {
+        console.log(`  ${dir}: FAIL (exit ${install.code})`);
+        return { dir, ok: false, reason: install.stderr };
+      }
+      // The plugin's optional @iwsdk/runtime-node isn't on npm yet, so the example lacks it: add the local build,
+      // without touching the example's package.json.
+      if (withRuntimeNode) {
+        const runtime = await npm(
+          [
+            'install',
+            '--no-save',
+            RUNTIME_NODE_TGZ,
+            ...(withNativeNode
+              ? nativeTgz.map((name) => join(iwerDir, name))
+              : []),
+          ],
+          cwd,
+        );
+        if (runtime.code !== 0) {
+          console.log(
+            `  ${dir}: FAIL (@iwsdk/runtime-node, exit ${runtime.code})`,
+          );
+          return { dir, ok: false, reason: runtime.stderr };
+        }
+      }
+      console.log(`  ${dir}: OK`);
+      return { dir, ok: true };
+    }),
   );
 
   const failed = results.filter((r) => !r.ok);

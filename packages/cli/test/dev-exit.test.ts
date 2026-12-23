@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import {
   describeStartupExit,
   isAbnormalChildExit,
   shouldOpenExternalBrowser,
+  windowsPackageManagerEntry,
 } from '../src/commands/dev.js';
 
 describe('shouldOpenExternalBrowser', () => {
@@ -110,5 +111,34 @@ describe('describeStartupExit', () => {
       generic,
     );
     await expect(describeStartupExit(null)).resolves.toBe(generic);
+  });
+});
+
+describe('windowsPackageManagerEntry', () => {
+  it("finds npm-cli.js next to Node, or the running package manager's script", () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'iwsdk-pm-entry-'));
+    const node = path.join(root, 'node.exe');
+    const npmCli = path.join(root, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    mkdirSync(path.dirname(npmCli), { recursive: true });
+    writeFileSync(npmCli, '');
+    const pnpm = path.join(root, 'pnpm', 'bin', 'pnpm.cjs');
+    mkdirSync(path.dirname(pnpm), { recursive: true });
+    writeFileSync(pnpm, '');
+    expect(windowsPackageManagerEntry('npm', {}, node)).toBe(npmCli);
+    expect(
+      windowsPackageManagerEntry('pnpm', { npm_execpath: pnpm }, node),
+    ).toBe(pnpm);
+    // the shim then: no script known for pnpm, or npm_execpath of another package manager
+    expect(windowsPackageManagerEntry('pnpm', {}, node)).toBeNull();
+    expect(
+      windowsPackageManagerEntry('yarn', { npm_execpath: pnpm }, node),
+    ).toBeNull();
+    expect(
+      windowsPackageManagerEntry(
+        'npm',
+        {},
+        path.join(root, 'elsewhere', 'node.exe'),
+      ),
+    ).toBeNull();
   });
 });

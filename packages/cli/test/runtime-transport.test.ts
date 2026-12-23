@@ -559,6 +559,71 @@ describe('runtime command transport', () => {
     }
   });
 
+  test('scene_open on a runtime without the scene editor answers editor_unavailable at once', async () => {
+    const server = new WebSocketServer({ port: 0 });
+    await new Promise<void>((resolve) => {
+      server.once('listening', () => resolve());
+    });
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    const methods: string[] = [];
+    server.on('connection', (socket) => {
+      socket.on('message', (chunk) => {
+        const request = JSON.parse(chunk.toString()) as {
+          id: string;
+          method: string;
+        };
+        methods.push(request.method);
+        socket.send(
+          JSON.stringify({
+            id: request.id,
+            error: {
+              code: -32004,
+              message: `${request.method} needs the scene editor, which the node runtime does not host.`,
+              data: { code: 'editor_unavailable', outcome: 'not_executed' },
+            },
+          }),
+        );
+      });
+    });
+    const open = (
+      runtimeSession: ReturnType<typeof createTestRuntimeSession>,
+    ) =>
+      sendRuntimeCommand({
+        method: 'scene_open',
+        params: { path: 'public/scenes/room.iwsdk.scene.json' },
+        port,
+        runtimeSession,
+        target: { role: 'editor' },
+        timeoutMs: 20_000,
+      });
+    try {
+      // The session says the runtime hosts no editor: no baseline request at all.
+      const nodeSession = createTestRuntimeSession(port);
+      (nodeSession.browser as unknown as Record<string, unknown>).runtime = {
+        kind: 'node',
+        roles: ['app'],
+      };
+      let started = Date.now();
+      await expect(open(nodeSession)).rejects.toThrow(
+        /scene_open needs the scene editor/,
+      );
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(methods).toEqual(['scene_open']);
+
+      // Roles unknown: the baseline's editor_unavailable is not retried until the deadline.
+      methods.length = 0;
+      started = Date.now();
+      await expect(open(createTestRuntimeSession(port))).rejects.toThrow(
+        /scene_open needs the scene editor/,
+      );
+      expect(Date.now() - started).toBeLessThan(2000);
+      expect(methods).toEqual(['scene_get_state', 'scene_open']);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   test('waits for scene_open to reconnect with a new session id', async () => {
     const server = new WebSocketServer({ port: 0 });
     await new Promise<void>((resolve) => {

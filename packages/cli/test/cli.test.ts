@@ -410,6 +410,12 @@ function buildManagedRuntimeScript(
     probeWritesSession?: boolean;
     startupMarkerPath?: string;
     workspaceOnly?: boolean;
+    /** session.browser.clock: `initial` from the start, `final` (when set) after `finalDelayMs`. */
+    clock?: {
+      initial: Record<string, unknown>;
+      final?: Record<string, unknown>;
+      finalDelayMs?: number;
+    };
   } = {},
 ): string {
   const includeLifecycle = options.includeLifecycle ?? false;
@@ -481,6 +487,9 @@ if (environmentCapturePath) {
       open: process.env.IWSDK_DEV_OPEN,
       screenshotHeight: process.env.IWSDK_DEV_SCREENSHOT_HEIGHT,
       screenshotWidth: process.env.IWSDK_DEV_SCREENSHOT_WIDTH,
+      clock: process.env.IWSDK_DEV_CLOCK,
+      boot: process.env.IWSDK_DEV_BOOT,
+      seed: process.env.IWSDK_DEV_SEED,
     }) + '\\n',
     'utf8',
   );
@@ -490,8 +499,10 @@ const server = http.createServer((_, res) => res.end('ok'));
 const wss = new WebSocketServer({ server });
 let currentPort = 0;
 let currentBrowser = ${initialBrowser};
+let currentClock = ${JSON.stringify(options.clock?.initial ?? null)};
 
-async function writeSession(port, browser) {
+async function writeSession(port, browserState) {
+  const browser = currentClock ? { ...browserState, clock: currentClock } : browserState;
   const now = new Date().toISOString();
   const session = {
     schemaVersion: ${IWSDK_RUNTIME_STATE_SCHEMA_VERSION},
@@ -585,6 +596,14 @@ server.listen(0, '127.0.0.1', async () => {
   const port = typeof address === 'object' && address ? address.port : 0;
   currentPort = port;
   await writeSession(port, currentBrowser);
+  ${
+    options.clock?.final
+      ? `setTimeout(() => {
+  currentClock = ${JSON.stringify(options.clock.final)};
+  void writeSession(port, currentBrowser);
+}, ${options.clock.finalDelayMs ?? 300});`
+      : ''
+  }
   ${
     finalBrowser
       ? `setTimeout(() => {
@@ -2096,7 +2115,7 @@ setInterval(() => {}, 1000);
     }
   });
 
-  test('keeps the server running when managed browser launch fails', async () => {
+  test('keeps the server running when managed browser launch fails, and exits non-zero', async () => {
     const fixtureScript = path.join(appA, 'dev-browser-fail.mjs');
     await writeFile(
       fixtureScript,
@@ -2120,7 +2139,8 @@ setInterval(() => {}, 1000);
     });
 
     const up = await runCli(['dev', 'up', '--timeout', '5000'], appA);
-    expect(up.exitCode).toBe(0);
+    // The same report, with the exit of a runtime that cannot run here; the dev server keeps running.
+    expect(up.exitCode).toBe(1);
     const parsedUp = JSON.parse(up.stdout);
     expect(parsedUp.data.session.browser.status).toBe('launch_failed');
     expect(parsedUp.data.session.browser.lastError.message).toContain(
@@ -2225,4 +2245,194 @@ setInterval(() => {}, 1000);
       await lease.release();
     }
   }, 5000);
+});
+
+describe('dev up on agent time', () => {
+  const startupReport = {
+    ready: true,
+    page: 1,
+    advance: 0,
+    bootReloads: 0,
+    stop: { reason: 'condition', page: 1, frame: 31 },
+    capture: { files: ['/tmp/run-1/p1/f000031.png'] },
+    errors: [],
+    file: '/tmp/run-1/p1/advance-0.json',
+  };
+
+  async function useClockRuntime(
+    name: string,
+    clock: Parameters<typeof buildManagedRuntimeScript>[1]['clock'],
+  ) {
+    const environmentCapturePath = path.join(appA, `${name}-env.json`);
+    await writeFile(
+      path.join(appA, `${name}.mjs`),
+      buildManagedRuntimeScript(name, {
+        clock,
+        environmentCapturePath,
+        finalBrowserDelayMs: 25,
+      }),
+      'utf8',
+    );
+    await createAppFixture(appA, {
+      scripts: { 'dev:runtime': `node ${name}.mjs` },
+    });
+    return environmentCapturePath;
+  }
+
+  test('waits for the boot, prints clockMode and the startup report with --raw, and passes the flags on', async () => {
+    const environmentCapturePath = await useClockRuntime('clock-ready', {
+      initial: { mode: 'agent', state: 'booting' },
+      final: { mode: 'agent', state: 'ready', startup: startupReport },
+      finalDelayMs: 1200,
+    });
+    const startedAt = Date.now();
+    const up = await runCli(
+      [
+        'dev',
+        'up',
+        '--ai-mode',
+        'agent',
+        '--runtime',
+        'node',
+        '--clock',
+        'agent',
+        '--boot',
+        'none',
+        '--seed',
+        '7',
+        '--raw',
+      ],
+      appA,
+    );
+    expect(up.exitCode, up.stderr).toBe(0);
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1000);
+    const result = JSON.parse(up.stdout);
+    expect(result).not.toHaveProperty('ok');
+    expect(result).toMatchObject({
+      action: 'started',
+      url: expect.stringMatching(/^http:\/\/localhost:\d+$/),
+      clockMode: 'agent',
+      clock: startupReport,
+      session: { browser: { clock: { state: 'ready' } } },
+    });
+    expect(JSON.parse(await readFile(environmentCapturePath, 'utf8'))).toEqual({
+      aiMode: 'agent',
+      headless: 'true',
+      open: 'true',
+      clock: 'agent',
+      boot: 'none',
+      seed: '7',
+    });
+
+    const down = await runCli(['dev', 'down'], appA);
+    expect(down.exitCode, down.stderr).toBe(0);
+  });
+
+  test('exits 2 when the app is not ready and leaves the session up', async () => {
+    const notReady = {
+      ...startupReport,
+      ready: false,
+      errors: [{ frame: 3, message: 'boom' }],
+    };
+    await useClockRuntime('clock-not-ready', {
+      initial: { mode: 'agent', state: 'booting' },
+      final: { mode: 'agent', state: 'not_ready', startup: notReady },
+      finalDelayMs: 300,
+    });
+    const up = await runCli(
+      ['dev', 'up', '--runtime', 'node', '--clock', 'agent'],
+      appA,
+    );
+    expect(up.exitCode, up.stderr).toBe(2);
+    expect(JSON.parse(up.stdout)).toMatchObject({
+      ok: true,
+      data: { clockMode: 'agent', clock: notReady },
+    });
+    // Still running: a second dev up attaches and reports the same.
+    const again = await runCli(['dev', 'up', '--raw'], appA);
+    expect(again.exitCode, again.stderr).toBe(2);
+    expect(JSON.parse(again.stdout)).toMatchObject({
+      action: 'attached',
+      clockMode: 'agent',
+      clock: notReady,
+    });
+    const mismatch = await runCli(['dev', 'up', '--clock', 'realtime'], appA);
+    expect(mismatch.exitCode).toBe(1);
+    expect(JSON.parse(mismatch.stderr).error.code).toBe(
+      'runtime_clock_mismatch',
+    );
+
+    const down = await runCli(['dev', 'down'], appA);
+    expect(down.exitCode, down.stderr).toBe(0);
+  });
+
+  test('a boot that outlasts --timeout is runtime_boot_timeout, exit 1, session left running', async () => {
+    await useClockRuntime('clock-stuck', {
+      initial: { mode: 'agent', state: 'booting' },
+    });
+    const up = await runCli(
+      [
+        'dev',
+        'up',
+        '--runtime',
+        'node',
+        '--clock',
+        'agent',
+        '--timeout',
+        '1500',
+      ],
+      appA,
+    );
+    expect(up.exitCode).toBe(1);
+    const failure = JSON.parse(up.stderr);
+    expect(failure.error.code).toBe('runtime_boot_timeout');
+    expect(failure.error.message).toContain('1500ms');
+    expect(failure.error.details.clock).toEqual({
+      mode: 'agent',
+      state: 'booting',
+    });
+    expect((await runCli(['dev', 'status'], appA)).exitCode).toBe(0);
+
+    const down = await runCli(['dev', 'down'], appA);
+    expect(down.exitCode, down.stderr).toBe(0);
+  });
+
+  test('a real-time session reports clockMode realtime and no clock', async () => {
+    await useClockRuntime('clock-realtime', undefined);
+    const up = await runCli(['dev', 'up', '--raw'], appA);
+    expect(up.exitCode, up.stderr).toBe(0);
+    const result = JSON.parse(up.stdout);
+    expect(result.clockMode).toBe('realtime');
+    expect(result).not.toHaveProperty('clock');
+
+    const down = await runCli(['dev', 'down'], appA);
+    expect(down.exitCode, down.stderr).toBe(0);
+  });
+
+  test('--clock agent contradicted by --runtime chromium fails before starting anything', async () => {
+    const environmentCapturePath = await useClockRuntime(
+      'clock-chromium',
+      undefined,
+    );
+    await writeFile(
+      path.join(appA, 'iwsdk.config.json'),
+      '{"version":"iwsdk.project.v1","dev":{"runtime":"chromium"}}\n',
+      'utf8',
+    );
+    const up = await runCli(
+      ['dev', 'up', '--clock', 'agent', '--runtime', 'chromium'],
+      appA,
+    );
+    expect(up.exitCode).toBe(1);
+    expect(JSON.parse(up.stderr).error.message).toBe(
+      '--runtime chromium contradicts --clock agent: the Node runtime runs on agent time (--runtime node, or --clock agent) and Chromium in real time; drop one of them',
+    );
+    expect(existsSync(environmentCapturePath)).toBe(false);
+
+    const restart = await runCli(['dev', 'restart', '--seed', '2'], appA);
+    expect(restart.exitCode).toBe(1);
+    expect(JSON.parse(restart.stderr).error.message).toBe(
+      '--seed needs the Node runtime on agent time (--runtime node)',
+    );
+  });
 });

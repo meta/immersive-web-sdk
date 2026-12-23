@@ -5,15 +5,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomUUID } from 'crypto';
-import { existsSync, realpathSync } from 'fs';
+import { createHash, randomUUID } from 'crypto';
+import { existsSync, readFileSync, realpathSync } from 'fs';
 import { createRequire } from 'module';
 import path from 'path';
 import { pathToFileURL } from 'url';
 import { parseIntegerOption } from '../argv.js';
-import { acquireBrowserLease } from '../browser-lease.js';
+import {
+  acquireBrowserLease,
+  type BrowserRunOutcome,
+} from '../browser-lease.js';
 import { createSuccess } from '../cli-results.js';
 import type { CliOptions, CliSuccess, ResolvedCliIo } from '../cli-types.js';
+import { createNodeRuntimeFacade } from '../node-runtime-runner.js';
 import { getRuntimeSession, resolveWorkspaceRoot } from '../runtime-state.js';
 import { RuntimeCommandExecutionError } from '../runtime-transport.js';
 
@@ -23,6 +27,8 @@ interface BrowserRunnerContext {
   page: any;
   frame: any;
   cdp: any;
+  /** `node` when the session runs the Node runtime (page is a facade; see node-runtime-runner.ts). */
+  runtime?: 'chromium' | 'node';
   signal: AbortSignal;
   workspaceRoot: string;
 }
@@ -245,6 +251,148 @@ export async function withRenderHold<T>(
   }
 }
 
+/**
+ * `browser run` on the Node runtime: the same lease, timeout, render hold and result rules as Chromium, with the
+ * session facade (node-runtime-runner.ts) in place of Playwright: its page calls go over the lease connection.
+ */
+async function runNodeRuntimeScript({
+  realRelativeScriptPath,
+  realScriptPath,
+  session,
+  timeoutMs,
+  workspaceRoot,
+  script,
+}: {
+  realRelativeScriptPath: string;
+  realScriptPath: string;
+  session: NonNullable<Awaited<ReturnType<typeof getRuntimeSession>>>;
+  timeoutMs: number;
+  workspaceRoot: string;
+  script?: { path: string; sha256: string };
+}): Promise<CliSuccess<unknown>> {
+  if (timeoutMs > 110000) {
+    throw new Error(
+      'Managed browser scripts are limited to 110000ms per lease.',
+    );
+  }
+  const lease = await acquireBrowserLease(session, timeoutMs + 5000, script);
+  const abortController = new AbortController();
+  let runnerSettled = false;
+  // Sent with the release: a script that started is journaled (with its failure), one that never ran is not.
+  const outcome: BrowserRunOutcome = { ok: false, started: false };
+  try {
+    const runnerOperation = (async () => {
+      try {
+        const { browser, cdp, context, page } =
+          await createNodeRuntimeFacade(lease);
+        const moduleUrl = `${pathToFileURL(realScriptPath).href}?iwsdk_run=${randomUUID()}`;
+        const scriptModule = (await import(moduleUrl)) as {
+          default?: (input: BrowserRunnerContext) => unknown | Promise<unknown>;
+          run?: (input: BrowserRunnerContext) => unknown | Promise<unknown>;
+        };
+        const run = scriptModule.default ?? scriptModule.run;
+        if (typeof run !== 'function') {
+          throw new Error(
+            'browser run script must export a default async function or named run function',
+          );
+        }
+        outcome.started = true;
+        const result = await withRenderHold(page, async () =>
+          run({
+            browser,
+            cdp,
+            context,
+            frame: page,
+            page,
+            runtime: 'node',
+            signal: abortController.signal,
+            workspaceRoot,
+          }),
+        );
+        return createSuccess({
+          operation: 'browser.run',
+          result: serializeRunnerResult(result),
+          runtime: 'node',
+          script: realRelativeScriptPath.split(path.sep).join('/'),
+          workspaceRoot,
+        });
+      } finally {
+        runnerSettled = true;
+      }
+    })();
+    const execution = withTimeout(runnerOperation, timeoutMs, () =>
+      abortController.abort(),
+    );
+    try {
+      const success = await Promise.race([execution, lease.lost]);
+      outcome.ok = true;
+      return success;
+    } catch (error) {
+      abortController.abort();
+      outcome.error = error instanceof Error ? error.message : String(error);
+      if (error instanceof RuntimeCommandExecutionError) {
+        throw error;
+      }
+      // A refusal from the page facade (`clock_owns_time`, `clock_page_replaced`) keeps its own code.
+      const code = (error as { code?: unknown } | null)?.code;
+      throw new RuntimeCommandExecutionError(
+        error instanceof Error ? error.message : String(error),
+        {
+          details: {
+            code:
+              typeof code === 'string' && code.startsWith('clock_')
+                ? code
+                : 'browser_run_failed',
+            outcome: outcome.started ? 'outcome_unknown' : 'not_executed',
+          },
+        },
+      );
+    }
+  } finally {
+    if (runnerSettled) {
+      await lease.release(outcome);
+    } else {
+      await lease.abandon();
+    }
+  }
+}
+
+function readStringOption(
+  value: CliOptions[string] | undefined,
+  flag: string,
+): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error(`${flag} requires a value`);
+  }
+  return value;
+}
+
+/**
+ * `--sha256 <hex>` (journal lines carry it): the entry file's expected sha256. A different file still runs, with a
+ * warning on stderr; only the entry file is hashed, not what it imports.
+ */
+export function checkScriptSha256(
+  scriptPath: string,
+  displayPath: string,
+  expected: string | undefined,
+  stderr: NodeJS.WritableStream,
+): void {
+  if (expected === undefined) {
+    return;
+  }
+  const actual = createHash('sha256')
+    .update(readFileSync(scriptPath))
+    .digest('hex');
+  if (actual !== expected.trim().toLowerCase()) {
+    stderr.write(
+      `[IWSDK] warning: ${displayPath} has sha256 ${actual}, not the expected ${expected}; running it anyway.\n`,
+    );
+  }
+}
+
 export async function handleBrowserRun(
   scriptArgument: string | undefined,
   options: CliOptions,
@@ -296,6 +444,18 @@ export async function handleBrowserRun(
       'browser run script symlinks must stay inside the IWSDK workspace',
     );
   }
+  const scriptIdentity = {
+    path: realRelativeScriptPath.split(path.sep).join('/'),
+    sha256: createHash('sha256')
+      .update(readFileSync(realScriptPath))
+      .digest('hex'),
+  };
+  checkScriptSha256(
+    realScriptPath,
+    scriptIdentity.path,
+    readStringOption(options.sha256, '--sha256'),
+    io.stderr,
+  );
   const session = await getRuntimeSession(workspaceRoot);
   if (!session) {
     throw new Error('Managed browser runtime session is unavailable');
@@ -308,6 +468,17 @@ export async function handleBrowserRun(
       'Managed browser automation is disabled. Start with "iwsdk dev up --allow-browser-automation" or restart with "iwsdk dev restart --allow-browser-automation".',
     );
   }
+  const timeoutMs = parseIntegerOption(options.timeout, '--timeout', 60_000);
+  if (automation?.protocol === 'node-session') {
+    return runNodeRuntimeScript({
+      realRelativeScriptPath,
+      realScriptPath,
+      session,
+      timeoutMs,
+      workspaceRoot,
+      script: scriptIdentity,
+    });
+  }
   const endpoint = automation?.endpoint;
   const expectedTargetId = automation?.targetId;
   if (!automation?.enabled || !endpoint || !expectedTargetId) {
@@ -319,7 +490,6 @@ export async function handleBrowserRun(
     throw new Error('Managed browser automation protocol is unsupported');
   }
   const automationEndpoint = validateAutomationEndpoint(endpoint);
-  const timeoutMs = parseIntegerOption(options.timeout, '--timeout', 60_000);
 
   const requireFromWorkspace = createRequire(
     path.join(workspaceRoot, 'package.json'),
@@ -491,9 +661,9 @@ export async function handleBrowserRun(
       await disconnectBrowser();
     } catch {}
     if (runnerSettled) {
-      lease?.release();
+      await lease?.release();
     } else {
-      lease?.abandon();
+      await lease?.abandon();
     }
   }
 }

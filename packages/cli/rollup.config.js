@@ -9,6 +9,27 @@ import commonjs from '@rollup/plugin-commonjs';
 import resolve from '@rollup/plugin-node-resolve';
 import typescript from '@rollup/plugin-typescript';
 import json from '@rollup/plugin-json';
+import { readFileSync } from 'fs';
+import path from 'path';
+
+/** `import text from './file.txt?raw'` inlines the file as a string, as Vite does (src/raw-text.d.ts). */
+const rawText = {
+  name: 'raw-text',
+  resolveId(source, importer) {
+    if (!source.endsWith('?raw') || importer == null) {
+      return null;
+    }
+    return `${path.resolve(path.dirname(importer), source.slice(0, -4))}?raw`;
+  },
+  load(id) {
+    if (!id.endsWith('?raw')) {
+      return null;
+    }
+    const file = id.slice(0, -4);
+    this.addWatchFile(file);
+    return `export default ${JSON.stringify(readFileSync(file, 'utf8'))};`;
+  },
+};
 
 const external = [
   'buffer',
@@ -32,6 +53,7 @@ const external = [
 ];
 
 const plugins = [
+  rawText,
   typescript({
     tsconfig: './tsconfig.json',
     declaration: false,
