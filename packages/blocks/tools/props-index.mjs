@@ -18,7 +18,10 @@ const index = props.PROP_KINDS.map((kind) => ({ kind, size: props.propInfo(kind)
 const out = path.join(ROOT, 'registry/blocks/props/props-index.json');
 const text = JSON.stringify(index) + '\n';
 if (process.argv.includes('--check')) {
-  const same = fs.existsSync(out) && fs.readFileSync(out, 'utf8') === text;
+  const existing = fs.existsSync(out)
+    ? fs.readFileSync(out, 'utf8').replace(/\r\n/g, '\n')
+    : null;
+  const same = existing === text;
   console.log(same ? 'props-index.json is up to date' : 'props-index.json is stale: run node tools/props-index.mjs');
   process.exit(same ? 0 : 1);
 }

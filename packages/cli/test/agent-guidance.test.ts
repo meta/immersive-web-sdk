@@ -164,6 +164,19 @@ afterEach(async () => {
 });
 
 describe('rendered guidance format', () => {
+  test('the Claude entrypoint imports the canonical AGENTS.md guidance', async () => {
+    const claude = await readFile(
+      path.join(source.root, 'files', 'CLAUDE.md'),
+      'utf8',
+    );
+    expect(claude.replace(/\r\n/g, '\n')).toBe('@AGENTS.md\n');
+    expect(source.manifest.units).toContainEqual({
+      kind: 'claude-import',
+      path: 'CLAUDE.md',
+      tools: ['claude'],
+    });
+  });
+
   test('the CLI computes the same hashes the core renderer stamped', async () => {
     const files = path.join(source.root, 'files');
     for (const unit of source.manifest.units) {
