@@ -32,7 +32,7 @@ const B9_VERTEX_SHADER = `
     }
   `;
 
-// super-three's multiview prefix #defines these; declaring one breaks XR.
+// The multiview shader prefix #defines these; declaring one breaks XR.
 const MULTIVIEW_DEFINED = [
   'viewMatrix',
   'projectionMatrix',

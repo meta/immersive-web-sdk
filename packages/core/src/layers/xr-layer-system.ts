@@ -312,7 +312,7 @@ export class XRLayerSystem extends createSystem({
   /**
    * Enable composition layers once the projection layer is active.
    *
-   * super-three queues its projection-layer render state before dispatching
+   * three.js queues its projection-layer render state before dispatching
    * `sessionstart`, so `renderState.layers` can legitimately be empty during
    * that event. Keep rendering the mesh fallback and retry on subsequent
    * frames instead of permanently classifying the session as unsupported.

@@ -25,7 +25,7 @@ const hasHook = () =>
   Object.prototype.hasOwnProperty.call(Object.prototype, HOOK);
 
 /**
- * Just enough of a WebGL2 context for super-three's WebGLRenderer to
+ * Just enough of a WebGL2 context for the WebGLRenderer to
  * construct, render an empty scene and upload a DataTexture. Records every
  * call so tests can compare what two renderers send to the GPU.
  */
@@ -141,7 +141,7 @@ function createRenderer(
   return create({ canvas: createFakeCanvas(), context: createFakeGL(calls) });
 }
 
-/** Take super-three's multiview branch in render() without an XR session. */
+/** Take the multiview branch in render() without an XR session. */
 function enableMultiview(renderer: WebGLRenderer) {
   renderer.xr.enabled = true;
   (renderer.xr as unknown as { isMultiview: boolean }).isMultiview = true;
@@ -164,32 +164,30 @@ const isUploaded = (renderer: WebGLRenderer, texture: DataTexture) =>
   (renderer.properties.get(texture) as { __webglTexture?: unknown })
     .__webglTexture !== undefined;
 
-describe('super-three multiview deferred texture uploads (GitHub #55)', () => {
+describe('texture uploads during a multiview frame (GitHub #55)', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it('uploads a texture first used during a multiview frame by the end of that frame', () => {
+  it('uploads a texture first used during a multiview frame at once', () => {
     const renderer = createRenderer();
     const camera = enableMultiview(renderer);
     const scene = new Scene();
     const texture = createTexture();
-    let pendingDuringFrame: boolean | undefined;
+    let uploadedDuringFrame: boolean | undefined;
     scene.onAfterRender = () => {
       renderer.initTexture(texture);
-      pendingDuringFrame = isPending(texture);
+      uploadedDuringFrame = isUploaded(renderer, texture);
     };
 
     renderer.render(scene, camera);
 
-    // super-three deferred it, so this goes through the real deferral path.
-    expect(pendingDuringFrame).toBe(true);
-    expect(isUploaded(renderer, texture)).toBe(true);
+    expect(uploadedDuringFrame).toBe(true);
     expect(isPending(texture)).toBe(false);
   });
 
-  it('turns deferral off after the multiview frame', () => {
+  it('uploads at once after a multiview frame', () => {
     const renderer = createRenderer();
     renderer.render(new Scene(), enableMultiview(renderer));
 
@@ -201,28 +199,27 @@ describe('super-three multiview deferred texture uploads (GitHub #55)', () => {
     expect(isUploaded(renderer, texture)).toBe(true);
   });
 
-  it('flushes after nested renders but keeps deferring until the outer multiview render ends', () => {
+  it('uploads in and after a render nested in a multiview frame', () => {
     const renderer = createRenderer();
     const camera = enableMultiview(renderer);
     const scene = new Scene();
     const nested = createTexture();
     const later = createTexture();
     let nestedUploaded: boolean | undefined;
-    let laterPending: boolean | undefined;
+    let laterUploaded: boolean | undefined;
     scene.onAfterRender = () => {
       const inner = new Scene();
       inner.onAfterRender = () => renderer.initTexture(nested);
       renderer.render(inner, new PerspectiveCamera());
       nestedUploaded = isUploaded(renderer, nested);
       renderer.initTexture(later);
-      laterPending = isPending(later);
+      laterUploaded = isUploaded(renderer, later);
     };
 
     renderer.render(scene, camera);
 
     expect(nestedUploaded).toBe(true);
-    expect(laterPending).toBe(true);
-    expect(isUploaded(renderer, later)).toBe(true);
+    expect(laterUploaded).toBe(true);
   });
 
   it('sends the same GL calls as a plain renderer when nothing is deferred', () => {
@@ -244,20 +241,18 @@ describe('super-three multiview deferred texture uploads (GitHub #55)', () => {
     expect(patchedCalls).toEqual(plainCalls);
   });
 
-  it('is still needed: a plain super-three renderer never uploads the texture', () => {
-    // If this fails, super-three flushes deferred uploads itself and
-    // createWebGLRenderer() can be removed.
+  it('does not need createWebGLRenderer(): a plain renderer uploads the texture', () => {
+    // super-three 0.185.0 never did. If this fails, the pinned three.js defers
+    // uploads again and depends on the workaround.
     const renderer = createRenderer(createPlainRenderer);
     const camera = enableMultiview(renderer);
     const scene = new Scene();
     const texture = createTexture();
     scene.onAfterRender = () => renderer.initTexture(texture);
     renderer.render(scene, camera);
-    scene.onAfterRender = () => {};
-    renderer.render(scene, camera);
 
-    expect(isPending(texture)).toBe(true);
-    expect(isUploaded(renderer, texture)).toBe(false);
+    expect(isPending(texture)).toBe(false);
+    expect(isUploaded(renderer, texture)).toBe(true);
   });
 
   it('keeps flushing after the WebGL context is restored', () => {

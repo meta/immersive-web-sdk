@@ -188,13 +188,13 @@ const IWSDK_VITE_CONFIG =
 describe('mergePackageJson', () => {
   const starter = {
     scripts: { dev: 'iwsdk dev restart', typecheck: 'tsc --noEmit' },
-    dependencies: { '@iwsdk/core': '1.2.0', three: 'npm:super-three@0.185.0' },
+    dependencies: { '@iwsdk/core': '1.2.0', three: 'npm:perf3@0.187.4' },
     devDependencies: {
       '@iwsdk/cli': '1.2.0',
-      '@types/three': '^0.185.0',
+      '@types/three': '^0.187.0',
       vite: '^7.1.4',
     },
-    overrides: { three: 'npm:super-three@0.185.0', sharp: '0.35.5' },
+    overrides: { three: 'npm:perf3@0.187.4', sharp: '0.35.5' },
     engines: { node: '>=20' },
   };
 
@@ -231,7 +231,7 @@ describe('mergePackageJson', () => {
     expect(packageJson.dependencies).toMatchObject({
       '@iwsdk/core': '^2.0.0',
       '@iwsdk/cli': 'workspace:*',
-      three: 'npm:super-three@0.185.0',
+      three: 'npm:perf3@0.187.4',
     });
     expect(packageJson.devDependencies).toMatchObject({
       '@types/three': 'catalog:',
@@ -256,7 +256,7 @@ describe('mergePackageJson', () => {
     expect(pnpm.packageJson.overrides).toBeUndefined();
     expect(pnpm.pnpmOverrides).toEqual(starter.overrides);
     expect((pnpm.packageJson.pnpm as any).overrides.three).toBe(
-      'npm:super-three@0.185.0',
+      'npm:perf3@0.187.4',
     );
     const nested = mergePackageJson(
       { overrides: { three: { '.': '0.170.0' } } },
@@ -275,7 +275,7 @@ describe('mergePackageJson', () => {
         devDependencies: {
           '@iwsdk/cli': '~1.2.0-rc.0',
           '@iwsdk/vite-plugin-dev': '^1.3.0',
-          '@types/three': '0.185.0',
+          '@types/three': '0.187.0',
         },
       },
       {
@@ -283,7 +283,7 @@ describe('mergePackageJson', () => {
         devDependencies: {
           '@iwsdk/cli': '1.2.0-rc.0',
           '@iwsdk/vite-plugin-dev': '1.2.0-rc.0',
-          '@types/three': '^0.185.0',
+          '@types/three': '^0.187.0',
         },
       },
       'npm',
@@ -644,7 +644,7 @@ describe('adoptExistingProject', () => {
     const yaml = await readFile(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
     expect(yaml).toContain('# workspace');
     expect(yaml).toContain('packages:\n  - .');
-    expect(yaml).toContain('three: npm:super-three@0.185.0');
+    expect(yaml).toContain('three: npm:perf3@0.187.4');
     const packageJson = JSON.parse(
       await readFile(path.join(root, 'package.json'), 'utf8'),
     );
@@ -677,7 +677,7 @@ describe('adoptExistingProject', () => {
     expect(existsSync(path.join(root, 'apps/web/pnpm-workspace.yaml'))).toBe(
       false,
     );
-    expect(report.manualSteps.join('\n')).toContain('super-three@0.185.0');
+    expect(report.manualSteps.join('\n')).toContain('perf3@0.187.4');
   });
 
   it('leaves a pnpm-workspace.yaml it cannot read to the developer', async () => {
@@ -704,7 +704,7 @@ describe('adoptExistingProject', () => {
     await adopt(empty);
     expect(
       await readFile(path.join(empty, 'pnpm-workspace.yaml'), 'utf8'),
-    ).toContain('three: npm:super-three@0.185.0');
+    ).toContain('three: npm:perf3@0.187.4');
   });
 
   it('stops before writing anything when src is a link', async () => {

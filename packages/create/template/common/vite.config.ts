@@ -19,7 +19,7 @@ export default defineConfig({
   },
   esbuild: { target: 'esnext' },
   // @drawcall/uikitml otherwise pulls a second three/@pmndrs/uikit graph
-  // (its own three vs the app's super-three alias). Duplicate Component classes break
+  // (its own three vs the app's perf3 alias). Duplicate Component classes break
   // instanceof checks → "Only pmndrs/uikit components can be added as children".
   resolve: {
     dedupe: [

@@ -136,7 +136,7 @@ async function installCore(
   projectRoot: string,
   version: string,
   guidance: GuidanceSource,
-  three = 'npm:super-three@0.185.0',
+  three = 'npm:perf3@0.187.4',
 ) {
   const coreRoot = path.join(projectRoot, 'node_modules/@iwsdk/core');
   await rm(coreRoot, { recursive: true, force: true });
@@ -1648,7 +1648,7 @@ if (process.env.FAKE_NPM_HANG && (process.env.FAKE_NPM_HANG !== 'cache' || cache
   fail(noMatch);
 } else {
   const manifest = name === '@iwsdk/core'
-    ? { version, dependencies: JSON.parse(process.env.FAKE_NPM_CORE_DEPENDENCIES ?? '{"three":"npm:super-three@0.186.0","@types/three":"^0.186.0"}'), versions: ['9.0.0', version, ...list('FAKE_NPM_NEWER')] }
+    ? { version, dependencies: JSON.parse(process.env.FAKE_NPM_CORE_DEPENDENCIES ?? '{"three":"npm:perf3@0.187.4","@types/three":"^0.186.0"}'), versions: ['9.0.0', version, ...list('FAKE_NPM_NEWER')] }
     : { version };
   const values = args.slice(2).filter((arg) => !arg.startsWith('-') && arg in manifest).map((field) => [field, manifest[field]]);
   // Like npm, the bare value when only one field has one.
@@ -1745,7 +1745,7 @@ const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const core = path.join('node_modules', '@iwsdk', 'core');
 fs.rmSync(core, { recursive: true, force: true });
 fs.mkdirSync(core, { recursive: true });
-fs.writeFileSync(path.join(core, 'package.json'), JSON.stringify({ name: '@iwsdk/core', version: pkg.dependencies['@iwsdk/core'], dependencies: { three: 'npm:super-three@0.186.0', '@types/three': '^0.186.0' }, exports: { './package.json': './package.json' } }));
+fs.writeFileSync(path.join(core, 'package.json'), JSON.stringify({ name: '@iwsdk/core', version: pkg.dependencies['@iwsdk/core'], dependencies: { three: 'npm:perf3@0.187.4', '@types/three': '^0.186.0' }, exports: { './package.json': './package.json' } }));
 fs.appendFileSync('installs.log', 'install\\n');
 `,
     );
@@ -1798,11 +1798,11 @@ fs.appendFileSync('installs.log', 'install\\n');
         .sort(),
     ).toEqual([
       'dependencies @iwsdk/core 9.1.0',
-      'dependencies three npm:super-three@0.186.0',
+      'dependencies three npm:perf3@0.187.4',
       'devDependencies @iwsdk/cli 9.1.0',
       'devDependencies @iwsdk/vite-plugin-dev 9.1.0',
       'devDependencies @types/three ^0.186.0',
-      'pnpm-workspace.yaml overrides three npm:super-three@0.186.0',
+      'pnpm-workspace.yaml overrides three npm:perf3@0.187.4',
     ]);
     expect(result.data.migrations).toEqual([
       { id: 'iwsdk-migrate-0-5', introducedIn: '0.5.0' },
@@ -1832,13 +1832,13 @@ fs.appendFileSync('installs.log', 'install\\n');
       );
       expect(packageJson.dependencies).toEqual({
         '@iwsdk/core': '9.1.0',
-        three: 'npm:super-three@0.186.0',
+        three: 'npm:perf3@0.187.4',
       });
-      expect(packageJson.overrides.three).toBe('npm:super-three@0.186.0');
+      expect(packageJson.overrides.three).toBe('npm:perf3@0.187.4');
       expect(packageJson.devDependencies['@types/three']).toBe('^0.186.0');
       expect(
         await readFile(path.join(projectRoot, 'pnpm-workspace.yaml'), 'utf8'),
-      ).toBe(workspace.replace('0.170.0', '0.186.0'));
+      ).toBe(workspace.replace('super-three@0.170.0', 'perf3@0.187.4'));
     };
 
     const notInstalled = await projectWithCore('9.0.0', v1, threeDependencies);
@@ -1852,7 +1852,7 @@ fs.appendFileSync('installs.log', 'install\\n');
       field: 'overrides',
       name: 'three',
       from: 'npm:super-three@0.170.0',
-      to: 'npm:super-three@0.186.0',
+      to: 'npm:perf3@0.187.4',
     });
 
     const failed = await projectWithCore('9.0.0', v1, {
@@ -2074,7 +2074,7 @@ fs.appendFileSync('installs.log', 'install\\n');
       field: 'dependencies',
       name: 'three',
       from: 'npm:super-three@0.170.0',
-      to: 'npm:super-three@0.186.0',
+      to: 'npm:perf3@0.187.4',
     });
     expect((await views(cachedLog)).map((call) => call.cache)).toEqual([null]);
 
@@ -2308,9 +2308,9 @@ for (const line of fs.readFileSync(process.env.FAKE_NPM_LOG, 'utf8').trim().spli
       const packageJson = await readPackageJson(projectRoot);
       expect(packageJson.dependencies).toEqual({
         '@iwsdk/core': '9.1.0',
-        three: 'npm:super-three@0.186.0',
+        three: 'npm:perf3@0.187.4',
       });
-      expect(packageJson.overrides.three).toBe('npm:super-three@0.186.0');
+      expect(packageJson.overrides.three).toBe('npm:perf3@0.187.4');
       expect(
         (await readFile(path.join(projectRoot, 'installs.log'), 'utf8'))
           .trim()
@@ -2564,7 +2564,7 @@ for (const line of fs.readFileSync(process.env.FAKE_NPM_LOG, 'utf8').trim().spli
         field: 'dependencies',
         name: 'three',
         from: 'npm:super-three@0.170.0',
-        to: 'npm:super-three@0.186.0',
+        to: 'npm:perf3@0.187.4',
       });
       return {
         stderr: context.stderr.join(''),
@@ -2710,7 +2710,7 @@ for (const line of fs.readFileSync(process.env.FAKE_NPM_LOG, 'utf8').trim().spli
       field: 'dependencies',
       name: 'three',
       from: 'npm:super-three@0.170.0',
-      to: 'npm:super-three@0.186.0',
+      to: 'npm:perf3@0.187.4',
     });
   });
 
@@ -2733,7 +2733,7 @@ if (args[0] === 'config') {
   const spec = args[2];
   const name = spec.slice(0, spec.lastIndexOf('@'));
   const version = (process.env.FAKE_YARN_MISSING ?? '').split(',').includes(spec) ? '9.0.0' : spec.slice(spec.lastIndexOf('@') + 1);
-  console.log(JSON.stringify({ name, 'dist-tags': { latest: '9.0.0' }, versions: ['9.0.0', version], version, dependencies: { three: 'npm:super-three@0.187.0', '@types/three': '^0.187.0' } }));
+  console.log(JSON.stringify({ name, 'dist-tags': { latest: '9.0.0' }, versions: ['9.0.0', version], version, dependencies: { three: 'npm:perf3@0.187.5', '@types/three': '^0.187.0' } }));
 }
 `,
     );
@@ -2768,7 +2768,7 @@ if (args[0] === 'config') {
           field: 'dependencies',
           name: 'three',
           from: 'npm:super-three@0.170.0',
-          to: 'npm:super-three@0.187.0',
+          to: 'npm:perf3@0.187.5',
         });
         expect(context.stderr.join('')).toContain(
           '[IWSDK] Checking https://yarn-mirror.test for IWSDK 9.1.0 ...',
@@ -3090,7 +3090,7 @@ for (const line of [
           field: 'dependencies',
           name: 'three',
           from: 'npm:super-three@0.170.0',
-          to: 'npm:super-three@0.186.0',
+          to: 'npm:perf3@0.187.4',
         });
         await new Promise((resolve) => setImmediate(resolve));
         expect(warnings).not.toContain('DEP0190');
@@ -3143,7 +3143,7 @@ fs.mkdirSync(core, { recursive: true });
 // unlink, not rmSync: Node 24.10's rmSync follows a link to a directory (EISDIR).
 try { fs.unlinkSync(link); } catch {}
 fs.symlinkSync(core, link);
-fs.writeFileSync(path.join(core, 'package.json'), JSON.stringify({ name: '@iwsdk/core', version: pkg.dependencies['@iwsdk/core'], dependencies: { three: 'npm:super-three@0.186.0', '@types/three': '^0.186.0' }, exports: { './package.json': './package.json' } }));
+fs.writeFileSync(path.join(core, 'package.json'), JSON.stringify({ name: '@iwsdk/core', version: pkg.dependencies['@iwsdk/core'], dependencies: { three: 'npm:perf3@0.187.4', '@types/three': '^0.186.0' }, exports: { './package.json': './package.json' } }));
 fs.cpSync(process.env.FAKE_GUIDANCE, path.join(core, 'dist', 'agent-guidance'), { recursive: true });
 fs.appendFileSync('installs.log', 'install\\n');
 `,
@@ -3159,8 +3159,8 @@ fs.appendFileSync('installs.log', 'install\\n');
         await readFile(path.join(projectRoot, 'package.json'), 'utf8'),
       );
       expect(packageJson.dependencies['@iwsdk/core']).toBe('9.1.0');
-      expect(packageJson.dependencies.three).toBe('npm:super-three@0.186.0');
-      expect(packageJson.overrides.three).toBe('npm:super-three@0.186.0');
+      expect(packageJson.dependencies.three).toBe('npm:perf3@0.187.4');
+      expect(packageJson.overrides.three).toBe('npm:perf3@0.187.4');
       // Typings follow core's, or tsc sees two Three.js type trees.
       expect(packageJson.devDependencies['@types/three']).toBe('^0.186.0');
       // three came from the registry's core before the install, so the

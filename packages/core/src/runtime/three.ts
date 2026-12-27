@@ -22,11 +22,12 @@ THREE.BatchedMesh.prototype.computeBoundsTree = computeBatchedBoundsTree;
 THREE.BatchedMesh.prototype.disposeBoundsTree = disposeBatchedBoundsTree;
 THREE.BatchedMesh.prototype.raycast = acceleratedRaycast;
 
-// super-three's multiview mode (Quest in XR) `#define`s viewMatrix as
+// Multiview (Quest in XR) `#define`s viewMatrix as
 // viewMatrices[VIEW_ID]. r185's transform*ByInverseViewMatrix helpers in the
 // common chunk take a parameter named viewMatrix, which that define turns into
 // an array of non-constant size, so every shader fails to compile in XR.
-// Rename the parameter; callers still pass viewMatrix.
+// perf3 already renames the parameter, so this changes nothing there. It stays
+// for apps whose own `three` override still points to super-three 0.185.0.
 THREE.ShaderChunk.common = THREE.ShaderChunk.common.replace(
   /(vec3 transform(?:Normal|Direction)ByInverseViewMatrix\(\s*in vec3 \w+,\s*in mat4 )viewMatrix(\s*\)\s*\{[^}]*?)viewMatrix/g,
   '$1inverseView$2inverseView',

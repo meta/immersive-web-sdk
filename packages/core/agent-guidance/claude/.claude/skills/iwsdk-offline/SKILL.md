@@ -99,9 +99,10 @@ In `scripts/sw.js.template`, change only:
 
 - **`PREFIX`, `KEPT`, `HASH`** — rename for the app. `KEPT` must not start with
   `PREFIX`, or the next activation deletes the third-party cache.
-- **`PINNED`** — the kit pins `three@0.185.0` and `example-assets@0.4.2`, the
+- **`PINNED`** — the kit pins `three@0.187.0` and `example-assets@0.4.2`, the
   versions new projects get. Match `three@` to the project's `three` in
-  `package.json` (`super-three@0.181.0` → `three@0.181.0`) and
+  `package.json` (`npm:perf3@0.187.4` → `three@0.187.0`; an older app's
+  `npm:super-three@0.185.0` → `three@0.185.0`) and
   `example-assets@` to `src/assets.ts`, delete paths the app never loads, and
   add any other third-party paths from step 1. If the app fetches nothing from
   other origins, delete `PINNED`, `PAIRED`, `thirdParty()`, `keepPinned()`, and

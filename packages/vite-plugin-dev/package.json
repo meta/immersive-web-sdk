@@ -66,7 +66,7 @@
     "preact": "^10.29.7",
     "sharp": "^0.35.5",
     "systemjs": "^6.15.1",
-    "three": "npm:super-three@0.185.0",
+    "three": "npm:perf3@0.187.4",
     "three-viewport-gizmo": "^2.2.0",
     "ws": "^8.21.1"
   },

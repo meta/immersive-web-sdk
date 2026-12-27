@@ -183,7 +183,7 @@ describe('installDependenciesFromBundle', () => {
       overrides: {
         custom: '1.0.0',
         sharp: '0.35.5',
-        three: 'npm:super-three@0.185.0',
+        three: 'npm:perf3@0.187.4',
         ...bundlePackageSpecs,
       },
       onlyBuiltDependencies: ['esbuild', 'protobufjs', 'sharp'],

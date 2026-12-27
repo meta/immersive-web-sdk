@@ -150,10 +150,11 @@ test('pins the third-party paths IWSDK fetches at runtime', async () => {
     ),
     /DEFAULT_PROFILES_PATH =\s*'([^']+)'/,
   );
-  // New projects install this three.js release, and IWSDK fetches the decoders for its revision.
+  // New projects install this three.js release (perf3@0.<revision>.<n> is based on three.js r<revision>), and
+  // IWSDK fetches the decoders for its revision.
   const revision = capture(
     await readFile(path.join(PACKAGE_ROOT, 'src/project-files.ts'), 'utf8'),
-    /three: 'npm:super-three@0\.(\d+)\.\d+'/,
+    /three: 'npm:perf3@0\.(\d+)\.\d+'/,
   );
 
   expect(pinned.test(`${profilesPath}/meta-quest-touch-plus/left.glb`)).toBe(
@@ -166,7 +167,7 @@ test('pins the third-party paths IWSDK fetches at runtime', async () => {
   ).toBe(true);
   expect(
     pinned.test(
-      'https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js',
+      'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js',
     ),
   ).toBe(false);
 });

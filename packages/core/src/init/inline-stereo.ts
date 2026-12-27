@@ -164,7 +164,7 @@ export class InlineStereoRenderer {
    * @internal
    */
   render(scene: Object3D): boolean {
-    // isMultiview is a super-three addition missing from the three typings
+    // isMultiview is a perf3 addition missing from the three typings
     const xr = this.renderer.xr as WebXRManager & { isMultiview?: boolean };
     if (!this.active.value || xr.isPresenting || this.viewCount < 2) {
       return false;

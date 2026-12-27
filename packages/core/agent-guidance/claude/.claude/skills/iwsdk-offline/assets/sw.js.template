@@ -18,7 +18,7 @@ const KEPT = 'myapp-third-party'; // outside PREFIX, so no release's activation 
 // fetches for Draco or KTX2 assets, and the starter's stock models. Match three@ to your app's
 // three.js revision and example-assets@ to src/assets.ts, or delete what the app never loads.
 const PINNED =
-  /^https:\/\/(cdn\.jsdelivr\.net\/npm\/@webxr-input-profiles\/assets@1\.0\/|unpkg\.com\/three@0\.185\.0\/|cdn\.jsdelivr\.net\/npm\/@iwsdk\/example-assets@0\.4\.2\/)/;
+  /^https:\/\/(cdn\.jsdelivr\.net\/npm\/@webxr-input-profiles\/assets@1\.0\/|unpkg\.com\/three@0\.187\.0\/|cdn\.jsdelivr\.net\/npm\/@iwsdk\/example-assets@0\.4\.2\/)/;
 // A controller model and its other hand: keeping one keeps both, so a user who only ever held one
 // controller online still sees both offline.
 const PAIRED =

@@ -146,7 +146,8 @@ describe('legacy polyfills', () => {
        delete String.prototype.replaceAll; delete Promise.prototype.finally;
        delete Promise.allSettled; delete globalThis.structuredClone;
        delete globalThis.AbortController; delete globalThis.AbortSignal;
-       delete globalThis.queueMicrotask;`,
+       delete globalThis.queueMicrotask; delete globalThis.WeakRef;
+       delete globalThis.FinalizationRegistry;`,
       context,
     );
     vm.runInContext(LEGACY_POLYFILLS, context);
@@ -179,6 +180,15 @@ describe('legacy polyfills', () => {
       [copy !== source, copy.list[1] !== source.list[1], copy.list[1].deep,
        copy.when.getTime(), copy.map.get('k')[0], copy.bytes[1], copy.self === copy]`);
     expect(Array.from(cloned)).toEqual([true, true, true, 5, 1, 2, true]);
+
+    // three.js r187's WebGLRenderer creates both when it starts.
+    const tracked = runWithout(`
+      const target = {};
+      const reference = new WeakRef(target);
+      const registry = new FinalizationRegistry(() => {});
+      registry.register(target, 'id', reference);
+      [reference.deref() === target, registry.unregister(reference)]`);
+    expect(Array.from(tracked)).toEqual([true, false]);
 
     const aborted = await runWithout(`
       const controller = new AbortController();

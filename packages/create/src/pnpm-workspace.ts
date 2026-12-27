@@ -9,7 +9,7 @@ import { parse, stringify } from 'yaml';
 
 const BASE_OVERRIDES = {
   sharp: '0.35.5',
-  three: 'npm:super-three@0.185.0',
+  three: 'npm:perf3@0.187.4',
 } as const;
 
 const ONLY_BUILT_DEPENDENCIES = ['esbuild', 'protobufjs', 'sharp'] as const;

@@ -33,9 +33,11 @@ const HOOK = 'setDeferTextureUploads';
  * After each `render()` that turned deferral on, this flushes the queue as
  * 0.181 did, and the outermost `render()` also turns deferral off so uploads
  * outside the multiview pass (including after the session ends) happen
- * immediately. Renders that never defer are untouched. If super-three starts
- * flushing itself, the extra flush finds an empty queue. If `WebGLTextures`
- * changes shape, nothing is captured and the renderer is returned unmodified.
+ * immediately. Renders that never defer are untouched.
+ *
+ * perf3, which IWSDK pins, never defers uploads: nothing is captured and the
+ * renderer is returned unmodified. This stays for apps whose own `three`
+ * override still points to super-three 0.185.0.
  */
 export function createWebGLRenderer(
   parameters?: WebGLRendererParameters & { multiviewStereo?: boolean },

@@ -49,7 +49,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.1",
-    "three": "npm:super-three@0.185.0",
+    "three": "npm:perf3@0.187.4",
     "playwright-core": "1.65.1"
   }
 }

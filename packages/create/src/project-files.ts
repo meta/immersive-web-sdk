@@ -306,7 +306,7 @@ function createProjectPackageJson(
       '@pmndrs/uikit': '^1.0.74',
       '@pmndrs/uikit-horizon': '^1.0.74',
       '@pmndrs/uikit-lucide': '^1.0.74',
-      three: 'npm:super-three@0.185.0',
+      three: 'npm:perf3@0.187.4',
     },
     devDependencies: {
       ...(blocks ? { '@iwsdk/blocks': packageSpec('@iwsdk/blocks') } : {}),
@@ -316,13 +316,13 @@ function createProjectPackageJson(
       ...(nativeAlpha ? { '@iwer/native': IWER_NATIVE_ALPHA_VERSION } : {}),
       '@meta-quest/metavr': '^1.8.1',
       ...(language === 'ts'
-        ? { '@types/three': '^0.185.0', typescript: '^5.5.0' }
+        ? { '@types/three': '^0.187.0', typescript: '^5.5.0' }
         : {}),
       vite: '^7.1.4',
     },
     overrides: {
       sharp: '0.35.5',
-      three: 'npm:super-three@0.185.0',
+      three: 'npm:perf3@0.187.4',
     },
     engines: {
       node: '>=20.19.0 <21.0.0-0 || >=22.12.0 <23.0.0-0 || >=24.0.0',

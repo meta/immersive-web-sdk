@@ -44,7 +44,7 @@ left to finish.
 ## Manual Installation
 
 ```bash
-npm install @iwsdk/core three@npm:super-three@0.185.0
+npm install @iwsdk/core three@npm:perf3@0.187.4
 ```
 
 Keep `three` pinned to the same alias in your application manifest. The
@@ -55,14 +55,14 @@ instance:
 {
   "dependencies": {
     "@iwsdk/core": "^1.0.0",
-    "three": "npm:super-three@0.185.0"
+    "three": "npm:perf3@0.187.4"
   },
   "overrides": {
-    "three": "npm:super-three@0.185.0"
+    "three": "npm:perf3@0.187.4"
   },
   "pnpm": {
     "overrides": {
-      "three": "npm:super-three@0.185.0"
+      "three": "npm:perf3@0.187.4"
     }
   }
 }

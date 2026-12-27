@@ -82,9 +82,9 @@ describe('@iwsdk/create packed contract', () => {
     expect(JSON.parse(readme.slice(jsonStart, jsonEnd))).toMatchObject({
       dependencies: {
         '@iwsdk/core': '^1.0.0',
-        three: 'npm:super-three@0.185.0',
+        three: 'npm:perf3@0.187.4',
       },
-      overrides: { three: 'npm:super-three@0.185.0' },
+      overrides: { three: 'npm:perf3@0.187.4' },
     });
   });
 

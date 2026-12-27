@@ -6,7 +6,7 @@
  */
 
 // Test stand-in for '@iwsdk/core' when block sources are bundled for Node (tests/helpers/blocks-runtime.mjs):
-// every three.js export (IWSDK re-exports super-three) plus small ECS / physics stand-ins with the same names.
+// every three.js export (IWSDK re-exports perf3) plus small ECS / physics stand-ins with the same names.
 export * from 'three';
 
 const component = (name) => ({ name, toString: () => name });

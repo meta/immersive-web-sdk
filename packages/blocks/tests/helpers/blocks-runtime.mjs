@@ -7,7 +7,7 @@
 
 // Bundles block sources (registry/blocks/<id>/files/src/blocks/...) for plain Node with esbuild, '@iwsdk/core'
 // aliased to ./iwsdk-core-shim.mjs (three + ECS stand-ins), so tests can run the real asset, kit and prop builders.
-// Needs the package's devDependencies (npm install in packages/blocks): esbuild and three (super-three).
+// Needs the package's devDependencies (npm install in packages/blocks): esbuild and three (perf3).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

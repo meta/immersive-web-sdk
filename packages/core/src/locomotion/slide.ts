@@ -49,7 +49,8 @@ const fragmentShader = `
 	}
 `;
 
-const createVignette = (radius: number, colorRep: number = 0x000000) => {
+/** @internal Exported for tests. */
+export const createVignette = (radius: number, colorRep: number = 0x000000) => {
   const vignette = new Mesh(
     new CylinderGeometry(radius, radius * 0.5, 0.3, 16, 1, true),
     new ShaderMaterial({
@@ -67,7 +68,9 @@ const createVignette = (radius: number, colorRep: number = 0x000000) => {
   vignette.frustumCulled = false;
   vignette.renderOrder = 999;
   vignette.rotateX(Math.PI / 2);
-  vignette.position.z = -0.15;
+  // Outside XR, the wide ring must stay in front of the camera plane. A corner
+  // at depth 0 has w = 0, and some renderers draw hard spokes there.
+  vignette.position.z = -0.151;
   return vignette;
 };
 

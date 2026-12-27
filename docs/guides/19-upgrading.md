@@ -60,6 +60,38 @@ compare after: older apps often have errors that predate the upgrade. A clean
 build does not show that the app renders, so also look at the running app and
 enter XR when it is an XR app.
 
+## Upgrade to 1.4: three.js r187
+
+IWSDK 1.4 moves from `super-three@0.185.0` to `perf3@0.187.4`, a three.js r187
+build with the same one-pass stereo rendering. Apps keep `WebGLRenderer`.
+Shaders written with `onBeforeCompile` or `ShaderMaterial` keep working, except
+in the cases below. Most apps only need `iwsdk upgrade`.
+
+Search the app for these names:
+
+| Name                                                                                                                  | What to do                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cube_uv_reflection_fragment`, `textureCubeUV`, `ENVMAP_TYPE_CUBE_UV`                                                 | Blurred environment maps are cube textures now. Remove the include and read the map with `textureLod( envMap, direction, roughnessToMip( roughness ) )`, where `envMap` is a `samplerCube`. |
+| `CubeUVReflectionMapping`                                                                                             | No texture has this mapping anymore. Remove checks for it.                                                                                                                                  |
+| `ShaderChunk`                                                                                                         | Compare each patched chunk with the r187 version. Text replacements that no longer match do nothing.                                                                                        |
+| `viewMatrix`, `projectionMatrix`, `modelViewMatrix`, `normalMatrix`                                                   | Use them as before, but do not name a function parameter or variable like this. In XR they are macros.                                                                                      |
+| `iridescenceThicknessRange`                                                                                           | Set `iridescenceThicknessMinimum` and `iridescenceThicknessMaximum`. Changing one element of the array does nothing.                                                                        |
+| `EffectComposer`, `FullScreenQuad`                                                                                    | Set `renderer.xr.enabled = false` around the pass, and set it back after. Resize the composer when a session starts and ends.                                                               |
+| `setPoseTarget`, `getCameraPose`, `layersEnabled`, `addLayer`, `removeLayer`, `updateLayers`, `renderer.setTexture2D` | These were additions of super-three and are gone. For layers, use IWSDK's layer components.                                                                                                 |
+| `three@0.185.0` in a service worker                                                                                   | Change it to `three@0.187.0`, so that the Draco and KTX2 decoders work offline.                                                                                                             |
+
+Then look at the app: lit materials are slightly darker, and an app that tuned
+its colors closely may want to adjust its lights.
+
+Three more changes are easy to miss:
+
+- In XR, `renderer.xr.getCamera()` is at the left eye and has its projection.
+  It used to cover both eyes. For your own visibility checks, use `world.camera`,
+  which still does, or each camera in `renderer.xr.getCamera().cameras`.
+- glTF textures with a rotated UV transform set `matrixAutoUpdate` to `false`.
+  Set it to `true` before you animate their `offset`, `repeat` or `rotation`.
+- `toJSON()` writes default values too, so saved scenes are larger.
+
 ## Projects that use pnpm
 
 If the scene editor does not load, or `iwsdk ecs` and `iwsdk xr` commands

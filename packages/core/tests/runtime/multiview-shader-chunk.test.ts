@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { REVISION, ShaderChunk } from '../../src/runtime/index.js';
 
-describe('super-three multiview shader compatibility', () => {
+describe('multiview shader compatibility', () => {
   it('keeps viewMatrix out of shader function parameter lists', () => {
     // Multiview #defines viewMatrix as viewMatrices[VIEW_ID], which is not a
     // valid parameter declaration.
@@ -19,12 +19,18 @@ describe('super-three multiview shader compatibility', () => {
     if (Number(REVISION) < 185) {
       return;
     }
-    expect(ShaderChunk.common).toContain(
-      'vec3 transformNormalByInverseViewMatrix( in vec3 normal, in mat4 inverseView )',
-    );
-    expect(ShaderChunk.common).toContain(
-      'vec3 transformDirectionByInverseViewMatrix( in vec3 dir, in mat4 inverseView )',
-    );
-    expect(ShaderChunk.common).toMatch(/\* inverseView \)\.xyz/);
+    for (const [name, vector] of [
+      ['transformNormalByInverseViewMatrix', 'normal'],
+      ['transformDirectionByInverseViewMatrix', 'dir'],
+    ]) {
+      const [, parameter] =
+        new RegExp(
+          `vec3 ${name}\\( in vec3 ${vector}, in mat4 (\\w+) \\)`,
+        ).exec(ShaderChunk.common) ?? [];
+      expect(parameter, name).toBeDefined();
+      expect(ShaderChunk.common).toContain(
+        `( vec4( ${vector}, 0.0 ) * ${parameter} ).xyz`,
+      );
+    }
   });
 });

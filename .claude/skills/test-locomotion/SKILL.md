@@ -142,6 +142,7 @@ npx @iwsdk/cli browser screenshot --timeout 20000 2>/dev/null
 Save as "after slide".
 
 Assert: Screenshots show scene moving closer (player moved forward).
+Assert: In "after slide", the edges of the view darken softly (the comfort vignette). No hard-edged stripes or triangles.
 
 **Test 1.2: Stop Sliding**
 

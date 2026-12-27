@@ -81,6 +81,7 @@ import type {
   UIKitMLKit,
 } from '../ui/index.js';
 import { Visibility, VisibilitySystem } from '../visibility/index.js';
+import { centerXRCamera } from './center-xr-camera.js';
 import {
   FEATURE_LOADERS,
   type FeatureName,
@@ -519,6 +520,7 @@ function setupRendering(sceneContainer: HTMLElement, config: any) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.xr.enabled = config.xr.enabled;
+  centerXRCamera(renderer.xr);
   sceneContainer.appendChild(renderer.domElement);
 
   // Scene Setup

@@ -19,7 +19,7 @@ import {
 
 /**
  * @internal Three-stop sky gradient and screen dither shared by the dome, the
- * IBL scene and DomeFade. It declares no identifier that super-three's
+ * IBL scene and DomeFade. It declares no identifier that the renderer's
  * multiview prefix `#define`s, and needs no `#include`.
  */
 export const DOME_GRADIENT_FUNCTIONS_GLSL = /* glsl */ `

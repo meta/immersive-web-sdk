@@ -226,8 +226,11 @@ export function legacySyntaxError(
  * String.prototype.{at, replaceAll, trimStart, trimEnd},
  * Promise.prototype.finally, Promise.allSettled, queueMicrotask,
  * structuredClone (data only: objects, arrays, Date, RegExp, Map, Set,
- * ArrayBuffer and typed arrays), and AbortController/AbortSignal (abort
- * state and events; `fetch` rejects on abort but cannot cancel the request).
+ * ArrayBuffer and typed arrays), AbortController/AbortSignal (abort
+ * state and events; `fetch` rejects on abort but cannot cancel the request),
+ * and WeakRef/FinalizationRegistry, which three.js r187's WebGLRenderer uses to
+ * track textures and geometries (the reference is strong and no cleanup
+ * callback runs, so memory is freed by `dispose()` only).
  */
 export const LEGACY_POLYFILLS = `/* IWSDK legacy polyfills (iwsdkDev bundle.legacy) */
 (function () {
@@ -367,6 +370,19 @@ export const LEGACY_POLYFILLS = `/* IWSDK legacy polyfills (iwsdkDev bundle.lega
     }
     return clone(value);
   });
+  function WeakRef(target) {
+    this._target = target;
+  }
+  WeakRef.prototype.deref = function () {
+    return this._target;
+  };
+  define(g, 'WeakRef', WeakRef);
+  function FinalizationRegistry() {}
+  FinalizationRegistry.prototype.register = function () {};
+  FinalizationRegistry.prototype.unregister = function () {
+    return false;
+  };
+  define(g, 'FinalizationRegistry', FinalizationRegistry);
   if (typeof g.AbortController === 'undefined') {
     var AbortSignal = function AbortSignal() {
       this.aborted = false;

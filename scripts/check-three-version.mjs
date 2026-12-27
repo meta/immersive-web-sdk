@@ -50,8 +50,10 @@ function getExpectedVersions() {
     process.exit(1);
   }
 
-  // Extract version from "npm:super-three@X.Y.Z" format
-  const threeMatch = threeOverride.match(/super-three@([\d.]+)/);
+  // Accept upstream three ("X.Y.Z") or an aliased fork ("npm:super-three@X.Y.Z", "npm:perf3@X.Y.Z").
+  const threeMatch = threeOverride.match(
+    /^(?:npm:(super-three|perf3)@)?(\d+\.\d+\.\d+)$/,
+  );
   if (!threeMatch) {
     console.error('❌ Could not parse three version from:', threeOverride);
     process.exit(1);
@@ -59,7 +61,7 @@ function getExpectedVersions() {
 
   return {
     installSpec: threeOverride,
-    three: `super-three@${threeMatch[1]}`,
+    three: `${threeMatch[1] ?? 'three'}@${threeMatch[2]}`,
     typesThree: `@types/three@${typesThreeOverride}`,
   };
 }
@@ -189,7 +191,7 @@ function checkThreeVersion() {
       console.error(`  Line ${error.line}: ${error.content}`);
     });
     console.error(
-      `\n✅ Expected version: ${EXPECTED_THREE_VERSION} (aliased as "three")`,
+      `\n✅ Expected version: ${EXPECTED_THREE_VERSION} (resolved as "three")`,
     );
     console.error(`✅ Expected types: ${EXPECTED_TYPES_VERSION}\n`);
     console.error('To fix this:');
@@ -197,7 +199,7 @@ function checkThreeVersion() {
       '  1. Check package.json files for direct dependencies on "three"',
     );
     console.error(
-      `  2. Ensure all packages use: "three": "npm:${EXPECTED_THREE_VERSION}"`,
+      `  2. Ensure all packages use: "three": "${EXPECTED_THREE_INSTALL_SPEC}"`,
     );
     console.error(
       '  3. Run: rm -rf node_modules pnpm-lock.yaml && pnpm install',

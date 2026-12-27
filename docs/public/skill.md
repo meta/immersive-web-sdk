@@ -259,7 +259,7 @@ workaround only; prefer reinstalling the matching browser revision.
 
 Standard Three.js classes are re-exported from `@iwsdk/core`. For app code,
 import standard Three classes from `@iwsdk/core` so they match IWSDK's
-Three/super-three build. Keep the template's `three` dependency/override; import
+Three.js build (perf3). Keep the template's `three` dependency/override; import
 `three/examples/jsm/...` only for addons that `@iwsdk/core` does not re-export.
 
 ```typescript

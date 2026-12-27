@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export * from './slide.js';
+export { SlideSystem } from './slide.js';
 export * from './teleport.js';
 export * from './turn.js';
 export * from './locomotion-input-provider.js';

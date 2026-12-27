@@ -337,7 +337,7 @@ depthSystem.config.blurRadius.value = 40.0;
 **Custom shaders not working with occlusion:**
 
 - The occlusion system injects GLSL code into the material's vertex and fragment shaders via `onBeforeCompile`. Custom shaders that don't use the standard Three.js shader structure may not be compatible
-- Ensure your shader includes the `#include <output_fragment>` chunk, which is where the occlusion alpha is applied
+- Keep the line `vec4 diffuseColor = vec4( diffuse, opacity );` in your fragment shader and `#include <fog_vertex>` in your vertex shader. The occlusion code is added at these two places.
 
 ## Performance Considerations
 
