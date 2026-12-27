@@ -216,6 +216,7 @@ function runPinchForwarding(options: {
       routed.push(`${handedness}:up:${kind}->${target}@${event.timeStamp}`),
   });
   const system = {
+    meshChecks: new Map(),
     config: {
       useHandPinchForGrab: signal(
         options.useHandPinchForGrab ??

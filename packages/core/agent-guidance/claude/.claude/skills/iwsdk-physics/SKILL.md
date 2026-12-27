@@ -33,8 +33,9 @@ manifest and native scene components over rebuilding physics in TypeScript.
 5. Add only requested material tuning. Start with low restitution and moderate
    friction; avoid compensating for a missing collider with extreme damping.
 6. For a throwable object, combine a dynamic body and shape with the requested
-   grab component. `OneHandGrabbable` is proximity squeeze; a distance grab
-   also requires `RayInteractable` and `DistanceGrabbable`.
+   grab component: `OneHandGrabbable` for a squeeze up close, or
+   `DistanceGrabbable` with `RayInteractable` for the trigger ray. Use one per
+   object; with both, only one of them works.
 7. Apply a one-shot force or velocity through `PhysicsManipulation`. For a
    reset/teleport of an existing body, use `PhysicsSystem.setBodyTransform` so
    Havok and the render transform remain synchronized.

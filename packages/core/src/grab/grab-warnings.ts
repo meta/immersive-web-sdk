@@ -9,7 +9,7 @@ import type { Entity } from '../ecs/entity.js';
 import { devToolsEnabled } from '../runtime/build-flags.js';
 import { Mesh, Object3D } from '../runtime/index.js';
 
-type GrabComponentName =
+export type GrabComponentName =
   | 'DistanceGrabbable'
   | 'OneHandGrabbable'
   | 'TwoHandsGrabbable';
@@ -71,6 +71,21 @@ export function warnIfNoRaycastableMesh(
 
   console.warn(
     `[IWSDK] Entity ${entityLabel} has ${componentName} but no raycastable mesh in its Object3D subtree. Grab will not work. Attach a Mesh as a child or to the entity's root Object3D.`,
+  );
+}
+
+/** An entity has one grab handle, so a second grab component does nothing. */
+export function warnIfSeveralGrabbables(
+  entity: Pick<Entity, 'index' | 'object3D'>,
+  working: GrabComponentName,
+  components: GrabComponentName[],
+): void {
+  if (!shouldEmitDevWarning() || components.length < 2) {
+    return;
+  }
+  const name = entity.object3D?.name;
+  console.warn(
+    `[IWSDK] Entity ${name ? `"${name}" (index ${entity.index})` : `#${entity.index}`} has ${components.join(' and ')}. An entity has one grab type, so only ${working} works. Remove the other.`,
   );
 }
 

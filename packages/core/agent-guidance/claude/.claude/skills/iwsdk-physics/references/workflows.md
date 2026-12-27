@@ -9,8 +9,6 @@ import {
   MeshStandardMaterial,
   Color,
   FrontSide,
-} from 'three';
-import {
   PhysicsShape,
   PhysicsShapeType,
   PhysicsBody,
@@ -129,22 +127,24 @@ import {
   RayInteractable,
   OneHandGrabbable,
   DistanceGrabbable,
+  MovementMode,
 } from '@iwsdk/core';
 
 // Physics components
 entity.addComponent(PhysicsShape, { shape: PhysicsShapeType.Auto });
 entity.addComponent(PhysicsBody, { state: PhysicsState.Dynamic });
 
-// Grab components
-entity.addComponent(RayInteractable);
+// Grab up close, with a squeeze or a hand pinch
 entity.addComponent(OneHandGrabbable);
 
-// Optional: allow grabbing from a distance
+// Or, instead: pull it to the hand with the trigger, from near or far
+entity.addComponent(RayInteractable);
 entity.addComponent(DistanceGrabbable, {
-  rotate: true,
-  translate: true,
+  movementMode: MovementMode.MoveTowardsTarget,
 });
 ```
+
+Give an object one grab component. With both, only one of them works.
 
 When grabbed, the `PhysicsSystem` makes a dynamic body kinematic and drives it toward the hand pose, so it pushes other bodies without being knocked out of the hand. A pose jump faster than a hand can move, such as an emulator controller teleport, moves the held body without sweeping it through its neighbours. On release, the body is dynamic again and leaves with the hand's recent velocity, smoothed over about 50 ms and capped at 10 m/s. Note: near-field grabs do not add `Hovered`/`Pressed` tags — assert grab behavior with ECS snapshot/diff, not tag queries.
 
@@ -242,16 +242,14 @@ import {
   PhysicsManipulation,
   RayInteractable,
   OneHandGrabbable,
-} from '@iwsdk/core';
-import projectOptions from 'virtual:iwsdk-project';
-import {
   Mesh,
   BoxGeometry,
   SphereGeometry,
   MeshStandardMaterial,
   Color,
   FrontSide,
-} from 'three';
+} from '@iwsdk/core';
+import projectOptions from 'virtual:iwsdk-project';
 
 World.create(
   document.getElementById('scene-container'),

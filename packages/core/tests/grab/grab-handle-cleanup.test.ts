@@ -7,13 +7,20 @@
 
 import { RayPointer, XROrigin } from '@iwsdk/xr-input';
 import type { HandleStore } from '@pmndrs/handle';
+import { createGrabPointer, createRayPointer } from '@pmndrs/pointer-events';
 import { signal } from '@preact/signals-core';
 import { describe, expect, it, vi } from 'vitest';
 import { World } from '../../src/ecs/world.js';
 import { DistanceGrabbable } from '../../src/grab/distance-grabbable.js';
 import { GrabSystem } from '../../src/grab/grab-system.js';
+// The index changes how the pointers follow a grab, as in an app.
+import '../../src/grab/index.js';
 import { Grabbed } from '../../src/grab/grabbed.js';
-import { DistanceGrabHandle, Handle } from '../../src/grab/handles.js';
+import {
+  DistanceGrabHandle,
+  Handle,
+  MovementMode,
+} from '../../src/grab/handles.js';
 import { OneHandGrabbable } from '../../src/grab/one-hand-grabbable.js';
 import { TwoHandsGrabbable } from '../../src/grab/two-hands-grabbable.js';
 import { RayInteractable } from '../../src/input/state-tags.js';
@@ -22,6 +29,7 @@ import {
   BoxGeometry,
   Mesh,
   MeshBasicMaterial,
+  Object3D,
   PerspectiveCamera,
   Quaternion,
   Scene,
@@ -365,5 +373,162 @@ describe('GrabSystem handle cleanup (#59)', () => {
       ),
     ).toHaveLength(0);
     warn.mockRestore();
+  });
+});
+
+describe('missing mesh warning', () => {
+  const grabbableWithout = (world: World) =>
+    world.createTransformEntity().addComponent(OneHandGrabbable);
+  const run = (world: World, seconds: number) => {
+    for (let i = 0; i < seconds * 60; i++) {
+      world.update(1 / 60, i / 60);
+    }
+  };
+
+  it('stays quiet when the mesh is added after the entity', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createGrabWorld();
+    const entity = grabbableWithout(world);
+    run(world, 0.1);
+    entity.object3D!.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
+    run(world, 3);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('reports a grabbable that still has no mesh, but not one that is gone', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createGrabWorld();
+    const entity = grabbableWithout(world);
+    entity.object3D!.name = 'Empty';
+    grabbableWithout(world).destroy();
+    run(world, 3);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('"Empty"');
+    warn.mockRestore();
+  });
+});
+
+describe('several grab components on one entity', () => {
+  it('names the one that works, once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createGrabWorld();
+    const { mesh, entity } = createGrabbableMesh(world);
+    mesh.name = 'Ball';
+    entity.addComponent(OneHandGrabbable);
+    entity.addComponent(DistanceGrabbable);
+    const single = createGrabbableMesh(world).entity;
+    single.addComponent(DistanceGrabbable);
+    for (let i = 0; i < 300; i++) {
+      world.update(1 / 60, i / 60);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain(
+      `"Ball" (index ${entity.index}) has OneHandGrabbable and DistanceGrabbable. An entity has one grab type, so only OneHandGrabbable works.`,
+    );
+    warn.mockRestore();
+  });
+
+  it('stays quiet when one replaces the other', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const world = createGrabWorld();
+    const { entity } = createGrabbableMesh(world);
+    entity.addComponent(OneHandGrabbable);
+    entity.addComponent(DistanceGrabbable);
+    entity.removeComponent(OneHandGrabbable);
+    for (let i = 0; i < 300; i++) {
+      world.update(1 / 60, i / 60);
+    }
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe('replacing the mesh of a held object', () => {
+  // An object one metre ahead of the ray, and in the palm of a grabbing hand.
+  const hands = [
+    ['near', OneHandGrabbable, {}, createGrabPointer, 0],
+    [
+      'far',
+      DistanceGrabbable,
+      { movementMode: MovementMode.MoveAtSource },
+      createRayPointer,
+      -2,
+    ],
+  ] as const;
+
+  function holdInHand([
+    ,
+    component,
+    data,
+    createPointer,
+    z,
+  ]: (typeof hands)[number]) {
+    const world = createGrabWorld();
+    const entity = world.createTransformEntity();
+    const root = entity.object3D! as Object3D;
+    root.position.z = z;
+    const addMesh = () => {
+      const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+      root.add(mesh);
+      return mesh;
+    };
+    let mesh = addMesh();
+    entity.addComponent(component as typeof OneHandGrabbable, data);
+
+    const palm = new Object3D();
+    world.scene.add(palm);
+    const pointer = createPointer(
+      () => new PerspectiveCamera(),
+      { current: palm },
+      undefined,
+    );
+    const event = { button: 0, timeStamp: 0 } as never;
+    const frame = (x: number) => {
+      palm.position.x = x;
+      world.scene.updateMatrixWorld();
+      pointer.move(world.scene, event);
+      world.update(1 / 60, 0);
+    };
+    frame(0);
+    pointer.down(event);
+    frame(0);
+    expect(entity.hasComponent(Grabbed)).toBe(true);
+    return {
+      entity,
+      frame,
+      letGo: () => pointer.up(event),
+      replaceMesh() {
+        mesh.removeFromParent();
+        mesh = addMesh();
+      },
+      root,
+    };
+  }
+
+  it.each(hands)('%s: keeps following the hand until it opens', (...hand) => {
+    const { entity, frame, letGo, replaceMesh, root } = holdInHand(hand);
+    frame(1);
+    frame(1);
+    expect(root.position.x).toBeCloseTo(1);
+    replaceMesh();
+    for (const x of [1, 1.5, 2, 3, 3]) {
+      frame(x);
+    }
+    expect(root.position.x).toBeCloseTo(3);
+    expect(entity.hasComponent(Grabbed)).toBe(true);
+    letGo();
+    frame(3);
+    expect(entity.hasComponent(Grabbed)).toBe(false);
+    frame(5);
+    expect(root.position.x).toBeCloseTo(3);
+  });
+
+  it.each(hands)('%s: lets go when the hand opens at once', (...hand) => {
+    const { entity, frame, letGo, replaceMesh } = holdInHand(hand);
+    replaceMesh();
+    letGo();
+    frame(0);
+    expect(entity.hasComponent(Grabbed)).toBe(false);
   });
 });

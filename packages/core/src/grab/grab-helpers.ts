@@ -6,6 +6,8 @@
  */
 
 import { HandleStore } from '@pmndrs/handle';
+import { getPointerById } from '@pmndrs/pointer-events';
+import type { Object3D } from '../runtime/index.js';
 
 /**
  * Pure helpers backing {@link GrabSystem.forceRelease} and
@@ -32,6 +34,45 @@ export function cancelGrabHandle(
   try {
     handle.cancel();
   } catch {}
+}
+
+/**
+ * Keep holding `root` after the mesh that was grabbed left it, because the app
+ * replaced the mesh or a hot reload built it again. The pointer would go on
+ * sending its events to the old mesh, so the object would neither follow the
+ * hand nor be let go.
+ */
+export function keepGrabOn(root: Object3D, handle: HandleStore<unknown>): void {
+  for (const [pointerId, grabbed] of handle.capturedObjects) {
+    let object: Object3D | null = grabbed;
+    while (object && object !== root) {
+      object = object.parent;
+    }
+    if (object) {
+      continue;
+    }
+    const pointer = getPointerById(pointerId);
+    const intersection = pointer?.getIntersection();
+    if (!pointer?.hasCaptured(grabbed) || !intersection) {
+      // The hand let go before the grab could be moved.
+      handle['releasePointer'](pointerId, grabbed, undefined);
+      continue;
+    }
+    // The pointer uses its vectors again on every move, so keep copies.
+    const point = intersection.point.clone();
+    pointer.setIntersection({
+      ...intersection,
+      localPoint: root.worldToLocal(point.clone()),
+      object: root,
+      point,
+      pointerPosition: intersection.pointerPosition.clone(),
+      pointerQuaternion: intersection.pointerQuaternion.clone(),
+    });
+    pointer.setCapture(root);
+    handle.capturedObjects.set(pointerId, root);
+    // The old mesh got this frame's move.
+    pointer.emitMove({ timeStamp: performance.now() });
+  }
 }
 
 /**

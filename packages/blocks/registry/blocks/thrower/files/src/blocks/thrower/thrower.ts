@@ -8,12 +8,10 @@
 import {
   createComponent,
   createSystem,
-  DistanceGrabbable,
   Entity,
   Grabbed,
   Mesh,
   MeshStandardMaterial,
-  MovementMode,
   OneHandGrabbable,
   PhysicsBody,
   PhysicsManipulation,
@@ -243,7 +241,6 @@ export class ThrowerSystem extends createSystem({
     const entity = this.world.createTransformEntity(object);
     entity.addComponent(Projectile, { radius: options.radius, rackIndex: index });
     entity.addComponent(OneHandGrabbable, {});
-    entity.addComponent(DistanceGrabbable, { movementMode: MovementMode.MoveTowardsTarget });
     entity.addComponent(PhysicsShape, {
       shape: PhysicsShapeType.Sphere,
       dimensions: [options.radius, 0, 0],
