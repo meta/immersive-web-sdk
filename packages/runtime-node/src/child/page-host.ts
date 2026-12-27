@@ -216,21 +216,10 @@ export class PageHost {
 
   // --- capture --------------------------------------------------------------------------------------------------
 
-  /**
-   * Pixels of the next frame the page draws. In on-demand rendering, requests `requestFrames` frames from the app
-   * (`FRAMEWORK_MCP_RUNTIME.requestRender`) so one is drawn; the read happens inside that frame, before the WebGL
-   * prelude presents it.
-   */
-  capture(): CaptureResult {
-    // The kept frame (the last image an advance drew): looking never moves time.
-    const kept = this.session.keptFrame();
-    return {
-      width: kept.width,
-      height: kept.height,
-      rgba: kept.rgba,
-      frame: kept.frame,
-      page: this.identity,
-    };
+  /** The image of the frame the page is frozen at. Looking never moves time. */
+  async capture(): Promise<CaptureResult> {
+    const { width, height, rgba, frame } = await this.session.currentFrame();
+    return { width, height, rgba, frame, page: this.identity };
   }
 
   // --- evaluate -------------------------------------------------------------------------------------------------

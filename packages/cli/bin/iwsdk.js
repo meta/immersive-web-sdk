@@ -9,6 +9,16 @@
 import { existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 
+// A reader that closes early (`| head`) is not an error: stop quietly.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', (error) => {
+    if (error.code === 'EPIPE') {
+      process.exit(process.exitCode ?? 0);
+    }
+    throw error;
+  });
+}
+
 const entrypoint = new URL('../dist/cli.js', import.meta.url);
 if (!existsSync(fileURLToPath(entrypoint))) {
   console.error(

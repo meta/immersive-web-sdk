@@ -120,8 +120,8 @@ export function nodePageCommands(options: {
         );
       }
     }
-    // fullPage: the canvas is the page (no HTML layout to extend). The capture is the kept frame (the last image an
-    // advance drew): looking never moves time.
+    // fullPage: the canvas is the page (no HTML layout to extend). The capture is the frame the page is frozen at:
+    // looking never moves time.
     const format = request.format ?? 'png';
     const quality = Math.min(100, Math.max(20, request.quality ?? 90));
     const pixels = await page.capture();

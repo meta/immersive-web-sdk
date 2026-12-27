@@ -259,6 +259,16 @@ export class AgentSession {
     rgba: Uint8Array;
     file: string;
   } | null = null;
+  /** The image `browser screenshot` shows, and the frame and command count it was drawn at. */
+  private shown: {
+    frame: number;
+    commands: number;
+    width: number;
+    height: number;
+    rgba: Uint8Array;
+  } | null = null;
+  /** Commands that ran page code; each may have changed what the frozen frame looks like. */
+  private commands = 0;
   private notes: Set<string>;
 
   constructor(options: AgentSessionOptions) {
@@ -623,6 +633,7 @@ export class AgentSession {
    */
   commandTask<T>(fn: () => T | Promise<T>): Promise<T> {
     return this.exclusive(async () => {
+      this.commands++;
       let started!: Promise<T>;
       await this.run(() => {
         started = Promise.resolve(fn());
@@ -888,20 +899,36 @@ export class AgentSession {
     };
   }
 
-  /** The kept frame: the last image an advance captured (`browser screenshot` on agent time never runs a frame). */
-  keptFrame(): {
+  /**
+   * The image of the frame the page is frozen at (`browser screenshot`). No time moves: when the last image is older
+   * (an advance with `--capture none`, or a command that changed the page since), the frozen frame is drawn again,
+   * as at the end of an advance.
+   */
+  currentFrame(): Promise<{
     width: number;
     height: number;
     rgba: Uint8Array;
     frame: number;
-  } {
-    if (!this.kept) {
-      throw new ClockRequestError(
-        'clock_no_frame',
-        'No frame has been captured on this page yet; run `iwsdk clock advance 1f` to draw one.',
-      );
-    }
-    return this.kept;
+  }> {
+    return this.exclusive(async () => {
+      if (
+        this.shown?.frame === this.frame &&
+        this.shown.commands === this.commands
+      ) {
+        return this.shown;
+      }
+      const { pixels } = this.frame
+        ? await this.run(() => this.page.drawAndRead(this.frame))
+        : { pixels: null };
+      if (!pixels) {
+        throw new ClockRequestError(
+          'clock_no_frame',
+          `Frame ${this.frame} could not be drawn; run \`iwsdk clock advance 1f\` to draw the next one.`,
+        );
+      }
+      this.show(pixels);
+      return this.shown!;
+    });
   }
 
   /** A task, a boot or an advance is running. */
@@ -1694,7 +1721,7 @@ export class AgentSession {
     } else if ((this.segmentErrors?.length ?? 0) > errorsBefore) {
       // The draw threw (a render callback): an app error of this advance, in errors[] like any other, and a note
       // in this report only (why there is no image).
-      this.drawNote = `The end-of-advance draw of frame ${this.frame} threw (see errors[]), so it has no image; \`browser screenshot\` returns the last image kept.`;
+      this.drawNote = `The end-of-advance draw of frame ${this.frame} threw (see errors[]), so it has no image.`;
     }
     if (!write || !pixels) {
       return { files: [], width: 0, height: 0 };
@@ -1718,6 +1745,15 @@ export class AgentSession {
       rgba: pixels.rgba,
       file,
     };
+    this.show(pixels);
+  }
+
+  private show(pixels: {
+    width: number;
+    height: number;
+    rgba: Uint8Array;
+  }): void {
+    this.shown = { ...pixels, frame: this.frame, commands: this.commands };
   }
 
   private writeTraces(

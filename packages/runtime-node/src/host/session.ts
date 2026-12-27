@@ -152,7 +152,7 @@ export interface SessionPage {
   /** A read with no side effects (no settle). */
   read<R, A = undefined>(fn: (arg: A) => R, arg?: A): Promise<R>;
   input(events: InputEvent[]): Promise<InputResult>;
-  /** The kept frame (the last image an advance drew). */
+  /** The image of the frame the page is frozen at, drawn again when the last one is older. */
   capture(): Promise<CaptureResult>;
   /** Whether a navigation the last step started was reported (the page is going away). */
   replaced(): Promise<boolean>;

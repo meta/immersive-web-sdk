@@ -133,10 +133,11 @@ Look at the image whenever the claim is visual. Prove behaviour with conditions,
 - **Device state persists.** A pressed button stays pressed and a pose stays put until you change it.
   `clock status --raw | jq .held` lists what is held. Hand commands need
   `xr set-input-mode --input-json '{"mode":"hand"}'` first.
-- **Looking around takes one frame.** The image is the last frame drawn. After `xr look-at` or `xr set-transform` on
-  the headset, run `clock advance 1f`, then read `capture.files[0]`.
+- **Looking around takes one frame.** The image shows the frame the app is frozen at. After `xr look-at` or
+  `xr set-transform` on the headset, run `clock advance 1f`, then read `capture.files[0]`.
 - **Immediate commands.** `browser interact` reaches the page at once (a `click` is down and up in the same frame),
-  and `ecs set-component` applies at once. Use them to set up a scenario. They don't prove that a user can do it.
+  and `ecs set-component` changes the value at once; the image shows it after the next frame. Use them to set up a
+  scenario. They don't prove that a user can do it.
 - **Commands that would wait for time** (`ecs pause`, `ecs resume`, `ecs step`, `browser filmstrip`,
   `browser profile`, `waitForTimeout` in `browser run`) answer `clock_owns_time` and name the `clock advance` to use
   instead.

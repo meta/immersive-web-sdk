@@ -203,9 +203,10 @@ export class ClockRuntime implements IwsdkClockRuntime {
    * (`onBeforeRender`, …) run and matrices are refreshed, as in the render
    * step. That is part of the run: which frames are drawn is decided by the
    * advance's `--capture` (the journal records it), not by whether images are
-   * written. No
-   * read tool calls it (`browser screenshot` on agent time returns the kept
-   * image). False without a renderer. A throw from the draw (a render
+   * written. One read calls it: `browser screenshot`, when the page changed
+   * since its last image. In emulated AR the synthetic room is drawn behind
+   * the app, as the emulator does after the app's frame callbacks. False
+   * without a renderer. A throw from the draw (a render
    * callback) propagates: the runtime reports it as an app error of the
    * advance, as a throw in the render step would be.
    */
@@ -220,8 +221,19 @@ export class ClockRuntime implements IwsdkClockRuntime {
       return false;
     }
     renderer.render(scene, camera);
+    const { IWER_DEVICE: device } = globalThis as { IWER_DEVICE?: Emulator };
+    const blendMode = device?.activeSession?.environmentBlendMode;
+    if (blendMode && blendMode !== 'opaque') {
+      device?.sem?.draw?.();
+    }
     return true;
   }
+}
+
+/** The parts of the page's IWER device that a redraw uses. */
+interface Emulator {
+  activeSession?: { environmentBlendMode: string };
+  sem?: { draw?(): void };
 }
 
 const XR_BUILTINS: Record<string, BuiltinEntity> = {

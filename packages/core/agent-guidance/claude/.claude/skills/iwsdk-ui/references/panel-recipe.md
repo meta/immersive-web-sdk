@@ -28,12 +28,18 @@ pieces, each with a stable identity: the UIKitML file, its asset id, the scene n
   .line:dark {
     color: #dddfe3;
   }
+  .button {
+    height: 64px;
+  }
+  .button-label {
+    font-size: 28px;
+  }
 </style>
 <Panel class="root">
   <div class="title" id="score">Score 0</div>
   <div class="line" id="status">Press Start</div>
-  <Button id="start-button">
-    <ButtonLabel>Start</ButtonLabel>
+  <Button id="start-button" class="button">
+    <ButtonLabel class="button-label">Start</ButtonLabel>
   </Button>
 </Panel>
 ```

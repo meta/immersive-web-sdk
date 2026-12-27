@@ -623,6 +623,53 @@ describe.skipIf(sessionReason != null)(
   },
 );
 
+// `browser screenshot` shows the frame the page is frozen at, also when the last advance drew nothing or a script
+// changed the scene since. Looking moves no time.
+describe.skipIf(sessionReason != null)(
+  'agent time: a screenshot is never an old image (poke)',
+  () => {
+    it('draws the frozen frame after `--capture none` and after a script changed the scene', async () => {
+      const dir = isolatedCopy(POKE_DIR);
+      const { ok, status } = session(dir);
+      const shot = (name: string) => {
+        const file = path.join(dir, `${name}.png`);
+        ok(['browser', 'screenshot', '--output-file', file]);
+        return fs.readFileSync(file).toString('base64');
+      };
+      const headTo = (z: number, ...capture: string[]) => {
+        ok([
+          'xr',
+          'set-transform',
+          '--input-json',
+          JSON.stringify({ device: 'headset', position: { x: 0, y: 1.6, z } }),
+        ]);
+        ok(['clock', 'advance', '100ms', ...capture]);
+      };
+      fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'scripts', 'hide.mjs'),
+        'export default ({ page }) => page.evaluate(() => { FRAMEWORK_MCP_RUNTIME.world.scene.visible = false; });\n',
+      );
+      ok([...agentUp, '--allow-browser-automation']);
+      ok(['clock', 'advance', '3s', '--until', 'quiet for 500ms']);
+      ok(['xr', 'enter']);
+      headTo(0);
+      const before = shot('before');
+      headTo(-0.4, '--capture', 'none');
+      const { frame, timeMs } = status();
+      const moved = shot('moved');
+      expect(moved).not.toBe(before);
+      expect(shot('again')).toBe(moved);
+      expect(status()).toMatchObject({ frame, timeMs });
+
+      // A script that changes the scene itself: no frame has to run first.
+      ok(['browser', 'run', 'scripts/hide.mjs']);
+      expect(shot('hidden')).not.toBe(moved);
+      expect(status()).toMatchObject({ frame, timeMs });
+    }, 300_000);
+  },
+);
+
 // `--until error` covers the app's frame loop in XR too: IWER runs XR frame callbacks and reports a throw from one
 // (WebXR "report the exception") through `reportError`, so it reaches the window `error` event and errors[] as a
 // throw from a flat requestAnimationFrame does. A poke copy with a system that throws once when a flag is set.
