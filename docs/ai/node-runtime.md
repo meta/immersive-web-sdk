@@ -68,28 +68,6 @@ installed, and its commands start the app by themselves. It is a preview: comman
 npx @iwsdk/dev@next create my-app
 ```
 
-### A scratch app with IWER 2.11 before it is on npm
-
-Agent-time inputs (`xr` rotate, moves and buttons, the release-timer opt-out) need iwer 2.11. The workspace lockfile
-resolves iwer 2.9.2, and `vite-plugin-dev` bundles IWER into its emulator injection when it is built, so an app-level
-override can't add 2.11; build the plugin tarball against a local IWER instead:
-
-```bash
-# in immersive-web-emulation-runtime (the sibling checkout)
-pnpm install && pnpm --filter iwer run build
-# in immersive-web-sdk; a relative path is resolved from the directory you run the script in
-scripts/build-tgz.sh --local-iwer ../immersive-web-emulation-runtime/packages/iwer
-# in the app (@iwsdk/runtime-node isn't on npm yet either); an empty --cache keeps npm from reusing older tarballs
-npm install --cache "$(mktemp -d)" <iwsdk>/packages/core/iwsdk-core.tgz <iwsdk>/packages/cli/iwsdk-cli.tgz \
-  <iwsdk>/packages/vite-plugin-dev/iwsdk-vite-plugin-dev.tgz <iwsdk>/packages/runtime-node/iwsdk-runtime-node.tgz
-```
-
-The build prints `vite-plugin-dev bundles local iwer 2.11.0 from …` and afterwards puts back the plugin's
-`node_modules/iwer` link, so the workspace's own tests keep the lockfile's IWER; `IWSDK_LOCAL_IWER_DIR` does the same
-as the flag. The plugin's declared range (`^2.9.2`) is unchanged. Release order: publish iwer 2.11.0 first, then raise
-`vite-plugin-dev`'s `iwer` range to `^2.11.0` (with the lockfile) and release IWSDK; from then on the flag isn't
-needed.
-
 ## What works, and what is reported instead
 
 | command                                                            | Node runtime                                                                                                                                                                                                                                                         |

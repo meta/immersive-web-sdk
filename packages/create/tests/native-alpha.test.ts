@@ -58,7 +58,7 @@ describe('--metavr-native (alpha)', () => {
       const generated = await files(flag);
       const pkg = JSON.parse(text(generated, 'package.json'));
       expect(pkg.scripts).not.toHaveProperty('build:metavr');
-      expect(pkg.devDependencies).not.toHaveProperty('@iwer/native');
+      expect(pkg.devDependencies).not.toHaveProperty('@iwer/native-metavr');
       expect(
         JSON.parse(text(generated, 'iwsdk.config.json')),
       ).not.toHaveProperty('native');
@@ -81,7 +81,9 @@ describe('--metavr-native (alpha)', () => {
       'vite build --mode metavr && iwer-native pack',
     );
     expect(pkg.scripts.build).toBe('vite build');
-    expect(pkg.devDependencies['@iwer/native']).toBe(IWER_NATIVE_ALPHA_VERSION);
+    expect(pkg.devDependencies['@iwer/native-metavr']).toBe(
+      IWER_NATIVE_ALPHA_VERSION,
+    );
     expect(IWER_NATIVE_ALPHA_VERSION).toMatch(/^\d+\.\d+\.\d+$/u);
 
     const manifest = JSON.parse(text(generated, 'iwsdk.config.json'));
@@ -139,7 +141,7 @@ describe('--metavr-native (alpha)', () => {
       profiles,
     )?.[1];
     expect(cdnPath?.startsWith(`${INPUT_PROFILES_CDN_ORIGIN}/`)).toBe(true);
-    // IWSDK accepts the section (its keys belong to @iwer/native)
+    // IWSDK accepts the section (its keys belong to @iwer/native-metavr)
     expect(validateIwsdkProjectManifest(manifest)).toEqual({
       valid: true,
       issues: [],

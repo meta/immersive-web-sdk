@@ -1,10 +1,10 @@
 ---
 name: iwsdk-metavr-native
-description: Build, install, run and debug an IWSDK VR or AR app as a standalone Quest APK with @iwer/native (alpha), which runs the app's own JavaScript on the headset without Quest Browser. Use when the project has a `native` section in iwsdk.config.json or a `build:metavr` script, when the user asks for a native or browserless Quest build, or when a dist-metavr APK fails to pack, launch, enter XR or fetch. Not for PWA/TWA store packaging of a hosted site (iwsdk-pwa-packaging) or for driving Quest Browser over ADB (iwsdk-native-xr-test).
+description: Build, install, run and debug an IWSDK VR or AR app as a standalone Quest APK with @iwer/native-metavr (alpha), which runs the app's own JavaScript on the headset without Quest Browser. Use when the project has a `native` section in iwsdk.config.json or a `build:metavr` script, when the user asks for a native or browserless Quest build, or when a dist-metavr APK fails to pack, launch, enter XR or fetch. Not for PWA/TWA store packaging of a hosted site (iwsdk-pwa-packaging) or for driving Quest Browser over ADB (iwsdk-native-xr-test).
 argument-hint: '[goal, e.g. "add a native build", "the APK shows black"]'
 ---
 
-# Native Quest APK (@iwer/native, alpha)
+# Native Quest APK (@iwer/native-metavr, alpha)
 
 `npm run build:metavr` runs `vite build --mode metavr && iwer-native pack`.
 The Vite step is a normal production build without the IWER emulator, and with
@@ -18,16 +18,17 @@ User request is in `$ARGUMENTS`.
 
 ```
 0. Pick the route      → native APK, or PWA/TWA (iwsdk-pwa-packaging)
-1. Set up              → IWSDK ≥ 1.2, @iwer/native, native section
+1. Set up              → IWSDK ≥ 1.2, @iwer/native-metavr, native section
 2. Fit the app         → VR or AR, offers XR, no HTML UI, allow-listed origins
 3. Build and launch    → doctor → build:metavr → install → run
 4. Verify on device    → logcat, debug endpoint, state hook
 5. Ship                → package id, signing, --release
 ```
 
-The package README is the reference for every config key, API and error:
-`node_modules/@iwer/native/README.md`. Read its support matrix, Known
-limitations and Troubleshooting before you promise a feature works natively.
+The README of `node_modules/@iwer/native-metavr` is the reference for config
+keys, commands, errors and Troubleshooting; the support matrix and Known
+limitations are in `node_modules/@iwer/native/README.md`. Read them before you
+promise a feature works natively.
 Trust it over this skill if they disagree; the alpha changes between releases.
 
 ## Step 0 — Native APK or PWA?
@@ -55,7 +56,7 @@ accepted. No Android SDK, NDK or Gradle is needed.
 
 - **New project:** `npm create @iwsdk@latest <name> -- --target vr --metavr-native`
   (or `--target ar`).
-  It adds `@iwer/native` (pinned), the `build:metavr` script, a `native`
+  It adds `@iwer/native-metavr` (pinned), the `build:metavr` script, a `native`
   section and `dist-metavr/` in `.gitignore`. The starter runs offline: its
   controller and hand models are in `public/input-profiles` (through
   `world.input.profilesPath`), its robot is in `public/models`, and `network.allow` is empty, so the APK does not

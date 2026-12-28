@@ -292,7 +292,7 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
     .option('--no-environment-raycast', 'Disable environment raycast')
     .option(
       NATIVE_ALPHA_FLAG,
-      '(alpha) Add npm run build:metavr: a native Quest APK built with @iwer/native (VR or AR)',
+      '(alpha) Add npm run build:metavr: a native Quest APK built with @iwer/native-metavr (VR or AR)',
     )
     .option(
       '--template <name>',
@@ -573,7 +573,7 @@ IWSDK Create CLI v${VERSION}\nNode ${process.version}`;
     printConfigurationSummary(res, adopting);
     if (nativeAlpha) {
       console.log(
-        `  Native Quest build: npm run build:metavr (alpha, @iwer/native)`,
+        `  Native Quest build: npm run build:metavr (alpha, @iwer/native-metavr)`,
       );
     }
 

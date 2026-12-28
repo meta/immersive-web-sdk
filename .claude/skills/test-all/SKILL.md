@@ -113,7 +113,7 @@ clock, so each sub-agent translates their time steps, and changes nothing else:
 | `ecs pause` / `ecs resume`                                                                | skip: time only moves in advances (they answer `clock_owns_time`)                         |
 | `browser filmstrip`                                                                       | `clock advance <count*every>f --capture every:<every>` (the report's sheet)               |
 | `xr animate-to` / `run-sequence` durations                                                | send the input, then `clock advance` for its duration (`--until "input last done"`)       |
-| `browser screenshot` after a change                                                       | `clock advance 1f` first: a screenshot is the last frame an advance drew                  |
+| `browser screenshot` after a change                                                       | `clock advance 1f` first: a screenshot shows the frame the clock is stopped at            |
 | `xr enter`                                                                                | then `clock advance 2s --until "xr presenting"`                                           |
 | a query right after an `ecs set-component` whose effect a system applies (a request flag) | `clock advance 1f` first: no frame runs between commands                                  |
 

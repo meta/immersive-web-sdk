@@ -10,7 +10,5 @@ when they would wait for time, and `unknown_method` for any other `clock_*` meth
 run's journal (a log) are under `.iwsdk/runtime/clock/run-<k>/`. The HTTP cache of a run is scoped by Vite's
 dependency-optimizer hash, so a re-optimization never mixes modules. IWER's auto-release timer is off on agent time.
 
-Agent time's emulator inputs (entity targets, `moves`, `buttons`, `rotate`, the release-timer option) need iwer 2.11.
-The declared range `^2.9.2` admits it; when iwer 2.11 is published, update the lockfile (and raise the range to
-`^2.11.0`). Before that, `scripts/build-tgz.sh --local-iwer <immersive-web-emulation-runtime/packages/iwer>` bundles a
-local 2.11 build into the plugin's injection.
+Agent time's emulator inputs (entity targets, `moves`, `buttons`, `rotate`, the release-timer option) need IWER 2.11. The
+plugin contains it, so apps have nothing to install.

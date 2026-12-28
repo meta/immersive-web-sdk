@@ -35,7 +35,7 @@ Observable workspace state wins over wording:
 
 A request that only ships an existing app — hosting it, packaging it for
 Quest or the Horizon Store, making it work offline, or building, installing
-and debugging a native `@iwer/native` APK — takes neither playbook. Invoke
+and debugging a native `@iwer/native-metavr` APK — takes neither playbook. Invoke
 the owning skill directly and let it own the task:
 
 | Request                                                                           | Skill                 |

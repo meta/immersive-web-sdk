@@ -120,7 +120,7 @@ export function previewPackageJson(pkg, set) {
     '@iwsdk/cli',
     '@iwsdk/reference',
     '@meta-quest/metavr',
-    '@iwer/native',
+    '@iwer/native-metavr',
     'playwright',
   ]) {
     delete devDependencies[name];

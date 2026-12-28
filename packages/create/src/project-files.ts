@@ -313,7 +313,9 @@ function createProjectPackageJson(
       '@iwsdk/reference': packageSpec('@iwsdk/reference'),
       '@iwsdk/cli': packageSpec('@iwsdk/cli'),
       '@iwsdk/vite-plugin-dev': packageSpec('@iwsdk/vite-plugin-dev'),
-      ...(nativeAlpha ? { '@iwer/native': IWER_NATIVE_ALPHA_VERSION } : {}),
+      ...(nativeAlpha
+        ? { '@iwer/native-metavr': IWER_NATIVE_ALPHA_VERSION }
+        : {}),
       '@meta-quest/metavr': '^1.8.1',
       ...(language === 'ts'
         ? { '@types/three': '^0.187.0', typescript: '^5.5.0' }

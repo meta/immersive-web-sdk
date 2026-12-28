@@ -288,7 +288,8 @@ Distribution skills are invoked directly too, without `iwsdk-dev`, when the
 request ships an app rather than changes it: `iwsdk-hosting` to put it on a
 public HTTPS origin, `iwsdk-pwa-packaging` for a PWA/TWA APK of the hosted
 site, `iwsdk-offline` to keep it working without a connection, and
-`iwsdk-metavr-native` for a standalone APK built with `@iwer/native`
+`iwsdk-metavr-native` for a standalone APK built with
+`@iwer/native-metavr`
 (`npm run build:metavr`, a `native` section in `iwsdk.config.json`) and for
 installing, running and debugging that APK. "Make an APK" alone is ambiguous:
 ask which of the last two the user wants.

@@ -11,14 +11,14 @@ import type { ExperienceTarget } from './types.js';
  * Alpha: `--metavr-native` (or IWSDK_CREATE_METAVR_NATIVE=1) adds the native
  * Quest build to a new VR or AR project. `npm run build:metavr` builds with Vite in
  * the `metavr` mode (the dev plugin then leaves the IWER emulator out) and packs
- * dist/ into dist-metavr/<appName>.apk with @iwer/native, which runs the app
- * without a browser. Off by default while @iwer/native is an alpha.
+ * dist/ into dist-metavr/<appName>.apk with @iwer/native-metavr, which runs the
+ * app without a browser. Off by default while it is an alpha.
  */
 export const NATIVE_ALPHA_FLAG = '--metavr-native';
 export const NATIVE_ALPHA_ENV = 'IWSDK_CREATE_METAVR_NATIVE';
 
 /** Pinned exactly: experimental releases may change commands and config keys. */
-export const IWER_NATIVE_ALPHA_VERSION = '2.9.2';
+export const IWER_NATIVE_ALPHA_VERSION = '2.11.0';
 
 export const BUILD_METAVR_SCRIPT =
   'vite build --mode metavr && iwer-native pack';
@@ -45,7 +45,7 @@ export function nativeAlphaRequested(
 export function validateNativeAlphaTarget(target: ExperienceTarget): void {
   if (target !== 'vr' && target !== 'ar') {
     throw new Error(
-      `${NATIVE_ALPHA_FLAG} is available for --target vr or ar only (the @iwer/native alpha runs immersive sessions, with no 2D page; got ${target}).`,
+      `${NATIVE_ALPHA_FLAG} is available for --target vr or ar only (the @iwer/native-metavr alpha runs immersive sessions, with no 2D page; got ${target}).`,
     );
   }
 }
@@ -106,7 +106,7 @@ export const NATIVE_INPUT_PROFILES = {
   ],
 } as const;
 
-/** The `native` section of iwsdk.config.json (validated by @iwer/native). */
+/** The `native` section of iwsdk.config.json (validated by @iwer/native-metavr). */
 export function createNativeTargetSection(appName: string): {
   packageId: string;
   appName: string;

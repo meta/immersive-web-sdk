@@ -71,11 +71,11 @@
     "ws": "^8.21.1"
   },
   "devDependencies": {
-    "@iwer/devui": "^2.9.2",
-    "@iwer/sem": "^2.9.2",
+    "@iwer/devui": "^2.11.0",
+    "@iwer/sem": "^2.11.0",
     "@iwsdk/cli": "workspace:*",
     "@types/ws": "^8.5.13",
-    "iwer": "^2.9.2",
+    "iwer": "^2.11.0",
     "vitest": "^4.1.10"
   },
   "optionalDependencies": {

@@ -135,7 +135,7 @@ export type ScaffoldConfiguration = {
   mode?: XRMode;
   featureFlags: FeatureFlags;
   xrFeatureStates: Record<string, TriState>;
-  /** Alpha: add the native Quest build (`npm run build:metavr`, @iwer/native). VR or AR, not browser. */
+  /** Alpha: add the native Quest build (`npm run build:metavr`, @iwer/native-metavr). VR or AR, not browser. */
   nativeAlpha?: boolean;
   /** `starter` (default): the demo stations; `studio`: a neutral environment and no app content (template/studio). */
   template?: StarterTemplate;
