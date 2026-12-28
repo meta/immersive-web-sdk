@@ -1,5 +1,102 @@
 # @iwsdk/core
 
+## 1.4.0
+
+### Minor Changes
+
+- dccb4d4: A development hook for in-page tools: `setMCPRuntimeFactory(factory)` makes `World.create` build the page's MCP runtime
+  with `factory` (a subclass of `MCPRuntime`) instead of `new MCPRuntime(world)`; `@iwsdk/dev-runtime` registers itself
+  through it. Like the runtime, it is used only behind `import.meta.env.DEV !== false`. `MCPRuntime.initialized` turns
+  true once `World.create` has settled (`initError` holds the message of a failed load) and `iwsdk:mcp-runtime-ready` is
+  dispatched again then, so the development bridge reports the page command-ready only when the app has started.
+- d51df92: `create --template studio` starts from a lit, empty studio instead of the demo stations. `--title <text>` adds a small
+  title panel, and `--local-assets` serves the stock model from `public/` instead of the CDN.
+- e8ef871: Edit a system while the app runs. With `"dev": { "hotSystems": true }` in `iwsdk.config.json`, saving a source file
+  whose exports are all systems replaces those systems in the running app: entities, components, physics and the XR
+  session stay as they are. App code does not change. Every other edit reloads the page, as before, and so does an edit
+  that cannot be applied in place. If the new version of a system fails to start, the previous one keeps running.
+
+  New projects turn it on. Existing projects keep page reloads until they add the setting. Before you turn it on, run
+  `iwsdk ecs check-reload`: it rebuilds each system and reports state that is not in components, and listeners,
+  objects and GPU resources that `destroy` leaves behind. It exits with 1 when it finds a problem, so
+  a script can use it. It compares one moment, so it does not notice a private field that only matters to later frames.
+  Development only.
+
+  `world.unregisterSystem` now ends the query subscriptions the system made. Before, its handlers kept running.
+
+- f1b0e52: Add the Node runtime for headless dev sessions: `iwsdk dev up --runtime node|auto` (also `IWSDK_RUNTIME` and
+  `iwsdk.config.json` `dev.runtime`) runs the app from the Vite dev server in a Node child process (`@iwsdk/runtime-node`)
+  instead of Playwright Chromium, with WebGL 2 and workers on worker_threads, always on agent-controlled time. Code edits
+  are not hot-reloaded into the running page: `clock status` lists them in `codeChanged`, and `browser reload` loads the
+  new code. Runtime commands wait only for the page roles the runtime hosts, and scene editor commands answer
+  `editor_unavailable`. `browser run` scripts get a Page-like facade (evaluate, screenshot, mouse, keyboard) whose calls
+  go to the dev server over the run's lease and run on the page it holds; there is no CDP. `dev status` reports
+  `browser.runtime`.
+
+  The page loads only from the dev server. It refuses other websites, and one log line names the site and the options (the
+  "Other websites" section of the Node runtime docs). The Draco and KTX2 decoders and the Quest Touch Plus controller and hand
+  models, which a browser takes from a CDN, come from the installed packages.
+
+- 20376eb: IWSDK now runs on `perf3@0.187.4` instead of `super-three@0.185.0`. perf3 is a
+  three.js r187 build with the same one-pass stereo rendering (multiview). Apps
+  keep `WebGLRenderer`, so `onBeforeCompile` and `ShaderMaterial` work as before.
+  `npx @iwsdk/cli upgrade` changes the `three` dependency and its override.
+
+  Fixed in immersive sessions on Quest:
+  - Materials with `transmission` draw. They used to stop the frame with an error.
+  - three.js `BatchedMesh` draws.
+  - Skinned meshes, `BatchedMesh` and other data stored in textures are no longer
+    drawn one frame late.
+
+  `bundle.legacy` builds include `WeakRef` and `FinalizationRegistry` for browsers
+  without them, because the renderer now uses both.
+
+  Check these when you upgrade:
+  - Shaders that include or patch `cube_uv_reflection_fragment`, or call
+    `textureCubeUV()`, stop compiling. three.js now keeps blurred environment maps
+    in cube textures.
+  - Lit materials look slightly different: diffuse light is a little lower.
+  - Apps that copied the offline service worker need `three@0.187.0` in its
+    `PINNED` pattern, or the Draco and KTX2 decoders are not cached.
+  - super-three's own additions `xr.setPoseTarget()`, `xr.getCameraPose()`,
+    `xr.addLayer()`, `xr.removeLayer()`, `xr.updateLayers()`, `xr.layersEnabled`
+    and `renderer.setTexture2D()` are gone.
+  - `EffectComposer` and full-screen passes no longer turn XR off while they draw.
+
+  The upgrade guide has the details.
+
+### Patch Changes
+
+- ec1a12d: Agent guidance for agent-controlled time: a new `iwsdk-agent-time` skill teaches the workflow on a Node session (`iwsdk dev up --runtime node`): when to use it instead of real time, start and settle, the read → input → `clock advance --until` → read loop, the exit codes, reading reports and the run's journal, inputs, retrying with `browser reload` or `dev restart`, seed sweeps, limits and recovery. AGENTS.md says when to use agent time and routes to the skill, and `iwsdk-dev`, `iwsdk-debug`, `iwsdk-grab` and `iwsdk-physics` say what changes on agent time (`ecs pause|step` and `browser filmstrip` answer `clock_owns_time`; advance with a condition instead).
+- ac12f0d: Errors for a refused UIKitML, enum or range value name the values that are allowed.
+- 29e7ef7: `create --metavr-native` installs `@iwer/native-metavr` 2.11.0, the new package with the APK packer and the `iwer-native` command. Before, it
+  installed `@iwer/native` 2.9.2. Scripts and the `native` section of `iwsdk.config.json` stay the same. To move an existing project, run
+  `npm uninstall @iwer/native`, then `npm install --save-dev --save-exact @iwer/native-metavr`.
+- fa47378: An object you hold keeps following the hand, and can be let go, when its mesh is replaced (a tool upgrade, or a hot
+  reload of the system that draws it). It used to stay behind and keep `Grabbed`.
+
+  "No raycastable mesh … Grab will not work" is reported two seconds after a grabbable appears, so an object whose
+  mesh a system adds a moment later no longer logs it. A new warning names the grab component that works when an entity
+  has several: an entity has one grab type.
+
+- fa47378: The `thrower` block's balls have one grab component. They also had `DistanceGrabbable`, which did nothing: an entity
+  has one grab type. The physics guide for coding agents no longer combines the two, and imports Three.js classes from
+  `@iwsdk/core`.
+- 845d6fc: The panel guide for coding agents has a button whose label is large enough to read in a headset.
+- c4283eb: Physics: bodies move evenly when the display is faster than the physics, for example in a 90 Hz headset with 60 Hz physics. They moved back by up to one step whenever a new step was sent.
+- fb43d53: Production builds made without `@iwsdk/vite-plugin-dev` leave out the development MCP runtime. Builds that use the
+  plugin already did since 1.3.
+- fd43aa0: Agent guidance and docs teach rebuildable systems: do anything in Three.js, as long as the system can rebuild it from
+  components. Examples that subscribed to queries without a cleanup now have one.
+- fd2e312: `getValue(Transform, 'parent')` returns the parent when that parent reuses the slot of a destroyed entity. It returned
+  `null` before.
+- 379d2d7: Two-hand grab scales an object by the same amount on every axis, and `scaleMin` and `scaleMax` limit it without
+  changing its proportions.
+- Updated dependencies [ac12f0d]
+  - @iwsdk/scene-composition@1.4.0
+  - @iwsdk/locomotor@1.4.0
+  - @iwsdk/xr-input@1.4.0
+
 ## 1.3.0
 
 ### Minor Changes

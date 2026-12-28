@@ -1,5 +1,119 @@
 # @iwsdk/vite-plugin-dev
 
+## 1.4.0
+
+### Minor Changes
+
+- c0a7d62: Agent-controlled time sessions (`iwsdk dev up --runtime node`). The dev server hosts a `NodeSession` from
+  `@iwsdk/runtime-node` and routes every managed-app request to exactly one place: the session (clock methods, reloads,
+  commands that touch the page), the page's own dispatcher, the host, or a refusal. `clock_status` and `clock_cancel`
+  answer at once; `clock_advance` and page commands answer `clock_busy` while another operation runs, `clock_owns_time`
+  when they would wait for time, and `unknown_method` for any other `clock_*` method. Reports, images, storage and the
+  run's journal (a log) are under `.iwsdk/runtime/clock/run-<k>/`. The HTTP cache of a run is scoped by Vite's
+  dependency-optimizer hash, so a re-optimization never mixes modules. IWER's auto-release timer is off on agent time.
+
+  Agent time's emulator inputs (entity targets, `moves`, `buttons`, `rotate`, the release-timer option) need IWER 2.11. The
+  plugin contains it, so apps have nothing to install.
+
+- 34698b6: New package `@iwsdk/dev-runtime`: IWSDK's in-page development tools, loaded by `@iwsdk/vite-plugin-dev` into served
+  pages (the managed browser, the Node runtime, a person's browser) in development only; apps never import it and
+  production builds never contain it. It extends `@iwsdk/core`'s `MCPRuntime` (`DevMCPRuntime`) with the page side of
+  agent-controlled time (`clock`: `iwsdk clock advance` conditions and traces against the live world, unmet conditions,
+  trace summaries, ECS changes, a deterministic digest of component values and world matrices, redraws of the frozen
+  frame), `press_ui`, `ui_placement`, `ui_list_assets`, `get_player_transform`, entity references, and the improved
+  inspection tools (`ecs set-component` with several values, did-you-mean errors, field limits, `ui_inspect` by panel
+  name with world placement, transforms by entity index). Its read tools (`get_render_stats`, hand-target resolution, UI
+  placement) no longer create `boundingBox` caches or leave refreshed matrices behind. On agent-time pages
+  (`globalThis.__IWSDK_AGENT_TIME`), `get_render_stats` answers from the last drawn frame instead of waiting for a new one.
+- e8ef871: Edit a system while the app runs. With `"dev": { "hotSystems": true }` in `iwsdk.config.json`, saving a source file
+  whose exports are all systems replaces those systems in the running app: entities, components, physics and the XR
+  session stay as they are. App code does not change. Every other edit reloads the page, as before, and so does an edit
+  that cannot be applied in place. If the new version of a system fails to start, the previous one keeps running.
+
+  New projects turn it on. Existing projects keep page reloads until they add the setting. Before you turn it on, run
+  `iwsdk ecs check-reload`: it rebuilds each system and reports state that is not in components, and listeners,
+  objects and GPU resources that `destroy` leaves behind. It exits with 1 when it finds a problem, so
+  a script can use it. It compares one moment, so it does not notice a private field that only matters to later frames.
+  Development only.
+
+  `world.unregisterSystem` now ends the query subscriptions the system made. Before, its handlers kept running.
+
+- f1b0e52: Add the Node runtime for headless dev sessions: `iwsdk dev up --runtime node|auto` (also `IWSDK_RUNTIME` and
+  `iwsdk.config.json` `dev.runtime`) runs the app from the Vite dev server in a Node child process (`@iwsdk/runtime-node`)
+  instead of Playwright Chromium, with WebGL 2 and workers on worker_threads, always on agent-controlled time. Code edits
+  are not hot-reloaded into the running page: `clock status` lists them in `codeChanged`, and `browser reload` loads the
+  new code. Runtime commands wait only for the page roles the runtime hosts, and scene editor commands answer
+  `editor_unavailable`. `browser run` scripts get a Page-like facade (evaluate, screenshot, mouse, keyboard) whose calls
+  go to the dev server over the run's lease and run on the page it holds; there is no CDP. `dev status` reports
+  `browser.runtime`.
+
+  The page loads only from the dev server. It refuses other websites, and one log line names the site and the options (the
+  "Other websites" section of the Node runtime docs). The Draco and KTX2 decoders and the Quest Touch Plus controller and hand
+  models, which a browser takes from a CDN, come from the installed packages.
+
+- 20376eb: IWSDK now runs on `perf3@0.187.4` instead of `super-three@0.185.0`. perf3 is a
+  three.js r187 build with the same one-pass stereo rendering (multiview). Apps
+  keep `WebGLRenderer`, so `onBeforeCompile` and `ShaderMaterial` work as before.
+  `npx @iwsdk/cli upgrade` changes the `three` dependency and its override.
+
+  Fixed in immersive sessions on Quest:
+  - Materials with `transmission` draw. They used to stop the frame with an error.
+  - three.js `BatchedMesh` draws.
+  - Skinned meshes, `BatchedMesh` and other data stored in textures are no longer
+    drawn one frame late.
+
+  `bundle.legacy` builds include `WeakRef` and `FinalizationRegistry` for browsers
+  without them, because the renderer now uses both.
+
+  Check these when you upgrade:
+  - Shaders that include or patch `cube_uv_reflection_fragment`, or call
+    `textureCubeUV()`, stop compiling. three.js now keeps blurred environment maps
+    in cube textures.
+  - Lit materials look slightly different: diffuse light is a little lower.
+  - Apps that copied the offline service worker need `three@0.187.0` in its
+    `PINNED` pattern, or the Draco and KTX2 decoders are not cached.
+  - super-three's own additions `xr.setPoseTarget()`, `xr.getCameraPose()`,
+    `xr.addLayer()`, `xr.removeLayer()`, `xr.updateLayers()`, `xr.layersEnabled`
+    and `renderer.setTexture2D()` are gone.
+  - `EffectComposer` and full-screen passes no longer turn XR off while they draw.
+
+  The upgrade guide has the details.
+
+### Patch Changes
+
+- 845d6fc: On agent time, `browser screenshot` always shows the frame the page is frozen at. After `clock advance --capture none`,
+  or after a `browser run` script that changed the scene, it returned the last image drawn before.
+
+  In emulated AR, the last image of an advance and `browser screenshot` show the synthetic room behind the app. Only
+  the frames of `--capture every:<N>` did.
+
+- 08d97e3: `vite build` and `iwsdk-blocks check` no longer fail with "Unknown component"
+  on UIKitML files that use tags from the app's own `spatialUI.componentSets`.
+  The build cannot load those definitions, so it warns with the tag names and
+  still checks the rest of the file. Apps that pass no `componentSets` get the
+  same error as before.
+- Updated dependencies [dccb4d4]
+- Updated dependencies [ec1a12d]
+- Updated dependencies [ac12f0d]
+- Updated dependencies [29e7ef7]
+- Updated dependencies [d51df92]
+- Updated dependencies [34698b6]
+- Updated dependencies [fa47378]
+- Updated dependencies [e8ef871]
+- Updated dependencies [f1b0e52]
+- Updated dependencies [fa47378]
+- Updated dependencies [845d6fc]
+- Updated dependencies [20376eb]
+- Updated dependencies [c4283eb]
+- Updated dependencies [fb43d53]
+- Updated dependencies [fd43aa0]
+- Updated dependencies [845d6fc]
+- Updated dependencies [fd2e312]
+- Updated dependencies [379d2d7]
+  - @iwsdk/core@1.4.0
+  - @iwsdk/scene-composition@1.4.0
+  - @iwsdk/dev-runtime@1.4.0
+
 ## 1.3.0
 
 ### Minor Changes

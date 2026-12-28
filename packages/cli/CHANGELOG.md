@@ -1,5 +1,87 @@
 # @iwsdk/cli
 
+## 1.4.0
+
+### Minor Changes
+
+- f1b0e52: Add the CLI side of agent-controlled time: `iwsdk clock status|advance|cancel` (MCP `clock_status`, `clock_advance`,
+  `clock_cancel`) with repeatable `--until`/`--trace`, exit codes from the advance report, and `iwsdk clock --help` /
+  `--help-all`. `iwsdk dev up --runtime node` (or `--clock agent`, the same thing) starts an agent-time session
+  (`[--boot ready|none] [--seed <n>]`), waits for its boot and exits 2 when the app is not ready; `--runtime node` with
+  `--clock realtime` is refused. Also `browser reload --boot` and `browser run --sha256`. Clock commands are timed by
+  the dev server's progress heartbeat (`runtime_transport_silent` after 60 s of silence), which `iwsdk mcp stdio`
+  forwards as `notifications/progress`. `dev up --raw` prints the result without the envelope, and dev up results carry
+  `url`, `runtime` and `clockMode`.
+
+  `dev up` exits with 1, not 0, when the managed browser cannot launch. The dev server keeps running, as before.
+
+- e8ef871: Edit a system while the app runs. With `"dev": { "hotSystems": true }` in `iwsdk.config.json`, saving a source file
+  whose exports are all systems replaces those systems in the running app: entities, components, physics and the XR
+  session stay as they are. App code does not change. Every other edit reloads the page, as before, and so does an edit
+  that cannot be applied in place. If the new version of a system fails to start, the previous one keeps running.
+
+  New projects turn it on. Existing projects keep page reloads until they add the setting. Before you turn it on, run
+  `iwsdk ecs check-reload`: it rebuilds each system and reports state that is not in components, and listeners,
+  objects and GPU resources that `destroy` leaves behind. It exits with 1 when it finds a problem, so
+  a script can use it. It compares one moment, so it does not notice a private field that only matters to later frames.
+  Development only.
+
+  `world.unregisterSystem` now ends the query subscriptions the system made. Before, its handlers kept running.
+
+- f1b0e52: Add the Node runtime for headless dev sessions: `iwsdk dev up --runtime node|auto` (also `IWSDK_RUNTIME` and
+  `iwsdk.config.json` `dev.runtime`) runs the app from the Vite dev server in a Node child process (`@iwsdk/runtime-node`)
+  instead of Playwright Chromium, with WebGL 2 and workers on worker_threads, always on agent-controlled time. Code edits
+  are not hot-reloaded into the running page: `clock status` lists them in `codeChanged`, and `browser reload` loads the
+  new code. Runtime commands wait only for the page roles the runtime hosts, and scene editor commands answer
+  `editor_unavailable`. `browser run` scripts get a Page-like facade (evaluate, screenshot, mouse, keyboard) whose calls
+  go to the dev server over the run's lease and run on the page it holds; there is no CDP. `dev status` reports
+  `browser.runtime`.
+
+  The page loads only from the dev server. It refuses other websites, and one log line names the site and the options (the
+  "Other websites" section of the Node runtime docs). The Draco and KTX2 decoders and the Quest Touch Plus controller and hand
+  models, which a browser takes from a CDN, come from the installed packages.
+
+- 20376eb: IWSDK now runs on `perf3@0.187.4` instead of `super-three@0.185.0`. perf3 is a
+  three.js r187 build with the same one-pass stereo rendering (multiview). Apps
+  keep `WebGLRenderer`, so `onBeforeCompile` and `ShaderMaterial` work as before.
+  `npx @iwsdk/cli upgrade` changes the `three` dependency and its override.
+
+  Fixed in immersive sessions on Quest:
+  - Materials with `transmission` draw. They used to stop the frame with an error.
+  - three.js `BatchedMesh` draws.
+  - Skinned meshes, `BatchedMesh` and other data stored in textures are no longer
+    drawn one frame late.
+
+  `bundle.legacy` builds include `WeakRef` and `FinalizationRegistry` for browsers
+  without them, because the renderer now uses both.
+
+  Check these when you upgrade:
+  - Shaders that include or patch `cube_uv_reflection_fragment`, or call
+    `textureCubeUV()`, stop compiling. three.js now keeps blurred environment maps
+    in cube textures.
+  - Lit materials look slightly different: diffuse light is a little lower.
+  - Apps that copied the offline service worker need `three@0.187.0` in its
+    `PINNED` pattern, or the Draco and KTX2 decoders are not cached.
+  - super-three's own additions `xr.setPoseTarget()`, `xr.getCameraPose()`,
+    `xr.addLayer()`, `xr.removeLayer()`, `xr.updateLayers()`, `xr.layersEnabled`
+    and `renderer.setTexture2D()` are gone.
+  - `EffectComposer` and full-screen passes no longer turn XR off while they draw.
+
+  The upgrade guide has the details.
+
+- 1164454: Screenshot commands with `--raw` write the image to a file and print its path as `screenshotPath`. Before, they printed the image
+  itself as base64 (`imageData`), and with an output path the answer was wrapped in `data`.
+
+### Patch Changes
+
+- 845d6fc: `iwsdk … | head` ends quietly when the reader closes early, instead of printing an `EPIPE` stack trace.
+- fa47378: The `thrower` block's balls have one grab component. They also had `DistanceGrabbable`, which did nothing: an entity
+  has one grab type. The physics guide for coding agents no longer combines the two, and imports Three.js classes from
+  `@iwsdk/core`.
+- 845d6fc: The panel guide for coding agents has a button whose label is large enough to read in a headset.
+- 1164454: On Windows, a command that starts the dev server in the background ends its output when it exits. From PowerShell, the
+  output stayed open until the server stopped, so scripts and agents that waited for it hung.
+
 ## 1.3.0
 
 ### Minor Changes

@@ -1,5 +1,75 @@
 # @iwsdk/create
 
+## 1.4.0
+
+### Minor Changes
+
+- 2b44cae: New projects have the starter's robot model in `public/models/`, and the showroom starter also has its plant, so they work
+  offline, on the Node runtime and in a packaged headset app. The models are smaller versions: 44 kB for the robot, 69 kB for the
+  plant. `--no-local-assets` loads the robot from the CDN as before; `--local-assets` is now the default. Existing projects do not
+  change.
+- 29e7ef7: `create --metavr-native` installs `@iwer/native-metavr` 2.11.0, the new package with the APK packer and the `iwer-native` command. Before, it
+  installed `@iwer/native` 2.9.2. Scripts and the `native` section of `iwsdk.config.json` stay the same. To move an existing project, run
+  `npm uninstall @iwer/native`, then `npm install --save-dev --save-exact @iwer/native-metavr`.
+- d51df92: `create --template studio` starts from a lit, empty studio instead of the demo stations. `--title <text>` adds a small
+  title panel, and `--local-assets` serves the stock model from `public/` instead of the CDN.
+- e8ef871: Edit a system while the app runs. With `"dev": { "hotSystems": true }` in `iwsdk.config.json`, saving a source file
+  whose exports are all systems replaces those systems in the running app: entities, components, physics and the XR
+  session stay as they are. App code does not change. Every other edit reloads the page, as before, and so does an edit
+  that cannot be applied in place. If the new version of a system fails to start, the previous one keeps running.
+
+  New projects turn it on. Existing projects keep page reloads until they add the setting. Before you turn it on, run
+  `iwsdk ecs check-reload`: it rebuilds each system and reports state that is not in components, and listeners,
+  objects and GPU resources that `destroy` leaves behind. It exits with 1 when it finds a problem, so
+  a script can use it. It compares one moment, so it does not notice a private field that only matters to later frames.
+  Development only.
+
+  `world.unregisterSystem` now ends the query subscriptions the system made. Before, its handlers kept running.
+
+- 20376eb: IWSDK now runs on `perf3@0.187.4` instead of `super-three@0.185.0`. perf3 is a
+  three.js r187 build with the same one-pass stereo rendering (multiview). Apps
+  keep `WebGLRenderer`, so `onBeforeCompile` and `ShaderMaterial` work as before.
+  `npx @iwsdk/cli upgrade` changes the `three` dependency and its override.
+
+  Fixed in immersive sessions on Quest:
+  - Materials with `transmission` draw. They used to stop the frame with an error.
+  - three.js `BatchedMesh` draws.
+  - Skinned meshes, `BatchedMesh` and other data stored in textures are no longer
+    drawn one frame late.
+
+  `bundle.legacy` builds include `WeakRef` and `FinalizationRegistry` for browsers
+  without them, because the renderer now uses both.
+
+  Check these when you upgrade:
+  - Shaders that include or patch `cube_uv_reflection_fragment`, or call
+    `textureCubeUV()`, stop compiling. three.js now keeps blurred environment maps
+    in cube textures.
+  - Lit materials look slightly different: diffuse light is a little lower.
+  - Apps that copied the offline service worker need `three@0.187.0` in its
+    `PINNED` pattern, or the Draco and KTX2 decoders are not cached.
+  - super-three's own additions `xr.setPoseTarget()`, `xr.getCameraPose()`,
+    `xr.addLayer()`, `xr.removeLayer()`, `xr.updateLayers()`, `xr.layersEnabled`
+    and `renderer.setTexture2D()` are gone.
+  - `EffectComposer` and full-screen passes no longer turn XR off while they draw.
+
+  The upgrade guide has the details.
+
+### Patch Changes
+
+- fa47378: The `thrower` block's balls have one grab component. They also had `DistanceGrabbable`, which did nothing: an entity
+  has one grab type. The physics guide for coding agents no longer combines the two, and imports Three.js classes from
+  `@iwsdk/core`.
+- 845d6fc: The panel guide for coding agents has a button whose label is large enough to read in a headset.
+- fd43aa0: Agent guidance and docs teach rebuildable systems: do anything in Three.js, as long as the system can rebuild it from
+  components. Examples that subscribed to queries without a cleanup now have one.
+- Updated dependencies [c1a9efa]
+- Updated dependencies [240da9c]
+- Updated dependencies [2b44cae]
+- Updated dependencies [fa47378]
+- Updated dependencies [20376eb]
+- Updated dependencies [08d97e3]
+  - @iwsdk/blocks@1.4.0
+
 ## 1.3.0
 
 ### Minor Changes

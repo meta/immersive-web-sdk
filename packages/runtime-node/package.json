@@ -1,6 +1,6 @@
 {
   "name": "@iwsdk/runtime-node",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Run an IWSDK app from its Vite dev server in a Node child process (no browser): the headless runtime behind iwsdk dev --runtime node",
   "type": "module",
   "main": "dist/index.js",

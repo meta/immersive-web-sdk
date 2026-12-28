@@ -1,5 +1,11 @@
 # @iwsdk/scene-composition
 
+## 1.4.0
+
+### Patch Changes
+
+- ac12f0d: Errors for a refused UIKitML, enum or range value name the values that are allowed.
+
 ## 1.3.0
 
 ## 1.3.0-rc.0
