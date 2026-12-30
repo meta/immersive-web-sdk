@@ -17,7 +17,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/facebook/immersive-web-sdk.git"
+    "url": "git+https://github.com/meta/immersive-web-sdk.git",
+    "directory": "packages/locomotor"
   },
   "keywords": [
     "webxr",
@@ -27,9 +28,9 @@
   "author": "Felix Zhang <fe1ix@meta.com>",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/facebook/immersive-web-sdk/issues"
+    "url": "https://github.com/meta/immersive-web-sdk/issues"
   },
-  "homepage": "https://github.com/facebook/immersive-web-sdk#readme",
+  "homepage": "https://github.com/meta/immersive-web-sdk#readme",
   "peerDependencies": {
     "three": ">=0.160.0",
     "three-mesh-bvh": ">=0.9.1"

@@ -48,13 +48,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/facebook/immersive-web-sdk.git",
+    "url": "git+https://github.com/meta/immersive-web-sdk.git",
     "directory": "packages/reference"
   },
   "bugs": {
-    "url": "https://github.com/facebook/immersive-web-sdk/issues"
+    "url": "https://github.com/meta/immersive-web-sdk/issues"
   },
-  "homepage": "https://github.com/facebook/immersive-web-sdk/tree/main/packages/reference#readme",
+  "homepage": "https://github.com/meta/immersive-web-sdk/tree/main/packages/reference#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0"
   },

@@ -33,6 +33,11 @@
   ],
   "author": "Felix Zhang <fe1ix@meta.com>",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meta/immersive-web-sdk.git",
+    "directory": "packages/dev-runtime"
+  },
   "dependencies": {
     "@iwsdk/core": "workspace:*",
     "@iwsdk/scene-composition": "workspace:*"

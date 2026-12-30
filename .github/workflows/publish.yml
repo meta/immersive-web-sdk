@@ -1,0 +1,200 @@
+name: Publish IWSDK
+run-name: ${{ github.event_name == 'workflow_dispatch' && !inputs.dry_run && 'Publish' || 'Rehearse' }} IWSDK
+
+# One run is one release: builds the npm packages of the changesets "fixed" group at the version on main, checks them,
+# waits for one approval (the environment "npm") and publishes them under the tag "next". RELEASE.md, "Publish".
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Rehearsal: build and check everything, publish nothing'
+        type: boolean
+        default: false
+  # A push to such a branch is a rehearsal, so that a change can be tried before it lands.
+  push:
+    branches: ['rehearse-publish/**']
+
+permissions: {}
+
+concurrency:
+  group: publish-iwsdk-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  version:
+    # Only a run that was started by hand on main can publish.
+    if: github.repository == 'meta/immersive-web-sdk' && (github.ref == 'refs/heads/main' || github.event_name == 'push' || inputs.dry_run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the settings of the environment
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.dry_run }}
+        run: |
+          echo "version=$(jq -er .version packages/core/package.json)" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+      # The approval is the only step between a finished build and npm. Without a reviewer, GitHub would not ask for it.
+      - name: Check that the environment asks for an approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEVEL: ${{ steps.version.outputs.publish == 'true' && 'error' || 'warning' }}
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/npm" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
+          if [[ $reviewers -eq 0 ]]; then
+            echo "::$LEVEL::The environment \"npm\" needs a required reviewer (RELEASE.md, \"Publish\")"
+            [[ $LEVEL == warning ]]
+          fi
+      # npm takes a version only once: better to notice now than after the build.
+      - name: Check that npm does not have this version
+        if: steps.version.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          names=$(bash scripts/check-npm-release.sh --names)
+          for name in $names; do
+            curl -fsS --retry 3 "https://registry.npmjs.org/${name//\//%2f}" |
+              jq -e --arg v "$VERSION" '.versions | objects | has($v) | not' > /dev/null ||
+              { echo "::error::$name@$VERSION is on npm already (or $name was never published). Land a new version first."; exit 1; }
+          done
+
+  prepare:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      files: ${{ steps.release.outputs.files }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Builds every package and the reference corpus, then checks the examples with them.
+      - run: pnpm typecheck:examples
+      - run: pnpm release:preflight
+      # The tarballs of the examples have file: dependencies. Pack again, so that pnpm writes the version for workspace:*.
+      - name: Pack the fixed group
+        run: |
+          mapfile -t filters < <(bash scripts/check-npm-release.sh --names | sed 's/^/--filter=/')
+          mkdir packed
+          pnpm "${filters[@]}" exec pnpm pack --pack-destination "$PWD/packed"
+      - name: Check the packed release
+        id: release
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bash scripts/check-npm-release.sh packed release
+          { echo 'files<<EOF'; (cd release && sha256sum -- *.tgz); echo EOF; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-release
+          path: release/*.tgz
+          if-no-files-found: error
+          retention-days: 30 # as long as GitHub waits for an approval
+
+  publish:
+    name: publish ${{ needs.version.outputs.version }}
+    needs: [version, prepare]
+    if: needs.version.outputs.publish == 'true'
+    environment: npm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      id-token: write # npm's trusted publishing and the provenance statement
+    steps:
+      # No checkout, dependency install or package scripts in the job with OIDC.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-release
+          path: release
+      # Trusted publishing needs npm 11.5.1 or later, and Node 24 may bring an older one. npm's tarball contains all of its
+      # dependencies, so it runs without an install. To update: npm view npm@<version> dist.integrity
+      - name: Get npm
+        env:
+          NPM_VERSION: 12.2.3
+          NPM_INTEGRITY: sha512-ovmNRRe76Jvcp1E6iOePQ6H9Zr4XMOrqgfaeGNhtRvP3XSl2Lo/a9C1N5/jRlLLrsqCem/omgGdZHpZ5a6yn1Q==
+        run: |
+          curl -fsSL --retry 3 "https://registry.npmjs.org/npm/-/npm-$NPM_VERSION.tgz" -o "$RUNNER_TEMP/npm.tgz"
+          [[ "sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/npm.tgz" | openssl base64 -A)" == "$NPM_INTEGRITY" ]] ||
+            { echo "::error::npm $NPM_VERSION is not the pinned file"; exit 1; }
+          mkdir "$RUNNER_TEMP/npm"
+          tar -xzf "$RUNNER_TEMP/npm.tgz" -C "$RUNNER_TEMP/npm"
+      - name: Publish the fixed group
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          FILES: ${{ needs.prepare.outputs.files }}
+        run: |
+          set -u
+          npm() { node "$RUNNER_TEMP/npm/package/bin/npm-cli.js" "$@"; }
+          name() { tar -xOf "$1" package/package.json | jq -er --arg v "$VERSION" 'select(.version == $v) | .name'; }
+          integrity() { echo "sha512-$(openssl dgst -sha512 -binary "$1" | openssl base64 -A)"; }
+          # Every version goes to "next" (an alpha to "alpha"); a maintainer moves "latest" by hand.
+          tag=next
+          if [[ $VERSION == *-alpha.* ]]; then tag=alpha; fi
+          args=(--ignore-scripts --provenance --access public --tag "$tag" --loglevel=warn)
+
+          # Exactly the tarballs that the prepare job checked, in its order.
+          # npm interprets release/foo.tgz without a leading ./ as a GitHub repo.
+          (cd release && sha256sum --check --strict <<< "$FILES")
+          files=(./release/*.tgz)
+          if [[ ${#files[@]} -ne $(wc -l <<< "$FILES") ]]; then
+            echo "::error::Another number of tarballs than the prepare job checked"
+            exit 1
+          fi
+
+          # After "Re-run failed jobs", some of them are on npm already.
+          registry=$(npm config get registry)
+          pending=()
+          for file in "${files[@]}"; do
+            name=$(name "$file")
+            actual=$(curl -fsS --retry 3 "${registry%/}/${name//\//%2f}" |
+              jq -er --arg v "$VERSION" '.versions | objects | if has($v) then .[$v].dist.integrity else "pending" end')
+            if [[ $actual == "$(integrity "$file")" ]]; then
+              echo "Already published $name@$VERSION"
+            elif [[ $actual != pending ]]; then
+              echo "::error::$name@$VERSION is already published with different contents"
+              exit 1
+            else
+              pending+=("$file")
+            fi
+          done
+
+          # npm's version rules and the trusted publisher of every package first: a release should not stop halfway.
+          # npm only warns about missing authentication in dry-run mode.
+          for file in "${pending[@]}"; do
+            echo "Checking $file"
+            npm publish "$file" "${args[@]}" --dry-run 2> npm-check.log || { cat npm-check.log >&2; exit 1; }
+            cat npm-check.log >&2
+            if grep -q 'requires you to be logged in' npm-check.log; then
+              echo "::error::Check the npm trusted publisher for $file"
+              exit 1
+            fi
+          done
+
+          for file in "${pending[@]}"; do npm publish "$file" "${args[@]}"; done
+          {
+            echo "## IWSDK $VERSION is on npm as \`$tag\`"
+            for file in "${files[@]}"; do echo "- $(name "$file")"; done
+          } >> "$GITHUB_STEP_SUMMARY"

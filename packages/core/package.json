@@ -51,16 +51,17 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/facebook/immersive-web-sdk.git"
+    "url": "git+https://github.com/meta/immersive-web-sdk.git",
+    "directory": "packages/core"
   },
   "keywords": [],
   "author": "Felix Zhang <fe1ix@meta.com>",
   "contributor": "Jianmin Zheng <zjm@meta.com>",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/facebook/immersive-web-sdk/issues"
+    "url": "https://github.com/meta/immersive-web-sdk/issues"
   },
-  "homepage": "https://github.com/facebook/immersive-web-sdk#readme",
+  "homepage": "https://github.com/meta/immersive-web-sdk#readme",
   "dependencies": {
     "@babylonjs/havok": "^1.3.10",
     "@drawcall/uikitml": "0.1.8",

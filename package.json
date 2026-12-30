@@ -68,7 +68,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/facebook/immersive-web-sdk.git"
+    "url": "git+https://github.com/meta/immersive-web-sdk.git"
   },
   "keywords": [],
   "author": "Felix Zhang <fe1ix@meta.com>",
@@ -79,9 +79,9 @@
   ],
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/facebook/immersive-web-sdk/issues"
+    "url": "https://github.com/meta/immersive-web-sdk/issues"
   },
-  "homepage": "https://github.com/facebook/immersive-web-sdk#readme",
+  "homepage": "https://github.com/meta/immersive-web-sdk#readme",
   "devDependencies": {
     "@iwsdk/cli": "workspace:*",
     "@changesets/cli": "^2.29.7",

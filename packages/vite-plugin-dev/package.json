@@ -52,6 +52,11 @@
   ],
   "author": "Felix Zhang <fe1ix@meta.com>",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meta/immersive-web-sdk.git",
+    "directory": "packages/vite-plugin-dev"
+  },
   "dependencies": {
     "@drawcall/uikitml": "0.1.8",
     "@iwsdk/core": "workspace:*",

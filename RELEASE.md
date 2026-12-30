@@ -69,20 +69,44 @@ From the `main` branch after PRs are merged:
      dependencies, validates the example-asset publication metadata, and
      confirms Create no longer contains the retired local bridge.
 
-5. Publish to npm (public):
-   - Option A (recommended): `pnpm changeset publish`
-   - Option B (explicit): `pnpm -r publish --access public`
+5. Land the result on `main`, then publish it (next section).
 
-6. Push tags and changes:
-   - `git push --follow-tags`
+## Publish
 
-## CI (Optional)
+`.github/workflows/publish.yml` ("Publish IWSDK") is a whole release in one run. It builds the public packages of the fixed group on
+GitHub, checks them, waits for one approval and publishes them under the tag `next` (an alpha under `alpha`), with provenance.
+`@iwsdk/example-assets` is not part of it.
 
-Consider a GitHub Action that:
+Once, before the first release:
 
-- Runs on `push` to `main`.
-- Executes `pnpm install`, `pnpm build:all`, `pnpm typecheck:examples`, then
-  `pnpm changeset publish` (with `NPM_TOKEN`).
+- **GitHub:** an environment named `npm` with `main` as its only deployment branch and a required reviewer. That approval is the
+  only step between a finished build and npm; without a reviewer, the workflow refuses to publish.
+- **npm:** this workflow as the trusted publisher of every package. Log in with npm 11.15 or later. The first command asks for the
+  second factor and can skip it for the next five minutes. A package needs a first version, published by hand, before it can have
+  a trusted publisher.
+
+```bash
+for package in $(bash scripts/check-npm-release.sh --names); do
+  npm trust github "$package" --repo meta/immersive-web-sdk --file publish.yml --env npm --allow-publish --yes
+  sleep 2
+done
+```
+
+For each release:
+
+1. Run "Publish IWSDK" on `main`. With "Rehearsal" ticked, it stops before the approval and publishes nothing. A push to a branch
+   named `rehearse-publish/<something>` is a rehearsal too, so a change to the workflow or the build can be tried before it lands.
+2. Approve it when the build is done. The tarballs are in the run's artifact `npm-release` for 30 days.
+3. Test the published version with `@next`.
+4. Move `latest`:
+
+```bash
+version=<version>
+for package in $(bash scripts/check-npm-release.sh --names); do npm dist-tag add "$package@$version" latest; done
+```
+
+When a run fails, use its "Re-run failed jobs". If it stopped while publishing, that uploads the same tarballs and skips the
+packages that npm has already. Do not start a new run then: it refuses a version that is on npm, even if only one package is.
 
 ## Local Testing Tarballs
 
@@ -98,4 +122,4 @@ Consider a GitHub Action that:
 
 - “No releases found”: Ensure there are pending files under `.changeset/` before running `changeset version`.
 - “Tarball integrity mismatch” locally: delete lockfiles in generated starters; we already prune locks in starter scaffolds.
-- Publishing failures: verify `NPM_TOKEN` with publish rights and `package.json` `publishConfig.access` is `public` (default for our packages).
+- Publishing failures: "Check the npm trusted publisher" means that npm does not accept this workflow for that package. Run `npm trust` for it (see "Publish"), then use "Re-run failed jobs".

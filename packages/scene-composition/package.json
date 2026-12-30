@@ -17,7 +17,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/facebook/immersive-web-sdk.git"
+    "url": "git+https://github.com/meta/immersive-web-sdk.git",
+    "directory": "packages/scene-composition"
   },
   "keywords": [
     "webxr",
@@ -29,9 +30,9 @@
   "author": "Felix Zhang <fe1ix@meta.com>",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/facebook/immersive-web-sdk/issues"
+    "url": "https://github.com/meta/immersive-web-sdk/issues"
   },
-  "homepage": "https://github.com/facebook/immersive-web-sdk#readme",
+  "homepage": "https://github.com/meta/immersive-web-sdk#readme",
   "devDependencies": {
     "vitest": "^4.1.10"
   },
