@@ -226,6 +226,7 @@ describe('common starter project files', () => {
 
     expect(files.some((file) => file.path === '.gitignore')).toBe(true);
     expect(files.some((file) => file.path === '.nvmrc')).toBe(true);
+    expect(files.some((file) => file.path === '.aiignore')).toBe(true);
     expect(packageJson.dependencies['@iwsdk/core']).toMatch(/^\d+\.\d+\.\d+/u);
     expect(packageJson.dependencies['@pmndrs/uikit']).toBe('^1.0.74');
     expect(packageJson.dependencies['@pmndrs/uikit-horizon']).toBe('^1.0.74');
