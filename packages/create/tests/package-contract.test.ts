@@ -105,6 +105,7 @@ describe('@iwsdk/create packed contract', () => {
       'dist/template/common-js/src/index.js',
       'dist/template/common/gitignore.template',
       'dist/template/common/nvmrc.template',
+      'dist/template/common/aiignore.template',
       'dist/template/common/public/audio/chime.mp3',
       'dist/template/common/public/ui/welcome.uikitml',
       'dist/template/common/public/ui/label-grab.uikitml',

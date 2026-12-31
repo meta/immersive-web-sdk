@@ -1,0 +1,6 @@
+# JetBrains convention for files that LLM agents should not read nor modify
+
+# secrets are often stored in these files
+.env
+.env.local
+.env.production

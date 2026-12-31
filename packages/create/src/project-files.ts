@@ -369,6 +369,9 @@ function templateOutputPath(relativePath: string): string {
   if (relativePath === 'nvmrc.template') {
     return '.nvmrc';
   }
+  if (relativePath === 'aiignore.template') {
+    return '.aiignore';
+  }
   return relativePath;
 }
 
